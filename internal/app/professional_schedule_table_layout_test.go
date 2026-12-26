@@ -111,6 +111,15 @@ func TestProfessionalScheduleListAndFormResponsive(t *testing.T) {
 				if !ok || name.Y != actions.Y {
 					t.Fatalf("table headings are not on one line: name=%+v actions=%+v", name, actions)
 				}
+				if name.H != 20 || actions.H != name.H {
+					t.Fatalf("expected 20 DIP table headings: name=%+v actions=%+v", name, actions)
+				}
+				for _, label := range []string{"Address", "Local path", "Trigger times", "Strategy", "Status", "Last sync"} {
+					heading, ok := tt.Find(tr(label))
+					if !ok || heading.Y != name.Y || heading.H != name.H {
+						t.Fatalf("table heading %q does not align with Name: heading=%+v name=%+v", label, heading, name)
+					}
+				}
 				if width < 1000 {
 					tt.Scroll(ui.Point{X: 200, Y: name.Y + name.H/2}, 2000, 0)
 					tt.Frame()
@@ -118,6 +127,9 @@ func TestProfessionalScheduleListAndFormResponsive(t *testing.T) {
 					actions, ok = tt.Find(tr("Actions"))
 					if !ok || actions.X < 0 || actions.X+actions.W > width {
 						t.Fatalf("horizontal scroll did not expose Actions: %+v", actions)
+					}
+					if actions.Y != name.Y || actions.H != name.H {
+						t.Fatalf("horizontal scroll moved or resized the heading: name=%+v actions=%+v", name, actions)
 					}
 				}
 				if _, ok := tt.AccessByRole(ui.RoleTextField, tr("Task name")); ok {

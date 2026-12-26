@@ -182,7 +182,8 @@ func (s *professionalSchedulePageState) taskListView() {
 }
 
 func professionalScheduleHeaderCell(label string, width float32) ui.Element {
-	return ui.Text(label).Style(st.Width(width), st.NoShrink(true), st.FontSize(12),
+	// Keep one line box across columns even when only some labels use a taller fallback font.
+	return ui.Text(label).Style(st.Width(width), st.NoShrink(true), st.FontSize(12), st.FixedLineHeight(20),
 		st.FontWeight(st.Bold), st.TextColor(st.Palette.TextMuted), st.SingleLine(true))
 }
 
