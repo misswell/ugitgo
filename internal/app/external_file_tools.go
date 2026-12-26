@@ -186,6 +186,8 @@ func inspectFileTool(path string) (string, string, error) {
 type fileToolSnapshot struct {
 	path, root, left, right, base string
 	merge                         bool
+	side                          string
+	generation, diffGeneration    uint64
 }
 
 func (a *app) fileToolSelection() (fileToolSnapshot, bool) {
@@ -193,15 +195,23 @@ func (a *app) fileToolSelection() (fileToolSnapshot, bool) {
 		return fileToolSnapshot{}, false
 	}
 	source := a.settingsTab.contextOrigin.app
-	if source == nil || source.location.IsRemote() || source.jjMode() || source.workspaceTab != sectionChanges ||
-		source.snapshot.Root == "" || source.snapshot.Root != a.snapshot.Root || source.actionBusy || source.diffLoading || source.diffError != "" {
+	if source == nil || source.snapshot.Root != a.snapshot.Root {
+		return fileToolSnapshot{}, false
+	}
+	return source.selectedFileToolSnapshot()
+}
+
+func (source *app) selectedFileToolSnapshot() (fileToolSnapshot, bool) {
+	if source.location.IsRemote() || source.jjMode() || source.workspaceTab != sectionChanges ||
+		source.snapshot.Root == "" || source.actionBusy || source.diffLoading || source.diffError != "" {
 		return fileToolSnapshot{}, false
 	}
 	change, ok := source.selectedChange()
 	if !ok || change.file.Resolved || change.file.JJConflict {
 		return fileToolSnapshot{}, false
 	}
-	s := fileToolSnapshot{root: source.snapshot.Root, path: change.file.Path, merge: change.file.HasMergeConflicts}
+	s := fileToolSnapshot{root: source.snapshot.Root, path: change.file.Path, merge: change.file.HasMergeConflicts,
+		side: change.sideKey(), generation: source.generation, diffGeneration: source.diffGeneration}
 	if s.merge {
 		stages := source.conflictStages
 		if source.diffKey != "conflict\x00"+s.path || !stages.Base.Present || !stages.Current.Present || !stages.Incoming.Present {

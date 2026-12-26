@@ -243,6 +243,7 @@ type app struct {
 	// reports whether this app runs inside a shell that owns that tab.
 	openSettingsTab func(page int) bool
 	settingsTab     *settingsTabState
+	pageFileTools   *pageFileToolActivity
 	utilityTab      *utilityTabState
 	// Shell-owned workflows are hooked rather than stored MyGo elements or
 	// contexts, keeping standalone app tests independent of window chrome.

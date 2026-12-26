@@ -25,6 +25,9 @@ func (a *app) registerProfessionalMacParityKeys(bind keyBinder) {
 		})
 	}
 	cmd := cmdShortcutChord()
+	if change, ok := a.selectedChange(); ok && !change.file.HasMergeConflicts && !change.file.Resolved && !change.file.JJConflict && a.externalDiffKeyAllowed() {
+		a.bindParityShortcut(bind, ui.Cmd, ui.KeyD, "diff/external", cmd+"+D", tr("External diff"), a.pageFileToolAction(change, true))
+	}
 	if a.professionalWorkspace.treeOpen || a.workspaceTab == sectionCode && a.professionalWorkspace.active {
 		a.bindParityShortcut(bind, ui.Cmd|ui.Shift, ui.KeyT, "workspace/refresh-directory-tree", cmd+"+Shift+T", tr("Refresh files"), func() {
 			if a.professionalWorkspace.treeOpen {

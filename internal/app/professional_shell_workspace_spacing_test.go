@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
 )
 
 func professionalNavigationTextInk(t *testing.T, tt *ui.Tester, button ui.Rect, theme *ui.Theme, selected bool, label string) {
@@ -125,5 +127,55 @@ func TestProfessionalCompactChineseNavigationShowsText(t *testing.T) {
 			t.Fatalf("Chinese navigation %q: button=%+v", label, button)
 		}
 		professionalNavigationTextInk(t, tt, button, theme, label == "Workspace", label)
+
+		// The compact row centers a 16px icon, a 4px gap and the full-width
+		// characters. Only Changes has a gap and a single-digit badge after
+		// the label. Check inside each cell, excluding both neighbours.
+		chars := []rune(tr(label))
+		center := button.X + button.W/2 + 10
+		if label == "Changes navigation" {
+			center -= 10
+		}
+		ink := theme.Text
+		if label == "Workspace" {
+			ink = theme.AccentText
+		}
+		cell := ui.Rect{X: center - float32(len(chars))*6.5 + 1, Y: button.Y + 5, W: 11, H: button.H - 10}
+		for _, ch := range chars {
+			if !areaHasColor(tt, cell, ink) {
+				t.Fatalf("navigation %q has no ink for %q in %+v", label, ch, cell)
+			}
+			cell.X += 13
+		}
+	}
+}
+
+func TestProfessionalNavigationHanGlyphs(t *testing.T) {
+	// Inspect the bundled face directly so installed CJK fonts cannot
+	// mask missing or empty outlines when the translations change.
+	face, err := sfnt.Parse(professionalNavigationHan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf sfnt.Buffer
+	if family, err := face.Name(&buf, sfnt.NameIDFamily); err != nil || family != professionalNavigationHanFamily {
+		t.Fatalf("navigation font family = %q, error = %v", family, err)
+	}
+	before := currentLanguage
+	t.Cleanup(func() { currentLanguage = before })
+	for _, lang := range []string{"zh-Hans", "zh-Hant"} {
+		currentLanguage = lang
+		for _, label := range []string{"Workspace", professionalChangesNavigationLabel(), "History"} {
+			for _, ch := range tr(label) {
+				id, err := face.GlyphIndex(&buf, ch)
+				if err != nil || id == 0 {
+					t.Fatalf("%s navigation %q missing glyph %q: %v", lang, label, ch, err)
+				}
+				outline, err := face.LoadGlyph(&buf, id, fixed.I(13), nil)
+				if err != nil || len(outline) == 0 {
+					t.Fatalf("%s navigation %q empty glyph %q: %v", lang, label, ch, err)
+				}
+			}
+		}
 	}
 }

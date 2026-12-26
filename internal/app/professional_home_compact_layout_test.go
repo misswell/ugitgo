@@ -44,6 +44,40 @@ func TestProfessionalHomeThreeColumnsAt1024AndResponsiveWidths(t *testing.T) {
 	}
 }
 
+func TestProfessionalHomeRecentTabsFitFontAndColumnBoundaries(t *testing.T) {
+	_, tt, _ := recentTester(t, recentRepository{Path: nativePath("/work/repository")})
+	// Exercise the three-column breakpoint, the full gap, and the full
+	// button width in both resize directions. Check the unclipped hit areas.
+	for _, width := range []float32{740, 741, 767, 768, 839, 840, 1024, 740} {
+		tt.Resize(width, 660)
+		redraw()
+		tt.Frame()
+		finishFrames(tt)
+		search, ok := tt.Find("Search recent folders")
+		if !ok {
+			t.Fatalf("width %.0f lost the recent search field", width)
+		}
+		var first, previous ui.Rect
+		for i, label := range []string{"Recent", "Favorites", "All"} {
+			info, found := tt.AccessByRole(ui.RoleButton, label)
+			tab := info.UnclippedBounds
+			if !found || info.Offscreen || tab.W < 80 || tab.H != 24 ||
+				tab.X < search.X || tab.X+tab.W > search.X+search.W {
+				t.Fatalf("width %.0f %s tab=%+v found=%v search=%+v", width, label, tab, found, search)
+			}
+			if i == 0 {
+				first = tab
+			} else if tab.W != first.W || tab.Y != first.Y || tab.X < previous.X+previous.W+8 {
+				t.Fatalf("width %.0f %s tab=%+v first=%+v previous=%+v", width, label, tab, first, previous)
+			}
+			if width == 1024 && (tab.W != 104 || tab.X != search.X+float32(i)*128) {
+				t.Fatalf("wide home tab geometry changed: %s=%+v", label, tab)
+			}
+			previous = tab
+		}
+	}
+}
+
 func TestProfessionalManagerSidebarTabOrderBothDirections(t *testing.T) {
 	for _, size := range [][2]int{{1024, 660}, {1280, 800}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {

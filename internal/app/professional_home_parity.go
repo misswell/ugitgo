@@ -259,11 +259,17 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 			Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 10), s.Background(s.Palette.Surface),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(6), classicBevel(false))
 
+		// Reserve room for the labels before widening the gaps. Size the
+		// buttons themselves so font metrics cannot push the last tab out.
+		tabGap := func() int { return min(24, max(8, (int(width())-3*80)/2)) }
+		tabWidth := func() float32 {
+			return float32(min(104, max(0, (int(width())-2*tabGap())/3)))
+		}
 		ui.Row().Key("professional-home-tabs").Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center),
-			s.Gap(24)).Children(func() {
-			a.professionalHomeTab(home, "Recent", "Show recent repositories", professionalRecentRecent, width)
-			a.professionalHomeTab(home, "Favorites", "Show pinned repositories", professionalRecentFavorites, width)
-			a.professionalHomeTab(home, "All", "Show all repositories", professionalRecentAll, width)
+			s.Dynamic(func() s.Attr { return s.Gap(float32(tabGap())) })).Children(func() {
+			a.professionalHomeTab(home, "Recent", "Show recent repositories", professionalRecentRecent, tabWidth)
+			a.professionalHomeTab(home, "Favorites", "Show pinned repositories", professionalRecentFavorites, tabWidth)
+			a.professionalHomeTab(home, "All", "Show all repositories", professionalRecentAll, tabWidth)
 		})
 
 		ui.DynamicOn(live(func() int {
@@ -381,10 +387,11 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 	})
 }
 
-func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip string, view int, width func() float32) {
+func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip string, view int, tabWidth func() float32) {
 	active := func() bool { return home.recentView.Peek() == view }
 	button := navButtonBase().Key("professional-home-tab-"+label).Label(tr(label)).Tooltip(tr(tooltip)).
-		Style(s.Height(24), s.Padding(0, 2), s.Align(s.Center), s.Justify(s.Center),
+		Style(s.Dynamic(func() s.Attr { return s.Width(tabWidth()) }), s.MinWidth(0),
+			s.Height(24), s.Padding(0, 2), s.Align(s.Center), s.Justify(s.Center),
 			s.BorderWidth(0), s.Background(s.Transparent), classicBevel(false),
 			restyled(func(t *ui.Theme) s.Attr {
 				if active() {
@@ -393,9 +400,10 @@ func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip st
 				return s.Of(s.TextColor(t.TextMuted), s.Hover(s.TextColor(t.Text)))
 			}))
 	button.Children(func() {
-		ui.Column().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-			ui.Text(tr(label)).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true))
-			ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(min(float32(100), max(float32(0), (width()-60)/3))) }), s.Height(2), restyled(func(t *ui.Theme) s.Attr {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
+			ui.Text(tr(label)).Style(s.Width(s.Fill), s.MinWidth(0), s.TextAlign(s.Center),
+				s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"))
+			ui.Box().Style(s.Width(s.Fill), s.Height(2), restyled(func(t *ui.Theme) s.Attr {
 				if active() {
 					return s.Background(t.Accent)
 				}
@@ -869,9 +877,11 @@ func (a *app) professionalManagerSidebar(home *professionalHomeState) {
 				s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border), s.Align(s.Start)).Children(func() {
 				switch section {
 				case professionalManagerClone:
-					a.professionalManagerSidebarButton("github.com", "Clone from GitHub",
-						githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneGitHub }, true,
-						func() { a.selectProfessionalCloneTab(home, professionalCloneGitHub) })
+					ui.Show(live(a.professionalGitHubEnabled), func() {
+						a.professionalManagerSidebarButton("github.com", "Clone from GitHub",
+							githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneGitHub }, true,
+							func() { a.selectProfessionalCloneTab(home, professionalCloneGitHub) })
+					})
 					a.professionalManagerSidebarButton("Hosted services", "Clone from a Git hosting account",
 						githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneHosted }, true,
 						func() { a.selectProfessionalCloneTab(home, professionalCloneHosted) })
@@ -965,6 +975,9 @@ func (a *app) selectProfessionalManagerSection(home *professionalHomeState, sect
 }
 
 func (a *app) selectProfessionalCloneTab(home *professionalHomeState, tab int) {
+	if tab == professionalCloneGitHub && !a.professionalGitHubEnabled() {
+		tab = professionalCloneGit
+	}
 	home.clonePrefsSeq++
 	if home.cloneTab.Peek() == professionalCloneGitHub && tab != professionalCloneGitHub {
 		a.clonePicker.stop()
@@ -1018,6 +1031,27 @@ func (a *app) professionalManagerContent(home *professionalHomeState) {
 }
 
 func (a *app) professionalManagerCloneView(home *professionalHomeState) {
+	// Account settings can change in another tab. Never leave the old
+	// repositories visible or select a different identity on removal.
+	ui.Watch(live(func() bool {
+		if home.cloneTab.Get() != professionalCloneGitHub {
+			return false
+		}
+		if !a.professionalGitHubEnabled() {
+			return true
+		}
+		if key := a.clonePicker.source; key != "" && key != "cli/github" {
+			_, ok := a.professionalGitHubSource(key)
+			return !ok
+		}
+		return false
+	}), func(unavailable, _ bool) {
+		if unavailable {
+			a.closeClonePicker()
+			a.clonePicker.source = ""
+			a.selectProfessionalCloneTab(home, professionalCloneGit)
+		}
+	})
 	ui.DynamicOn(live(home.cloneTab.Get), func(tab int) {
 		switch tab {
 		case professionalCloneGitHub:
@@ -1101,6 +1135,12 @@ func (a *app) professionalCloneHostedView(home *professionalHomeState) {
 			ui.Text(tr("Hosted services")).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Choose a configured Git hosting account to browse its repositories. ugitgo never invents repositories when an account is not signed in.")).
 				Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+			ui.Show(live(func() bool { return !a.professionalGitHubEnabled() }), func() {
+				navButton(tr("Add GitHub platform")).OnClick(handler(func() {
+					a.setProfessionalGitHubEnabled(true)
+					a.selectProfessionalCloneTab(home, professionalCloneGitHub)
+				}))
+			})
 			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 				ui.For(live(func() []hostingSource { return a.hostingSources() }),
 					func(source hostingSource) string { return source.key },

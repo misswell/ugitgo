@@ -143,12 +143,13 @@ func TestProfessionalHomeCompactEntriesAndRecentViews(t *testing.T) {
 		t.Fatalf("Open… did not return to the path field: texts=%q", tt.Texts())
 	}
 
+	a.settings.EnabledHostingPlatforms = []string{"github.com"}
 	if err := tt.Click("Clone"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
 	tt.Frame()
-	if !tt.HasText("github.com") {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "github.com"); !ok || !tt.HasText("github.com") {
 		t.Fatal("GitHub hosting entry is missing")
 	}
 	if err := tt.Click("URL (Git)"); err != nil {

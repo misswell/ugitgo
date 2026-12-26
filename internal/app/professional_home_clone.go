@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
@@ -75,20 +76,62 @@ func (a *app) ensureProfessionalCloneParent() {
 	}
 }
 
+func isPublicGitHubAccount(account hostingAccount) bool {
+	return account.Provider == hostingProviderGitHub && hostingHostname(account.URL) == "github.com"
+}
+
+// hostingSources also offers synthetic CLI identities. Only saved public
+// profiles, explicit choices and the old remembered CLI identity opt in.
+func (a *app) professionalGitHubEnabled() bool {
+	platforms := a.settings.EnabledHostingPlatforms
+	return slices.Contains(platforms, "github.com") ||
+		(platforms == nil && a.settings.HostingSource == "cli/github") ||
+		slices.ContainsFunc(a.settings.HostingAccounts, isPublicGitHubAccount)
+}
+
+func (a *app) setProfessionalGitHubEnabled(enabled bool) {
+	// Settings snapshots may still be shared with another tab.
+	platforms := make([]string, 0, len(a.settings.EnabledHostingPlatforms)+1)
+	for _, domain := range a.settings.EnabledHostingPlatforms {
+		if domain != "github.com" {
+			platforms = append(platforms, domain)
+		}
+	}
+	if enabled {
+		platforms = append(platforms, "github.com")
+	}
+	a.settings.EnabledHostingPlatforms = platforms
+	a.saveSettings()
+	redraw()
+}
+
 func (a *app) startProfessionalCloneManager(home *professionalHomeState) {
 	home.clonePrefsSeq++
 	sequence, generation := home.clonePrefsSeq, a.cloneGeneration
 	a.ensureProfessionalCloneParent()
 	parent := a.cloneParent
 	home.cloneSubmodules.Set(true)
-	home.cloneTab.Set(professionalCloneGitHub)
+	a.closeClonePicker()
+	a.clonePicker.source = ""
+	enabled := a.professionalGitHubEnabled()
+	if enabled {
+		home.cloneTab.Set(professionalCloneGitHub)
+	} else {
+		home.cloneTab.Set(professionalCloneGit)
+	}
 	a.updateProfessionalCloneDestination()
 	if a.pathUserData == "" {
-		a.enterProfessionalGitHubClone(home)
+		if enabled {
+			a.enterProfessionalGitHubClone(home)
+		}
 		return
 	}
-	a.clonePicker.stop()
-	a.clonePicker.items, a.clonePicker.err, a.clonePicker.loading = nil, "", true
+	a.clonePicker.loading = enabled
+	// Pin the intended source across the asynchronous preference read. A
+	// deleted profile must never turn into a request under another identity.
+	if enabled {
+		a.clonePicker.source = a.professionalPublicGitHubSource()
+	}
 	dir := a.pathUserData
 	go func() {
 		defer a.recoverBackground()
@@ -101,12 +144,13 @@ func (a *app) startProfessionalCloneManager(home *professionalHomeState) {
 				a.cloneParent = prefs.Parent
 				a.updateProfessionalCloneDestination()
 			}
-			if sequence != home.clonePrefsSeq {
+			if !enabled || sequence != home.clonePrefsSeq {
 				redraw()
 				return
 			}
-			if prefs.Parent != "" {
+			if prefs.Parent != "" || !a.professionalGitHubEnabled() || a.clonePicker.source != a.professionalPublicGitHubSource() {
 				a.clonePicker.stop()
+				a.clonePicker.source = ""
 				home.cloneTab.Set(professionalCloneGit)
 			} else {
 				a.enterProfessionalGitHubClone(home)
@@ -171,7 +215,7 @@ func (a *app) browseProfessionalCloneParent() {
 
 func (a *app) professionalPublicGitHubSource() string {
 	for _, source := range a.hostingSources() {
-		if source.account.Provider == hostingProviderGitHub && strings.EqualFold(hostingHostname(source.account.URL), "github.com") {
+		if isPublicGitHubAccount(source.account) {
 			return source.key
 		}
 	}
@@ -185,7 +229,7 @@ func (a *app) professionalGitHubSource(key string) (hostingSource, bool) {
 		return hostingSource{key: key, account: hostingAccount{Provider: hostingProviderGitHub, URL: "https://github.com"}}, true
 	}
 	for _, source := range a.hostingSources() {
-		if source.key == key && source.account.Provider == hostingProviderGitHub && strings.EqualFold(hostingHostname(source.account.URL), "github.com") {
+		if source.key == key && isPublicGitHubAccount(source.account) {
 			return source, true
 		}
 	}
@@ -232,7 +276,7 @@ func professionalGitHubCLINeedsLogin(message string) bool {
 }
 
 func (a *app) enterProfessionalGitHubClone(home *professionalHomeState) {
-	if !home.managerOpen.Peek() || home.managerSection.Peek() != professionalManagerClone || home.cloneTab.Peek() != professionalCloneGitHub {
+	if !a.professionalGitHubEnabled() || !home.managerOpen.Peek() || home.managerSection.Peek() != professionalManagerClone || home.cloneTab.Peek() != professionalCloneGitHub {
 		return
 	}
 	source := a.professionalPublicGitHubSource()
@@ -250,7 +294,7 @@ func (a *app) professionalGitHubCloneView(home *professionalHomeState) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(10)).Children(func() {
 		ui.Show(live(func() bool {
 			for _, source := range a.hostingSources() {
-				if source.key != "cli/github" && source.account.Provider == hostingProviderGitHub && strings.EqualFold(hostingHostname(source.account.URL), "github.com") {
+				if source.key != "cli/github" && isPublicGitHubAccount(source.account) {
 					return true
 				}
 			}
@@ -269,7 +313,7 @@ func (a *app) professionalGitHubCloneView(home *professionalHomeState) {
 				ui.For(live(func() []hostingSource {
 					var profiles []hostingSource
 					for _, source := range a.hostingSources() {
-						if source.key != "cli/github" && source.account.Provider == hostingProviderGitHub && strings.EqualFold(hostingHostname(source.account.URL), "github.com") {
+						if source.key != "cli/github" && isPublicGitHubAccount(source.account) {
 							profiles = append(profiles, source)
 						}
 					}

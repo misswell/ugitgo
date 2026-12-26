@@ -3,8 +3,6 @@ package app
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // Keep conflict rendering in its own pane while routing ordinary files to the
@@ -93,7 +91,7 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 				liveBool(func() bool { return file.Deleted || a.actionBusy || a.session == nil }), a.beginBlame)
 			flatIconButton("File history", "Show the history of this file", historyIcon, 14, 4,
 				liveBool(func() bool { return a.actionBusy || a.session == nil }), func() { a.findFileHistories(file.Path) })
-			a.professionalDiffMore(file)
+			a.professionalDiffMore(change)
 			ui.Row().Style(s.Align(s.Center), s.Gap(3), s.NoShrink(true)).Children(func() {
 				a.exportDiffButton()
 				a.fileActionsMenu(file)
@@ -116,7 +114,8 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 
 // The popover contains the existing controls, so their state and actions stay
 // shared with all other diff views without introducing new application state.
-func (a *app) professionalDiffMore(file repository.File) {
+func (a *app) professionalDiffMore(change changeRow) {
+	file := change.file
 	open := ui.NewSignal(false)
 	button := navButtonBase().Label(tr("More diff options")).Tooltip(tr("More diff options"))
 	button.Style(s.Padding(5), cockpitRadius(0), iconFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover)))
@@ -124,6 +123,13 @@ func (a *app) professionalDiffMore(file repository.File) {
 	button.OnClick(handler(func() { open.Set(!open.Peek()) }))
 	ui.Popover(button, open, func(panel ui.Element) {
 		panel.Role(ui.RoleDialog).Label(tr("More diff options")).Style(s.Padding(8), s.Gap(6))
+		if a.pageFileToolContext() && !file.Resolved && !file.JJConflict {
+			run := a.pageFileToolAction(change, false)
+			navButton(tr("External diff")).Disabled(liveBool(func() bool { return a.actionBusy })).OnClick(handler(func() {
+				open.Set(false)
+				run()
+			}))
+		}
 		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 			a.diffWhitespaceButton()
 			a.diffWrapButton()

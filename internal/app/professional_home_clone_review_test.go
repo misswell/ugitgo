@@ -67,6 +67,7 @@ func TestProfessionalGitHubSignedOutAndEmptyStates(t *testing.T) {
 			(&fakeHost{err: tc.err}).use(t)
 			h := cloneTestApp(t, fakeOpener{})
 			h.app.pathUserData = ""
+			h.app.settings.EnabledHostingPlatforms = []string{"github.com"}
 			h.tester.Resize(1024, 660)
 			h.refresh()
 			click := func(name string) {

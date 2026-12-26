@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -73,6 +74,27 @@ func parityReadSelectedIndex(t *testing.T, dir string) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+// Leave the staged blob intact but its stat cache empty. This makes the
+// refresh visible even when the runner's filesystem timestamps coincide.
+func paritySelectedColdIndex(t *testing.T, dir string) []byte {
+	t.Helper()
+	blob := strings.TrimSpace(gitOutput(t, dir, "rev-parse", ":README.md"))
+	runGit(t, dir, "update-index", "--cacheinfo", "100644,"+blob+",README.md")
+	return parityReadSelectedIndex(t, dir)
+}
+
+const paritySelectedHookIndex = "gitdir=$(git rev-parse --absolute-git-dir) || exit 1\n" +
+	"cp \"$gitdir/index\" \"$gitdir/index.at-hook\" || exit 1\n"
+
+func paritySelectedIndexAtHook(t *testing.T, dir string) []byte {
+	t.Helper()
+	got, err := os.ReadFile(filepath.Join(dir, ".git", "index.at-hook"))
+	if err != nil {
+		t.Fatalf("hook did not record the real index: %v", err)
+	}
+	return got
 }
 
 func parityInstallSelectedHook(t *testing.T, dir, name, script string) {
@@ -209,6 +231,7 @@ func TestParitySelectedCommitHookRejectionPreservesState(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell hooks are exercised on POSIX")
 	}
+	enableSafetyJournalForTest(t)
 	dir := paritySelectedRepo(t, map[string]string{
 		"README.md":    "readme base\n",
 		"selected.txt": "selected base\n",
@@ -216,11 +239,14 @@ func TestParitySelectedCommitHookRejectionPreservesState(t *testing.T) {
 	parityWriteSelectedFile(t, dir, "README.md", "readme staged\n")
 	runGit(t, dir, "add", "README.md")
 	parityWriteSelectedFile(t, dir, "selected.txt", "selected changed\n")
-	parityInstallSelectedHook(t, dir, "pre-commit", "#!/bin/sh\necho rejected >&2\nexit 1\n")
+	parityInstallSelectedHook(t, dir, "pre-commit", "#!/bin/sh\n"+paritySelectedHookIndex+"echo rejected >&2\nexit 1\n")
 
 	beforeHead := paritySelectedHead(t, dir)
-	beforeIndex := parityReadSelectedIndex(t, dir)
+	beforeIndex := paritySelectedColdIndex(t, dir)
 	session := parityOpenSelectedSession(t, dir)
+	if !bytes.Equal(beforeIndex, parityReadSelectedIndex(t, dir)) {
+		t.Fatal("opening the session refreshed the real index")
+	}
 	_, err := session.CommitSelected(context.Background(), SelectedCommitRequest{
 		Summary:        "rejected",
 		Paths:          []string{"selected.txt"},
@@ -230,16 +256,23 @@ func TestParitySelectedCommitHookRejectionPreservesState(t *testing.T) {
 	if err == nil {
 		t.Fatal("CommitSelected succeeded with a rejecting pre-commit hook")
 	}
+	if !bytes.Equal(beforeIndex, paritySelectedIndexAtHook(t, dir)) {
+		t.Fatal("real index changed before the rejecting hook ran")
+	}
 	if got := paritySelectedHead(t, dir); got != beforeHead {
 		t.Fatalf("HEAD = %q, want %q", got, beforeHead)
 	}
 	if got := parityReadSelectedIndex(t, dir); string(got) != string(beforeIndex) {
 		t.Fatal("real index changed after hook rejection")
 	}
-	if got := strings.TrimSpace(gitOutput(t, dir, "diff", "--cached", "--name-only")); got != "README.md" {
+	records, err := session.Operations(t.Context())
+	if err != nil || len(records) != 1 || records[0].Snapshot == nil || records[0].AfterSnapshot == nil {
+		t.Fatalf("hook rejection must retain both recovery snapshots: records=%d err=%v", len(records), err)
+	}
+	if got := strings.TrimSpace(gitOutput(t, dir, "--no-optional-locks", "diff", "--cached", "--name-only")); got != "README.md" {
 		t.Fatalf("staged paths = %q, want README.md", got)
 	}
-	if got := strings.TrimSpace(gitOutput(t, dir, "diff", "--name-only")); got != "selected.txt" {
+	if got := strings.TrimSpace(gitOutput(t, dir, "--no-optional-locks", "diff", "--name-only")); got != "selected.txt" {
 		t.Fatalf("unstaged paths = %q, want selected.txt", got)
 	}
 	if got := parityReadSelectedFile(t, dir, "selected.txt"); got != "selected changed\n" {
@@ -248,6 +281,36 @@ func TestParitySelectedCommitHookRejectionPreservesState(t *testing.T) {
 }
 
 func TestParitySelectedCommitRejectsUnsafeSelections(t *testing.T) {
+	t.Run("new staging during preflight is never adopted", func(t *testing.T) {
+		dir := paritySelectedRepo(t, map[string]string{"selected.txt": "base\n", "extra.txt": "base\n"})
+		parityWriteSelectedFile(t, dir, "selected.txt", "chosen\n")
+		parityWriteSelectedFile(t, dir, "extra.txt", "concurrent\n")
+		session := parityOpenSelectedSession(t, dir)
+		unlock := session.lockWorktreeMutation()
+		defer unlock()
+		initial, err := session.captureSelectedIndex(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := SelectedCommitRequest{
+			Summary: "stale preflight", Paths: []string{"selected.txt"},
+			ExpectedHead: paritySelectedHead(t, dir), ExpectedBranch: "main",
+		}
+		if err := session.preflightSelectedCommit(t.Context(), request, request.Paths); err != nil {
+			t.Fatal(err)
+		}
+		// An independent Git client does not take the session's mutation lock.
+		runGit(t, dir, "add", "extra.txt")
+		newer := parityReadSelectedIndex(t, dir)
+		_, err = session.commitSelectedLocked(t.Context(), request, request.Summary, request.Paths, initial)
+		if !errors.Is(err, ErrSelectedCommitIndexChanged) {
+			t.Fatalf("changed preflight index: %v", err)
+		}
+		if !bytes.Equal(newer, parityReadSelectedIndex(t, dir)) || paritySelectedHead(t, dir) != request.ExpectedHead {
+			t.Fatal("stale preflight changed HEAD or the concurrent writer's index")
+		}
+	})
+
 	t.Run("stale head and branch", func(t *testing.T) {
 		dir := paritySelectedRepo(t, map[string]string{"selected.txt": "base\n"})
 		parityWriteSelectedFile(t, dir, "selected.txt", "changed\n")
@@ -400,12 +463,13 @@ func TestParitySelectedCommitHooksAndConcurrentIndexSafety(t *testing.T) {
 		if got := parityReadSelectedIndex(t, dir); string(got) != string(beforeIndex) {
 			t.Fatal("real index changed after hook extra-path rollback")
 		}
-		if got := strings.TrimSpace(gitOutput(t, dir, "diff", "--name-only")); !strings.Contains(got, "extra.txt") {
+		if got := strings.TrimSpace(gitOutput(t, dir, "--no-optional-locks", "diff", "--name-only")); !strings.Contains(got, "extra.txt") {
 			t.Fatalf("extra.txt no longer unstaged after rollback: %q", got)
 		}
 	})
 
 	t.Run("concurrent real-index change rolls back commit only", func(t *testing.T) {
+		enableSafetyJournalForTest(t)
 		dir := paritySelectedRepo(t, map[string]string{
 			"selected.txt": "selected base\n",
 			"extra.txt":    "extra base\n",
@@ -414,7 +478,8 @@ func TestParitySelectedCommitHooksAndConcurrentIndexSafety(t *testing.T) {
 		parityWriteSelectedFile(t, dir, "extra.txt", "extra changed\n")
 		script := "#!/bin/sh\n" +
 			"gitdir=\"$(git rev-parse --absolute-git-dir)\" || exit 1\n" +
-			"GIT_INDEX_FILE=\"$gitdir/index\" git add extra.txt || exit 1\n"
+			"GIT_INDEX_FILE=\"$gitdir/index\" git add extra.txt || exit 1\n" +
+			paritySelectedHookIndex
 		parityInstallSelectedHook(t, dir, "pre-commit", script)
 		beforeHead := paritySelectedHead(t, dir)
 		session := parityOpenSelectedSession(t, dir)
@@ -425,18 +490,31 @@ func TestParitySelectedCommitHooksAndConcurrentIndexSafety(t *testing.T) {
 		if !errors.Is(err, ErrSelectedCommitIndexChanged) {
 			t.Fatalf("error = %v, want ErrSelectedCommitIndexChanged", err)
 		}
+		if !bytes.Equal(paritySelectedIndexAtHook(t, dir), parityReadSelectedIndex(t, dir)) {
+			t.Fatal("rollback or recovery overwrote the concurrent writer's index bytes")
+		}
+		records, err := session.Operations(t.Context())
+		if err != nil || len(records) != 1 || records[0].Snapshot == nil || records[0].AfterSnapshot == nil {
+			t.Fatalf("missing concurrent staging recovery snapshots: records=%d err=%v", len(records), err)
+		}
+		before := gitOutput(t, dir, "show", records[0].Snapshot.Hash+"^2:extra.txt")
+		after := gitOutput(t, dir, "show", records[0].AfterSnapshot.Hash+"^2:extra.txt")
+		if before != "extra base\n" || after != "extra changed\n" {
+			t.Fatal("journal did not capture the concurrent index change across the hook")
+		}
 		if got := paritySelectedHead(t, dir); got != beforeHead {
 			t.Fatalf("HEAD = %q, want rolled back %q", got, beforeHead)
 		}
-		if got := strings.TrimSpace(gitOutput(t, dir, "diff", "--cached", "--name-only")); got != "extra.txt" {
+		if got := strings.TrimSpace(gitOutput(t, dir, "--no-optional-locks", "diff", "--cached", "--name-only")); got != "extra.txt" {
 			t.Fatalf("newer real index state = %q, want extra.txt preserved", got)
 		}
-		if got := strings.TrimSpace(gitOutput(t, dir, "diff", "--name-only")); got != "selected.txt" {
+		if got := strings.TrimSpace(gitOutput(t, dir, "--no-optional-locks", "diff", "--name-only")); got != "selected.txt" {
 			t.Fatalf("unstaged paths = %q, want selected.txt", got)
 		}
 	})
 
 	t.Run("post-commit hook advancing HEAD is never rolled back", func(t *testing.T) {
+		enableSafetyJournalForTest(t)
 		dir := paritySelectedRepo(t, map[string]string{
 			"README.md":    "readme base\n",
 			"selected.txt": "selected base\n",
@@ -449,10 +527,11 @@ func TestParitySelectedCommitHooksAndConcurrentIndexSafety(t *testing.T) {
 			"tree=\"$(git write-tree)\" || exit 1\n" +
 			"followup=\"$(printf 'hook followup\\n' | git commit-tree \"$tree\" -p HEAD)\" || exit 1\n" +
 			"branch=\"$(git symbolic-ref --short HEAD)\" || exit 1\n" +
-			"git update-ref \"refs/heads/$branch\" \"$followup\" HEAD\n"
+			"git update-ref \"refs/heads/$branch\" \"$followup\" HEAD || exit 1\n" +
+			paritySelectedHookIndex
 		parityInstallSelectedHook(t, dir, "post-commit", script)
 		beforeHead := paritySelectedHead(t, dir)
-		beforeIndex := parityReadSelectedIndex(t, dir)
+		beforeIndex := paritySelectedColdIndex(t, dir)
 		session := parityOpenSelectedSession(t, dir)
 		_, err := session.CommitSelected(context.Background(), SelectedCommitRequest{
 			Summary: "selected commit", Paths: []string{"selected.txt"},
@@ -460,6 +539,9 @@ func TestParitySelectedCommitHooksAndConcurrentIndexSafety(t *testing.T) {
 		})
 		if !errors.Is(err, ErrSelectedCommitHeadMoved) {
 			t.Fatalf("error = %v, want ErrSelectedCommitHeadMoved", err)
+		}
+		if !bytes.Equal(beforeIndex, paritySelectedIndexAtHook(t, dir)) {
+			t.Fatal("real index changed before the post-commit hook advanced HEAD")
 		}
 		if !strings.Contains(err.Error(), "inspect history") {
 			t.Fatalf("error %q does not tell the user to inspect history", err)
@@ -485,7 +567,7 @@ func TestParitySelectedCommitHooksAndConcurrentIndexSafety(t *testing.T) {
 		if got := gitOutput(t, dir, "show", ":README.md"); got != "readme staged\n" {
 			t.Fatalf("index README = %q, want staged content preserved", got)
 		}
-		if got := gitOutput(t, dir, "status", "--porcelain", "--", "notes.txt"); got != "?? notes.txt\n" {
+		if got := gitOutput(t, dir, "--no-optional-locks", "status", "--porcelain", "--", "notes.txt"); got != "?? notes.txt\n" {
 			t.Fatalf("notes status = %q, want untracked", got)
 		}
 	})

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -89,19 +90,32 @@ func TestParityReviewScreenshots(t *testing.T) {
 	})
 
 	t.Run("compact clone Git URL", func(t *testing.T) {
+		(&fakeHost{err: errors.New("gh: not signed in")}).use(t)
 		s, tt, updates, home, _ := parityReviewFixture(t, false, 1024, 660)
 		click(t, tt, "Home")
 		updates.pump(t, tt, "compact home", func() bool { return s.activeTab() == home })
 		click(t, tt, "Clone repository")
 		updates.pump(t, tt, "clone manager", func() bool { return home.app.professionalHomeManagerOpen })
-		// Always select the Git URL tab: a hosted-services default must not
-		// accidentally produce a screenshot of the wrong clone page.
+		if _, shown := tt.AccessByRole(ui.RoleButton, "github.com"); shown || home.app.clonePicker.loading {
+			t.Fatal("fresh clone unexpectedly enabled GitHub")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleTextField, tr("Remote repository URL")); !ok {
+			t.Fatal("fresh clone did not open the Git URL page")
+		}
 		click(t, tt, "URL (Git)")
 		updates.pump(t, tt, "Git URL form", func() bool {
 			_, ok := tt.AccessByRole(ui.RoleTextField, tr("Remote repository URL"))
 			return home.app.cloneOpen && ok
 		})
 		shot(t, tt, "review-compact-clone")
+		click(t, tt, "Hosted services")
+		shot(t, tt, "review-compact-clone-hosted")
+		click(t, tt, "Add GitHub platform")
+		updates.pump(t, tt, "GitHub sign-in page", func() bool {
+			_, shown := tt.AccessByRole(ui.RoleButton, "github.com")
+			return shown && !home.app.clonePicker.loading && tt.HasText(tr("Sign in to github.com to access your repositories"))
+		})
+		shot(t, tt, "review-compact-clone-github")
 	})
 
 	t.Run("compact open", func(t *testing.T) {

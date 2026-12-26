@@ -697,6 +697,7 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 		m.Separator()
 	}
 	a.openInEditorItems(m, file.Path)
+	a.pageFileToolMenu(m, change)
 	if !file.HasMergeConflicts {
 		a.wholeFileMenuItem(m)
 	}
@@ -892,6 +893,7 @@ func (a *app) professionalFileDetailsView() {
 	})
 	ui.Column().Label(tr("File details")).Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0),
 		s.Background(s.Palette.Background), s.Padding(6, 10), s.Overflow(s.Clip)).Children(func() {
+		a.pageFileToolStatus()
 		ui.DynamicOn(selected, func(current choice) {
 			if !current.valid {
 				a.emptyRegion("empty-file-details", tr("Select a changed file"),
@@ -1166,6 +1168,9 @@ func (a *app) fileActionsMenu(file repository.File) {
 		ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text))
 	})
 	more.PopoverMenuButton(safeEvent(func(menu *ui.Menu) {
+		if change, ok := a.selectedChange(); ok && change.file.Path == file.Path && change.file.HasMergeConflicts == file.HasMergeConflicts {
+			a.pageFileToolMenu(menu, change)
+		}
 		if file.HasMergeConflicts {
 			a.conflictedFileMenu(menu, file)
 			menu.Separator()

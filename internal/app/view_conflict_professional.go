@@ -41,6 +41,7 @@ func (a *app) professionalFileDetailsViewWithConflicts() {
 	})
 	ui.Column().Label(tr("File details")).Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0),
 		s.Background(s.Palette.Background), s.Padding(6, 10), s.Overflow(s.Clip)).Children(func() {
+		a.pageFileToolStatus()
 		ui.DynamicOn(selected, func(current choice) {
 			if !current.valid {
 				a.emptyRegion("empty-file-details", tr("Select a changed file"),
@@ -219,6 +220,10 @@ func (a *app) professionalConflictToolbar() {
 						default:
 							overflow = append(overflow, action)
 						}
+					}
+					if change, ok := a.selectedChange(); ok && change.file.HasMergeConflicts && a.pageFileToolContext() {
+						overflow = append(overflow, actionControl{label: "External merge", icon: conflictIcon,
+							description: fileToolScope, disabled: a.actionBusy, run: a.pageFileToolAction(change, false)})
 					}
 					reset := a.conflictResetAction(state)
 					conflictToolbarGroup(resolveLabel, func() {

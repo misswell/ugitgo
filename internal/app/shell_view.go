@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -208,6 +210,17 @@ func (s *shell) pullSettings() {
 	a := s.activeApp()
 	if a == nil {
 		return
+	}
+	// Platform visibility is global, including for inactive tabs that may
+	// save settings. Changing it must not reload PRs or issues.
+	before, after := s.settings.EnabledHostingPlatforms, a.settings.EnabledHostingPlatforms
+	if (before == nil) != (after == nil) || !slices.Equal(before, after) || s.settings.HostingSource != a.settings.HostingSource {
+		for _, tab := range s.tabs {
+			if tab != nil && tab.app != nil && tab.app != a {
+				tab.app.settings.EnabledHostingPlatforms = slices.Clone(after)
+				tab.app.settings.HostingSource = a.settings.HostingSource
+			}
+		}
 	}
 	s.settings = a.settings
 	s.settingsLoaded = a.settingsLoaded

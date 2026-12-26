@@ -31,7 +31,7 @@ type fileToolEditor struct {
 
 type fileToolResult struct{ path, text string }
 
-// The settings tab owns the running job and its unsaved result, including
+// The originating tab owns the running job and its unsaved result, including
 // when the user changes subpages or a resize rebuilds the controls.
 type fileToolActivity struct {
 	busy    *ui.Signal[bool]
@@ -39,13 +39,17 @@ type fileToolActivity struct {
 	merged  *ui.Signal[*fileToolResult]
 }
 
+func newFileToolActivity() *fileToolActivity {
+	return &fileToolActivity{busy: ui.NewSignal(false), message: ui.NewSignal(""), merged: ui.NewSignal[*fileToolResult](nil)}
+}
+
 func (a *app) professionalFileToolsPage() {
 	tab := a.settingsTab
 	if tab.fileTools == nil {
-		tab.fileTools = &fileToolActivity{busy: ui.NewSignal(false), message: ui.NewSignal(""), merged: ui.NewSignal[*fileToolResult](nil)}
+		tab.fileTools = newFileToolActivity()
 	}
 	busy, message, merged := tab.fileTools.busy, tab.fileTools.message, tab.fileTools.merged
-	window := ui.Current()
+	attached := func() bool { return a.settingsTab == tab }
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	settingsNote(tr(fileToolScope), 1)
@@ -55,98 +59,125 @@ func (a *app) professionalFileToolsPage() {
 	ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
 		navPrimaryButton(tr("Open")).Label(tr("Open selected change")).Tooltip(tr("Open selected change")).
 			Disabled(func() bool { return busy.Get() || merged.Get() != nil }).OnClick(handler(func() {
-			snapshot, ok := a.fileToolSelection()
-			if !ok {
-				message.Set(tr(fileToolUnavailable))
-				return
-			}
-			rule, ok := matchFileTool(a.settings.FileTools, snapshot.path, snapshot.merge)
-			if !ok {
-				message.Set(tr(fileToolNoMatch))
-				return
-			}
-			a.askConfirm(confirmRequest{
-				title: "Open selected change", message: snapshot.path, detail: rule.Program + "\n" + rule.Arguments + "\n" + tr(fileToolScope), confirmLabel: "Run",
-				run: func() {
-					if !alive || busy.Peek() {
-						return
-					}
-					current, ok := a.fileToolSelection()
-					selected, found := matchFileTool(a.settings.FileTools, snapshot.path, snapshot.merge)
-					if !ok || current != snapshot || !found || selected != rule {
-						message.Set(tr(fileToolUnavailable))
-						return
-					}
-					busy.Set(true)
-					message.Set("")
-					go func() {
-						defer a.recoverBackground()
-						output, err := runFileTool(context.Background(), rule, snapshot, (*exec.Cmd).Run)
-						window.Post(safeEvent0(func() {
-							if a.settingsTab != tab {
-								return
-							}
-							busy.Set(false)
-							if err != nil {
-								message.Set(tr(fileToolFailure))
-								return
-							}
-							if rule.Merge {
-								merged.Set(&fileToolResult{path: filepath.Join(snapshot.root, snapshot.path), text: output})
-							}
-							message.Set(tr("Done"))
-						}))
-					}()
-				},
-			})
+			origin := tab.contextOrigin
+			a.confirmFileTool(tab.fileTools, func() (fileToolSnapshot, bool) {
+				if !alive || !attached() || tab.contextOrigin != origin {
+					return fileToolSnapshot{}, false
+				}
+				return a.fileToolSelection()
+			}, fileToolUnavailable, attached)
 		}))
-		ui.Show(func() bool { return merged.Get() != nil }, func() {
-			navButton(tr("Save merged copy")).Disabled(busy.Get).OnClick(handler(func() {
-				item := merged.Peek()
-				if item == nil {
-					return
-				}
-				options := mygo.SaveDialogOptions{Parent: a.window, Title: tr("Save merged copy"), ButtonLabel: tr("Save"), DefaultPath: "merged-" + filepath.Base(item.path)}
-				busy.Set(true)
-				go func() {
-					defer a.recoverBackground()
-					path, err := mygo.Dialog.Save(options)
-					if err == nil && path != "" {
-						err = saveFileToolCopy(path, item.text)
-					}
-					window.Post(safeEvent0(func() {
-						if a.settingsTab != tab {
-							return
-						}
-						busy.Set(false)
-						if errors.Is(err, context.Canceled) || err == nil && path == "" {
-							return
-						}
-						if err != nil {
-							message.Set(tr(fileToolSaveError))
-							return
-						}
-						merged.Set(nil)
-						message.Set(path)
-					}))
-				}()
-			}))
-			iconButton("Discard unsaved merge result", "Discard unsaved merge result", trashIcon, busy.Get, func() {
-				if item := merged.Peek(); item != nil {
-					a.askConfirm(confirmRequest{title: "Discard unsaved merge result", message: item.path, confirmLabel: "Discard unsaved merge result", destructive: true, run: func() { merged.Set(nil); message.Set("") }})
-				}
-			})
-			label := func() string {
-				if item := merged.Get(); item != nil {
-					return item.path
-				}
-				return ""
-			}
-			ui.Text(label).Tooltip(label).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
-		})
+		a.fileToolResultControls(tab.fileTools, attached)
 		ui.Show(busy.Get, func() { ui.Text(tr("Running…")) })
 	})
 	ui.Text(message.Get).Selectable().Style(s.TextColor(s.Palette.TextMuted))
+}
+
+// Both entry points re-read the selection and rule on the UI thread before
+// sending immutable copies to the executor. A closed tab cannot receive results.
+func (a *app) confirmFileTool(activity *fileToolActivity, selection func() (fileToolSnapshot, bool), unavailable string, attached func() bool) {
+	busy, message, merged := activity.busy, activity.message, activity.merged
+	if !attached() || busy.Peek() || merged.Peek() != nil || a.confirm != nil {
+		return
+	}
+	snapshot, ok := selection()
+	if !ok {
+		message.Set(tr(unavailable))
+		return
+	}
+	rule, ok := matchFileTool(a.settings.FileTools, snapshot.path, snapshot.merge)
+	if !ok {
+		message.Set(tr(fileToolNoMatch))
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title: "Open selected change", message: snapshot.path, detail: rule.Program + "\n" + rule.Arguments + "\n" + tr(fileToolScope), confirmLabel: "Run",
+		run: func() {
+			if !attached() || busy.Peek() || merged.Peek() != nil {
+				return
+			}
+			current, ok := selection()
+			selected, found := matchFileTool(a.settings.FileTools, snapshot.path, snapshot.merge)
+			if !ok || current != snapshot || !found || selected != rule {
+				message.Set(tr(unavailable))
+				return
+			}
+			busy.Set(true)
+			message.Set("")
+			go func() {
+				defer a.recoverBackground()
+				output, err := runFileTool(context.Background(), rule, snapshot, (*exec.Cmd).Run)
+				a.update(safeEvent0(func() {
+					if !attached() {
+						return
+					}
+					busy.Set(false)
+					if err != nil {
+						message.Set(tr(fileToolFailure))
+						return
+					}
+					if rule.Merge {
+						merged.Set(&fileToolResult{path: filepath.Join(snapshot.root, snapshot.path), text: output})
+					}
+					message.Set(tr("Done"))
+				}))
+			}()
+		},
+	})
+}
+
+func (a *app) fileToolResultControls(activity *fileToolActivity, attached func() bool) {
+	busy, message, merged := activity.busy, activity.message, activity.merged
+	window := ui.Current()
+	ui.Show(func() bool { return merged.Get() != nil }, func() {
+		navButton(tr("Save merged copy")).Disabled(busy.Get).OnClick(handler(func() {
+			item := merged.Peek()
+			if item == nil || !attached() || busy.Peek() {
+				return
+			}
+			options := mygo.SaveDialogOptions{Parent: a.window, Title: tr("Save merged copy"), ButtonLabel: tr("Save"), DefaultPath: "merged-" + filepath.Base(item.path)}
+			busy.Set(true)
+			go func() {
+				defer a.recoverBackground()
+				path, err := mygo.Dialog.Save(options)
+				if err == nil && path != "" {
+					err = saveFileToolCopy(path, item.text)
+				}
+				window.Post(safeEvent0(func() {
+					if !attached() {
+						return
+					}
+					busy.Set(false)
+					if errors.Is(err, context.Canceled) || err == nil && path == "" {
+						return
+					}
+					if err != nil {
+						message.Set(tr(fileToolSaveError))
+						return
+					}
+					merged.Set(nil)
+					message.Set(path)
+				}))
+			}()
+		}))
+		iconButton("Discard unsaved merge result", "Discard unsaved merge result", trashIcon, busy.Get, func() {
+			if item := merged.Peek(); item != nil {
+				a.askConfirm(confirmRequest{title: "Discard unsaved merge result", message: item.path, confirmLabel: "Discard unsaved merge result", destructive: true, run: func() {
+					if attached() && merged.Peek() == item {
+						merged.Set(nil)
+						message.Set("")
+					}
+				}})
+			}
+		})
+		label := func() string {
+			if item := merged.Get(); item != nil {
+				return item.path
+			}
+			return ""
+		}
+		ui.Text(label).Tooltip(label).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+	})
 }
 
 func saveFileToolCopy(path, text string) error {

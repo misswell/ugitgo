@@ -55,6 +55,7 @@ func TestProfessionalGitHubListsAndChoosesHostedRepository(t *testing.T) {
 	h := cloneTestApp(t, fakeOpener{})
 	h.app.pathUserData = ""
 	h.app.cloneParent = t.TempDir()
+	h.app.settings.HostingSource = "cli/github"
 	h.tester.Click("Clone repository")
 	h.refresh()
 	h.waitFor(t, "GitHub repositories", func() bool { return !h.app.clonePicker.loading && len(h.app.clonePicker.items) == 2 })
@@ -87,6 +88,7 @@ func TestProfessionalClonePreferencesRestoreURLAndParent(t *testing.T) {
 	saveProfessionalClonePreferences(data, parent)
 	h := cloneTestApp(t, fakeOpener{})
 	h.app.pathUserData = data
+	h.app.settings.EnabledHostingPlatforms = []string{"github.com"}
 	h.tester.Click("Clone repository")
 	h.refresh()
 	h.waitFor(t, "last clone parent", func() bool { return h.app.cloneParent == parent })
@@ -137,6 +139,7 @@ func TestProfessionalGitHubCancelsListWhenLeavingPage(t *testing.T) {
 	t.Cleanup(func() { newHostingRepositories = before })
 	h := cloneTestApp(t, fakeOpener{})
 	h.app.pathUserData = ""
+	h.app.settings.EnabledHostingPlatforms = []string{"github.com"}
 	h.tester.Click("Clone repository")
 	h.refresh()
 	select {

@@ -170,7 +170,21 @@ func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 					if len(a.settings.HostingAccounts) == 0 {
 						message = "No Git hosts yet"
 					}
-					ui.Text(tr(message)).Style(s.TextColor(s.Palette.TextMuted))
+					ui.Text(live(func() string {
+						if domain == "github.com" && a.professionalGitHubEnabled() {
+							return tr("GitHub is available in Clone. Sign in there to browse your repositories.")
+						}
+						return tr(message)
+					})).Style(s.TextColor(s.Palette.TextMuted))
+					if domain == "github.com" {
+						ui.DynamicOn(live(a.professionalGitHubEnabled), func(enabled bool) {
+							if enabled {
+								navButton(tr("Hide GitHub platform")).OnClick(handler(func() { a.setProfessionalGitHubEnabled(false) }))
+							} else {
+								navButton(tr("Add GitHub platform")).OnClick(handler(func() { a.setProfessionalGitHubEnabled(true) }))
+							}
+						})
+					}
 					navButton(tr("Add Git host")).OnClick(handler(func() { a.professionalSettingsAccountAdd(domain) }))
 				})
 				return

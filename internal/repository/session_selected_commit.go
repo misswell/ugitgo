@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 )
 
 var (
@@ -129,6 +130,10 @@ func (s *gitSession) CommitSelected(ctx context.Context, request SelectedCommitR
 
 	unlock := s.lockWorktreeMutation()
 	defer unlock()
+	initial, err := s.captureSelectedIndex(ctx)
+	if err != nil {
+		return SelectedCommitResult{}, err
+	}
 	if err := s.preflightSelectedCommit(ctx, request, paths); err != nil {
 		return SelectedCommitResult{}, err
 	}
@@ -141,12 +146,19 @@ func (s *gitSession) CommitSelected(ctx context.Context, request SelectedCommitR
 		summaryLabel = "Amend HEAD"
 	}
 	var result SelectedCommitResult
-	err = s.runWorkspaceMutation(ctx, OperationCommit, summaryLabel, true, func() error {
+	// Both journal captures run even when the hook refuses the commit.
+	// Keep the command override local to this operation, never the shared session.
+	commands := &selectedJournalCommands{ICmdObjBuilder: s.cmd, session: s, index: initial.path}
+	defer commands.clearIndex()
+	journal := &gitSession{git: s.git, cmd: commands, files: s.files, denied: s.denied, jj: s.jj, location: s.location}
+	err = journal.runWorkspaceMutation(ctx, OperationCommit, summaryLabel, true, func() error {
+		commands.clearIndex() // The post-operation capture must see any hook or external staging.
 		var commitErr error
-		result, commitErr = s.commitSelectedLocked(ctx, request, summary, paths)
+		result, commitErr = s.commitSelectedLocked(ctx, request, summary, paths, initial)
 		return commitErr
 	}, func(ctx context.Context) (WorkSnapshot, error) {
-		return s.captureWorkSnapshotWithIgnored(ctx, RecoverySnapshotKind, summaryLabel, nil,
+		commands.clearIndex() // A retried capture must start from the current index.
+		return journal.captureWorkSnapshotWithIgnored(ctx, RecoverySnapshotKind, summaryLabel, nil,
 			workspaceArchiveScope{AllIgnored: false})
 	})
 	if err != nil {
@@ -342,13 +354,23 @@ func (s *gitSession) prepareSelectedIndex(ctx context.Context, paths []string) (
 }
 
 func (s *gitSession) rejectSelectedPartial(ctx context.Context, paths []string) error {
-	cached, err := s.selectedGit(ctx, nil, append([]string{"--no-optional-locks", "--literal-pathspecs", "diff", "--cached",
+	index, err := s.selectedIndexPath(ctx)
+	if err != nil {
+		return err
+	}
+	name, cleanup, err := s.copySelectedIndex(index)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	env := []string{"GIT_INDEX_FILE=" + name}
+	cached, err := s.selectedGit(ctx, env, append([]string{"--no-optional-locks", "--literal-pathspecs", "diff", "--cached",
 		"--name-only", "-z",
 		"--no-renames", "--"}, paths...)...)
 	if err != nil {
 		return fmt.Errorf("check staged selected files: %w", err)
 	}
-	unstaged, err := s.selectedGit(ctx, nil, append([]string{"--no-optional-locks", "--literal-pathspecs", "diff",
+	unstaged, err := s.selectedGit(ctx, env, append([]string{"--no-optional-locks", "--literal-pathspecs", "diff",
 		"--name-only", "-z", "--no-renames", "--"}, paths...)...)
 	if err != nil {
 		return fmt.Errorf("check unstaged selected files: %w", err)
@@ -440,12 +462,87 @@ func (f selectedIndexFingerprint) equal(other selectedIndexFingerprint) bool {
 	return f.path == other.path && f.exists == other.exists && f.size == other.size && f.digest == other.digest
 }
 
-func (s *gitSession) captureSelectedIndex(ctx context.Context) (selectedIndexFingerprint, error) {
+func (s *gitSession) selectedIndexPath(ctx context.Context) (string, error) {
 	indexPath, err := s.selectedGit(ctx, nil, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
-		return selectedIndexFingerprint{}, fmt.Errorf("find the Git index: %w", err)
+		return "", fmt.Errorf("find the Git index: %w", err)
 	}
-	indexPath = strings.TrimSpace(indexPath)
+	return strings.TrimSpace(indexPath), nil
+}
+
+// Git's stash create writes a refreshed index even with GIT_OPTIONAL_LOCKS=0.
+// Some versions also refresh stat-only differences during git diff. Give each
+// journal capture its own copy. Never redirect lock checks, ls-files or
+// the final path reset.
+type selectedJournalCommands struct {
+	oscommands.ICmdObjBuilder
+	session *gitSession
+	index   string
+	scratch string
+	cleanup func()
+}
+
+func (b *selectedJournalCommands) New(args []string) *oscommands.CmdObj {
+	cmd := b.ICmdObjBuilder.New(args)
+	stash := len(args) >= 3 && args[0] == "git" && args[1] == "stash" && args[2] == "create"
+	if !stash && !isGitDiff(args) {
+		return cmd
+	}
+	if b.scratch == "" {
+		var err error
+		b.scratch, b.cleanup, err = b.session.copySelectedIndex(b.index)
+		if err != nil {
+			// New has no error return. Fail before dispatch, including on WSL.
+			cmd.GetCmd().Args = []string{"selected-index"}
+			cmd.GetCmd().Err = err
+			return cmd
+		}
+	}
+	return cmd.AddEnvVars("GIT_INDEX_FILE=" + b.scratch)
+}
+
+func (b *selectedJournalCommands) clearIndex() {
+	if b.cleanup != nil {
+		b.cleanup()
+		b.scratch, b.cleanup = "", nil
+	}
+}
+
+func (s *gitSession) copySelectedIndex(index string) (string, func(), error) {
+	files := s.fileService()
+	info, err := files.Stat(index)
+	var data []byte
+	if err == nil {
+		data, err = files.ReadFile(index)
+	} else if os.IsNotExist(err) {
+		err = nil
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("read selected commit index: %w", err)
+	}
+	name, cleanup, err := s.temporaryFile("lazygitgo-selected-read-", data, 0o600)
+	if err != nil {
+		return "", nil, fmt.Errorf("copy selected commit index: %w", err)
+	}
+	if info == nil {
+		// An unborn repository may not have an index. Git rejects an empty file.
+		err = files.Remove(name)
+	} else {
+		// A newer timestamp could hide a same-size, racy worktree edit.
+		err = files.Chtimes(name, info.ModTime(), info.ModTime())
+	}
+	if err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("prepare selected commit index copy: %w", err)
+	}
+	return name, cleanup, nil
+}
+
+func (s *gitSession) captureSelectedIndex(ctx context.Context) (selectedIndexFingerprint, error) {
+	indexPath, err := s.selectedIndexPath(ctx)
+	if err != nil {
+		return selectedIndexFingerprint{}, err
+	}
 	_, err = s.fileService().Stat(indexPath)
 	if os.IsNotExist(err) {
 		return selectedIndexFingerprint{path: indexPath}, nil
@@ -462,7 +559,7 @@ func (s *gitSession) captureSelectedIndex(ctx context.Context) (selectedIndexFin
 	}, nil
 }
 
-func (s *gitSession) commitSelectedLocked(ctx context.Context, request SelectedCommitRequest, summary string, paths []string) (SelectedCommitResult, error) {
+func (s *gitSession) commitSelectedLocked(ctx context.Context, request SelectedCommitRequest, summary string, paths []string, initial selectedIndexFingerprint) (SelectedCommitResult, error) {
 	if err := ctx.Err(); err != nil {
 		return SelectedCommitResult{}, err
 	}
@@ -481,6 +578,9 @@ func (s *gitSession) commitSelectedLocked(ctx context.Context, request SelectedC
 	beforeIndex, err := s.captureSelectedIndex(ctx)
 	if err != nil {
 		return SelectedCommitResult{}, err
+	}
+	if !initial.equal(beforeIndex) {
+		return SelectedCommitResult{}, ErrSelectedCommitIndexChanged
 	}
 	if err := ctx.Err(); err != nil {
 		return SelectedCommitResult{}, err

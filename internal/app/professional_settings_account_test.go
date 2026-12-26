@@ -132,7 +132,7 @@ func TestProfessionalSettingsAccountAddGitHubFeedsCloneWithoutRebinding(t *testi
 	}
 	saved := page.hostingAccess.profileID
 	source, found := page.professionalGitHubSource(page.professionalPublicGitHubSource())
-	if !found || saved == "" || source.key != saved || source.account.ID != saved {
+	if !page.professionalGitHubEnabled() || !found || saved == "" || source.key != saved || source.account.ID != saved {
 		t.Fatal("the new GitHub profile is missing from the professional clone source list")
 	}
 	if err := tester.Click("Close"); err != nil {
@@ -321,7 +321,7 @@ func TestProfessionalSettingsAccountEmptySelectedHostOffersRealAdd(t *testing.T)
 
 func TestProfessionalSettingsAccountNarrowEmptyActionsFit(t *testing.T) {
 	_, tester := professionalAccountSettingsFixtureAtWidth(t, nil, 680)
-	for _, label := range []string{"github.com", "Add a Git host", "Add Git host"} {
+	for _, label := range []string{"github.com", "Add a Git host", "Add GitHub platform", "Add Git host"} {
 		info, ok := professionalControlInfo(tester, label)
 		if !ok || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > 681 {
 			t.Fatalf("narrow account control %q is clipped: found=%v info=%+v", label, ok, info)

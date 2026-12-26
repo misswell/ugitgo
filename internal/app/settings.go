@@ -141,6 +141,8 @@ type appSettings struct {
 	// created with, and CloneOverSSH takes their SSH address, not HTTPS.
 	HostingSource string `json:"hostingSource,omitempty"`
 	CloneOverSSH  bool   `json:"cloneOverSSH,omitempty"`
+	// Keep an explicit empty list when the user hides a legacy CLI platform.
+	EnabledHostingPlatforms []string `json:"enabledHostingPlatforms,omitzero"`
 	// CommitsAsHistory is the mode the commit page was last left in: the
 	// plain History list when set, the lane Graph otherwise.
 	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`
@@ -855,6 +857,9 @@ func normalizeSettings(s appSettings) appSettings {
 	s.RemoteWebURLs = normalizeRemoteWebURLs(s.RemoteWebURLs)
 	s.SSHProfiles = normalizeSSHProfiles(s.SSHProfiles)
 	s.HostingAccounts = normalizeHostingAccounts(s.HostingAccounts)
+	if s.EnabledHostingPlatforms == nil && s.HostingSource == "cli/github" {
+		s.EnabledHostingPlatforms = []string{"github.com"}
+	}
 	s.HostingBindings = normalizeHostingBindings(s.HostingBindings)
 	s.IssueTrackers = normalizeIssueTrackers(s.IssueTrackers)
 	s.IssueChoices = normalizeIssueChoices(s.IssueChoices, s.IssueTrackers)
