@@ -155,9 +155,11 @@ jobs:
             platform: linux/amd64
             executable: build/linux-amd64/ugitgo
           - name: macOS
-            os: macos-latest
+            # ARM runners can exhaust their allocation before a job starts.
+            # Build both targets on Intel and inspect each Mach-O below.
+            os: macos-26-intel
             platform: darwin/arm64,darwin/amd64
-            executable: build/darwin-arm64/ugitgo.app/Contents/MacOS/ugitgo
+            executable: build/darwin-amd64/ugitgo.app/Contents/MacOS/ugitgo
           - name: Windows
             os: windows-latest
             platform: windows/amd64
@@ -169,7 +171,7 @@ jobs:
           go-version-file: go.mod
       - name: Build a smoke-test artifact
         shell: bash
-        # macOS builds both architectures; the arm64 one runs on the runner. Skipping
+        # macOS builds both architectures. Skipping
         # installers, DMGs and notarization keeps PR builds independent of
         # NSIS, signing identities, Apple credentials and updater secrets.
         run: |
@@ -194,11 +196,16 @@ jobs:
           dpkg-deb --fsys-tarfile "$deb" | tar -tf - > build/debian-files
           grep -Fx './usr/bin/ugitgo' build/debian-files
           grep -Fx 'Name=ugitgo' build/linux-amd64/ugitgo.desktop
-      - name: Verify macOS bundle identity
+      - name: Verify both macOS bundle identities and architectures
         if: matrix.name == 'macOS'
         run: |
-          plist=build/darwin-arm64/ugitgo.app/Contents/Info.plist
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = dev.misswell.ugitgo
+          for arch in arm64 amd64; do
+            contents="build/darwin-$arch/ugitgo.app/Contents"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$contents/Info.plist")" = dev.misswell.ugitgo
+            cpu="$arch"
+            if [ "$arch" = amd64 ]; then cpu=x86_64; fi
+            lipo "$contents/MacOS/ugitgo" -verify_arch "$cpu"
+          done
       - name: Verify Windows product identity
         if: matrix.name == 'Windows'
         shell: pwsh
