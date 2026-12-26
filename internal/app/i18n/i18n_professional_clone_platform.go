@@ -2,6 +2,14 @@ package i18n
 
 func init() {
 	entries := map[string][6]string{
+		"Choose a hosting account to browse repositories.": {
+			"选择托管账户以浏览仓库。",
+			"選擇託管帳戶以瀏覽儲存庫。",
+			"リポジトリを閲覧するには、ホスティングアカウントを選択してください。",
+			"저장소를 탐색할 호스팅 계정을 선택하세요.",
+			"Elige una cuenta de alojamiento para explorar repositorios.",
+			"Choisissez un compte d’hébergement pour parcourir les dépôts.",
+		},
 		"Add GitHub platform": {
 			"添加 GitHub 平台", "新增 GitHub 平台", "GitHub プラットフォームを追加", "GitHub 플랫폼 추가", "Añadir la plataforma GitHub", "Ajouter la plateforme GitHub",
 		},

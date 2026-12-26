@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -90,7 +89,7 @@ func TestParityReviewScreenshots(t *testing.T) {
 	})
 
 	t.Run("compact clone Git URL", func(t *testing.T) {
-		(&fakeHost{err: errors.New("gh: not signed in")}).use(t)
+		(&fakeHost{err: professionalGitHubRequiresAuthFixture()}).use(t)
 		s, tt, updates, home, _ := parityReviewFixture(t, false, 1024, 660)
 		click(t, tt, "Home")
 		updates.pump(t, tt, "compact home", func() bool { return s.activeTab() == home })

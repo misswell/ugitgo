@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 )
@@ -49,6 +50,70 @@ func TestProfessionalGitHubCLIListUsesPublicHost(t *testing.T) {
 	}
 }
 
+func professionalGitHubRequiresAuthFixture() error {
+	return &forge.AccessError{
+		Hint: forge.HintSignInRejected,
+		Err:  errors.New("gh: Requires authentication (HTTP 401)"),
+	}
+}
+
+func TestProfessionalGitHubChineseWrapped401AfterPlatformAdd(t *testing.T) {
+	previous := currentLanguage
+	t.Cleanup(func() { currentLanguage = previous })
+	(&fakeHost{err: professionalGitHubRequiresAuthFixture()}).use(t)
+	h := cloneTestApp(t, fakeOpener{})
+	h.app.settings.Language = "zh-Hans"
+	h.app.pathUserData = t.TempDir()
+	h.tester.Resize(1024, 660)
+	h.refresh()
+	click := func(label string) {
+		t.Helper()
+		clickProfessionalButton(t, h.tester, tr(label))
+		h.refresh()
+	}
+	click("Clone repository")
+	h.updates.waitForUpdate(t)
+	h.refresh()
+	click("Hosted services")
+	if !h.tester.HasText("选择托管账户以浏览仓库。") {
+		t.Fatal("missing localized hosting account guidance")
+	}
+	click("Add GitHub platform")
+	h.waitFor(t, "localized gh response", func() bool {
+		return !h.app.clonePicker.loading && h.app.clonePicker.err != ""
+	})
+	const raw = "gh: Requires authentication (HTTP 401)"
+	const wrapped = "登录凭据被拒绝。请在代码托管设置中更新令牌，或重新登录。 " + raw
+	const prompt = "登录github.com，访问你的代码仓库"
+	if h.app.clonePicker.source != "cli/github" || h.app.clonePicker.err != wrapped || !professionalGitHubCLINeedsLogin(raw) {
+		t.Fatal("did not exercise the localized GitHub CLI authentication response")
+	}
+	if !h.tester.HasText(prompt) || h.tester.HasText(tr("Could not load GitHub repositories")) ||
+		strings.Contains(strings.Join(h.tester.Texts(), " "), "登录凭据被拒绝") || h.tester.HasText(raw) || h.tester.HasText(wrapped) {
+		t.Fatal("signed-out CLI should show the login prompt without the access diagnostic")
+	}
+	if _, retry := h.tester.Find(tr("Try again")); retry {
+		t.Fatal("signed-out CLI offered a retry action")
+	}
+	login := professionalButtonBounds(t, h.tester, "登录")
+	if login.X+login.W != 1004 {
+		t.Fatalf("login button lost the right inset: %+v", login)
+	}
+
+	// The identical response for a named profile must keep its diagnostic
+	// and retry action. Switch only the displayed identity, without secrets.
+	h.app.settings.HostingAccounts = []hostingAccount{{ID: "saved", Name: "Saved", Provider: hostingProviderGitHub, URL: "https://github.com"}}
+	h.app.clonePicker.source = "saved"
+	h.refresh()
+	if h.tester.HasText(prompt) || !h.tester.HasText(wrapped) || !h.tester.HasText(tr("Could not load GitHub repositories")) {
+		t.Fatal("a named account's rejection was mistaken for a signed-out CLI")
+	}
+	professionalButtonBounds(t, h.tester, tr("Try again"))
+	if _, login := h.tester.Find("登录"); login {
+		t.Fatal("named profile exposed CLI sign-in")
+	}
+}
+
 func TestProfessionalGitHubSignedOutAndEmptyStates(t *testing.T) {
 	signedOut := fmt.Errorf("%w: authenticate gh with 'gh auth login', then retry", repository.ErrPullRequestSetup)
 	const prompt = "Sign in to github.com to access your repositories"
@@ -59,6 +124,9 @@ func TestProfessionalGitHubSignedOutAndEmptyStates(t *testing.T) {
 	}{
 		{"signed out", signedOut},
 		{"network", errors.New("gh: network unreachable")},
+		{"rejected credentials", &forge.AccessError{Hint: forge.HintSignInRejected, Err: errors.New("gh: Bad credentials (HTTP 401)")}},
+		{"mixed 401", &forge.AccessError{Hint: forge.HintSignInRejected, Err: errors.New("gh: Requires authentication (HTTP 401)\nConnection timed out")}},
+		{"other 401", errors.New("gh: Unauthorized (HTTP 401)")},
 		{"missing CLI", fmt.Errorf("%w: install gh, then authenticate it with 'gh auth login'", repository.ErrPullRequestSetup)},
 		{"mixed diagnostic", fmt.Errorf("%w. Connection timed out", signedOut)},
 		{"no repositories", nil},

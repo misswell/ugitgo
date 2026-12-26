@@ -55,7 +55,13 @@ func TestProfessionalClonePlatformFreshURLAndHostedAdd(t *testing.T) {
 	h.waitFor(t, "explicit GitHub platform", func() bool {
 		return !h.app.clonePicker.loading && h.tester.HasText("Sign in to github.com to access your repositories")
 	})
-	professionalButtonBounds(t, h.tester, "github.com")
+	hosted := professionalButtonBounds(t, h.tester, "Hosted services")
+	github := professionalButtonBounds(t, h.tester, "github.com")
+	git := professionalButtonBounds(t, h.tester, "URL (Git)")
+	svn := professionalButtonBounds(t, h.tester, "URL (SVN)")
+	if hosted.Y+hosted.H > github.Y || github.Y+github.H > git.Y || git.Y+git.H > svn.Y {
+		t.Fatalf("clone sidebar order: hosted=%+v github=%+v git=%+v svn=%+v", hosted, github, git, svn)
+	}
 	professionalButtonBounds(t, h.tester, "Sign in")
 	saved := loadAppSettings(h.app.pathUserData)
 	if !slices.Equal(saved.EnabledHostingPlatforms, []string{"github.com"}) || len(saved.HostingAccounts) != 0 ||
@@ -180,7 +186,7 @@ func TestProfessionalClonePlatformHiddenCancelsRead(t *testing.T) {
 
 func TestProfessionalClonePlatformTranslations(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
-		for _, key := range []string{"Add GitHub platform", "Hide GitHub platform", "GitHub is available in Clone. Sign in there to browse your repositories."} {
+		for _, key := range []string{"Choose a hosting account to browse repositories.", "Add GitHub platform", "Hide GitHub platform", "GitHub is available in Clone. Sign in there to browse your repositories."} {
 			if translated := i18n.Tr(key, lang); translated == "" || translated == key {
 				t.Errorf("missing %s translation of %q", lang, key)
 			}

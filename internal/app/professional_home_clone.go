@@ -262,10 +262,18 @@ func (a *app) selectProfessionalGitHubSource(key string) {
 }
 
 func professionalGitHubCLINeedsLogin(message string) bool {
+	// safeError prefixes a forge.AccessError with its localized hint. Match
+	// only this complete gh response, never a generic 401 or a partial error.
+	const required = "gh: Requires authentication (HTTP 401)"
+	message = strings.TrimSpace(message)
+	if message == required || message == tr(forge.HintSignInRejected)+" "+required {
+		return true
+	}
+
 	// ErrPullRequestSetup also wraps a missing executable. Only the explicit
 	// signed-out responses from HostingAccountRunner and gh replace diagnostics.
 	const instruction = "authenticate gh with 'gh auth login', then retry"
-	switch strings.ToLower(strings.TrimSpace(message)) {
+	switch strings.ToLower(message) {
 	case repository.ErrPullRequestSetup.Error() + ": " + instruction,
 		"authentication setup required: " + instruction, instruction,
 		"not logged in to github.com", "gh: not logged in to github.com",

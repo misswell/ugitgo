@@ -877,14 +877,14 @@ func (a *app) professionalManagerSidebar(home *professionalHomeState) {
 				s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border), s.Align(s.Start)).Children(func() {
 				switch section {
 				case professionalManagerClone:
+					a.professionalManagerSidebarButton("Hosted services", "Clone from a Git hosting account",
+						githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneHosted }, true,
+						func() { a.selectProfessionalCloneTab(home, professionalCloneHosted) })
 					ui.Show(live(a.professionalGitHubEnabled), func() {
 						a.professionalManagerSidebarButton("github.com", "Clone from GitHub",
 							githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneGitHub }, true,
 							func() { a.selectProfessionalCloneTab(home, professionalCloneGitHub) })
 					})
-					a.professionalManagerSidebarButton("Hosted services", "Clone from a Git hosting account",
-						githubIcon, func() bool { return home.cloneTab.Peek() == professionalCloneHosted }, true,
-						func() { a.selectProfessionalCloneTab(home, professionalCloneHosted) })
 					a.professionalManagerSidebarButton("URL (Git)", "Clone a Git URL",
 						gitIcon, func() bool { return home.cloneTab.Peek() == professionalCloneGit }, true,
 						func() { a.selectProfessionalCloneTab(home, professionalCloneGit) })
@@ -1133,7 +1133,7 @@ func (a *app) professionalCloneHostedView(home *professionalHomeState) {
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(680), s.Gap(12)).Children(func() {
 			ui.Text(tr("Hosted services")).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("Choose a configured Git hosting account to browse its repositories. ugitgo never invents repositories when an account is not signed in.")).
+			ui.Text(tr("Choose a hosting account to browse repositories.")).
 				Style(smallText(1), s.TextColor(s.Palette.TextMuted))
 			ui.Show(live(func() bool { return !a.professionalGitHubEnabled() }), func() {
 				navButton(tr("Add GitHub platform")).OnClick(handler(func() {
