@@ -24,10 +24,14 @@ func userDiscussionCount(discussions []forge.Discussion) int {
 }
 
 func requestTime(t time.Time) string {
+	return requestTimeIn(t, time.Local)
+}
+
+func requestTimeIn(t time.Time, reader *time.Location) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.Local().Format("2006-01-02 15:04")
+	return t.In(reader).Format("2006-01-02 15:04")
 }
 
 // avatarInitial is a round letter mark standing in for a profile picture.

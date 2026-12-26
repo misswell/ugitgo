@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/ugitgo/releases"><img alt="ugitgo v0.1.3 preview candidate" src="https://img.shields.io/badge/ugitgo-v0.1.3%20preview-2f81f7"></a>
+  <a href="https://github.com/misswell/ugitgo/releases"><img alt="ugitgo v0.1.4 preview" src="https://img.shields.io/badge/ugitgo-v0.1.4%20preview-2f81f7"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
   <img alt="Preview platform: macOS" src="https://img.shields.io/badge/platform-macOS%20preview-8957e5">
   <img alt="Go" src="https://img.shields.io/badge/built%20with-Go-00add8">
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/ugitgo/releases"><b>ugitgo v0.1.3 preview candidate</b></a> ·
+  <a href="https://github.com/misswell/ugitgo/releases"><b>ugitgo v0.1.4 preview</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#ugitgo-and-lazygit">ugitgo and Lazygit</a> ·
   <a href="#features">Features</a> ·
@@ -41,9 +41,9 @@ ugitgo is a native desktop client for Git and [Jujutsu (jj)](https://github.com/
 
 You get the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
-## ugitgo v0.1.3 preview
+## ugitgo v0.1.4 preview
 
-The `misswell/ugitgo` fork targets v0.1.3 as a macOS preview. This is a development candidate: full regression, notarization, and publication are not established. The professional layout is being compared with the locally available UGit 5.56.0 Community workflow; the classic layout and existing advanced tools remain available.
+The `misswell/ugitgo` fork offers a macOS preview. See GitHub Actions for test results and Releases for versioned installers. The professional layout is being compared with the locally available UGit 5.56.0 Community workflow; the classic layout and existing advanced tools remain available.
 
 - **Preview scope.** Open local, SSH, container and jj workspaces. Use the editor, terminal and hooks. Review changes and history, stage hunks and commit in the classic or professional layout, resolve conflicts, compare branches and CSV/TSV/XLSX tables, and explicitly enable session schedules.
 - **Merge safety.** For a local ordinary Git merge with exactly one remaining conflict, automatic local commit can be explicitly selected for that merge; it is off by default. Hooks and safety checks still apply, and nothing is pushed automatically. If eligibility or safety cannot be verified, review and commit manually.
@@ -73,7 +73,7 @@ Jujutsu repositories are handled by `jj` itself, not by Lazygit.
 
 ## Features
 
-The tables and workflows below are inherited from upstream lazygitGo and describe the shared codebase; the v0.1.3 preview scope is listed above.
+The tables and workflows below are inherited from upstream lazygitGo and describe the shared codebase; the v0.1.4 preview scope is listed above.
 
 | Area | What you can do |
 | --- | --- |
@@ -210,13 +210,13 @@ Medians of five runs after one warm-up on the machines above. Queries include ve
 
 ## Install
 
-When the v0.1.3 macOS preview is published, download it manually from the fork's [Releases](https://github.com/misswell/ugitgo/releases) page and check that release's attachments and checksums. Publication is not established by this document. [Latest](https://github.com/misswell/ugitgo/releases/latest) lists stable releases; previews may appear under Releases. The app does not download or install updates automatically.
+Download the v0.1.4 macOS preview manually from the fork's [Releases](https://github.com/misswell/ugitgo/releases) page and check that release's attachments and checksums. [Latest](https://github.com/misswell/ugitgo/releases/latest) lists stable releases; previews may appear under Releases. The app does not download or install updates automatically.
 
 Install [Git](https://git-scm.com/) to use ugitgo. For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj). To make your own build, see [Build from source](#build-from-source).
 
 Then open a local repository, choose **SSH or Docker** for a remote Linux one or one in a Docker or Podman container ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. To open a folder from the terminal, run `ugitgo .`; the app installs that command when permissions allow ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
-> **Compatibility.** [Version and capability evidence](docs/verification.md#version-and-capability-evidence) is upstream and historical, and is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** Other platforms are not part of the v0.1.3 macOS preview.
+> **Compatibility.** [Version and capability evidence](docs/verification.md#version-and-capability-evidence) is upstream and historical, and is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** Other platforms are not part of the v0.1.4 macOS preview.
 
 ## Keyboard first
 
@@ -243,7 +243,7 @@ Details: [operation recovery, history and assisted review](docs/guide.md#operati
 
 ## Documentation
 
-Historical and upstream references remain separate from this fork's v0.1.3 preview.
+Historical and upstream references remain separate from this fork's v0.1.4 preview.
 
 | | |
 | --- | --- |
@@ -255,7 +255,7 @@ Historical and upstream references remain separate from this fork's v0.1.3 previ
 
 ## Build from source
 
-These cross-platform commands come from upstream; the v0.1.3 release target is the macOS preview.
+These cross-platform commands come from upstream; the v0.1.4 release target is the macOS preview.
 
 Requires Go **1.27.3** and Git. On Linux, packages use GTK 3 and AppIndicator.
 

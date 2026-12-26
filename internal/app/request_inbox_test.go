@@ -97,13 +97,19 @@ func TestRequestInboxSaysWhyItIsEmpty(t *testing.T) {
 }
 
 func TestShowRequestSelectsIt(t *testing.T) {
-	h, _ := actionTestApp(t)
+	// A successful counts response publishes a UI update we can wait for.
+	// The action fixture returns no totals, so selection alone could leave
+	// the GitHub count query running after the test.
+	h, _ := openCountingRequests(t)
 	cr := &h.app.changeRequests
+	t.Cleanup(cr.cancelWork)
+	h.waitFor(t, "initial request standing", func() bool { return !cr.standingPending })
 	cr.search = "something else"
 	h.app.setWorkspaceTab(sectionHistory)
 	h.app.showRequest(forge.ChangeRequest{Provider: forge.GitHub, Number: 99, Title: "From the inbox", State: forge.StateOpen, URL: "https://github.com/octo/project/pull/99"})
-	h.waitFor(t, "the request", func() bool {
-		return !cr.loading && cr.selected >= 0 && cr.selected < len(cr.items) && cr.items[cr.selected].Number == 99
+	h.waitFor(t, "the request, its counts and detail reads", func() bool {
+		return !cr.loading && cr.selected >= 0 && cr.selected < len(cr.items) && cr.items[cr.selected].Number == 99 &&
+			cr.counts[forge.FilterAll] == 320 && !cr.detailLoading && !cr.standingPending
 	})
 	if h.app.workspaceTab != sectionPullRequests || cr.search != "" {
 		t.Fatalf("section %d, search %q", h.app.workspaceTab, cr.search)

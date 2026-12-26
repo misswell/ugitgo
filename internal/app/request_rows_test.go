@@ -80,13 +80,13 @@ func rowShot(t *testing.T, h *harness, theme, name string) {
 // One moment reads the same whatever zone the server wrote it in, and shows in
 // the reader's own.
 func TestHostingTimesKeepTheirMoment(t *testing.T) {
-	local := time.Local
-	t.Cleanup(func() { time.Local = local })
+	if got := requestTime(time.Time{}); got != "" {
+		t.Errorf("missing time displayed as %q", got)
+	}
 	made := time.Now().Add(-3*time.Hour - time.Minute).Truncate(time.Second)
 	for _, reader := range []*time.Location{time.UTC, time.FixedZone("", -7*3600), time.FixedZone("", 9*3600), time.FixedZone("", 5*3600+1800)} {
-		time.Local = reader
 		for _, server := range []*time.Location{time.UTC, time.FixedZone("", 8*3600), time.FixedZone("", -11*3600)} {
-			sent, err := time.Parse(time.RFC3339Nano, made.In(server).Format(time.RFC3339Nano))
+			sent, err := time.ParseInLocation(time.RFC3339Nano, made.In(server).Format(time.RFC3339Nano), reader)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,8 +94,11 @@ func TestHostingTimesKeepTheirMoment(t *testing.T) {
 			if got := requestAge(item); got != "opened 3 hours ago" {
 				t.Errorf("%v read in %v: %q", server, reader, got)
 			}
-			if got, want := requestTime(sent), made.In(reader).Format("2006-01-02 15:04"); got != want {
+			if got, want := requestTimeIn(sent, reader), made.In(reader).Format("2006-01-02 15:04"); got != want {
 				t.Errorf("%v read in %v: %q, want %q", server, reader, got, want)
+			}
+			if got, want := requestTime(sent), made.Local().Format("2006-01-02 15:04"); got != want {
+				t.Errorf("requestTime(%s) = %q, want local time %q", sent.Format(time.RFC3339), got, want)
 			}
 		}
 	}

@@ -109,3 +109,9 @@ v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项�
 | 变更、冲突与历史 | 待提交不误改索引，搜索或折叠不阻止定位冲突，筛选后预览正确路径。TestProfessionalReview 系列 | 隔离仓库核对工作树、索引和提交范围 |
 | 目录树刷新、拖动和网格重排 | 已展开目录重新读取，窄窗调整后仍定位选中项。TestProfessionalWorkspaceTreeRefreshReadsExpandedLevels、TestProfessionalWorkspaceGridFollowsSelectionAcrossWidths | 高分屏和大目录滚动定位 |
 | 账户页添加与编辑 | 新建平台不改变已有仓库绑定，再次使用相同账户不解绑。TestProfessionalSettingsAccount 系列 | 保存后重启、账户切换、删除取消 |
+
+## v0.1.4 复查
+
+- v0.1.3 对应提交 `38e69a4f` 的分支验证通过，标签验证 [52021832546](https://github.com/misswell/ugitgo/actions/runs/52021832546) 暴露时区测试写入全局 time.Local 和请求计数后台任务读取并发。保留原标签，不使用这批安装包发布。复测 TestShowRequestSelectsIt 和 TestHostingTimesKeepTheirMoment，检查请求回调已收尾、四个读取时区与三个来源时区的组合及默认显示，标签须重新通过竞态检查。
+- 复验中文定时任务表头八列、740 宽首页标签、GitHub 未登录和真实凭据失效的区分。选中文件提交遭钩子拒绝或 HEAD 另行前进时，保持原始索引逐字节不变，保留恢复快照。
+- 签名包隔离验收记录对应 38e69a4f。新装先进入 URL (Git)，添加 github.com 后看到登录提示，确认框取消可返回。实测 HTTPS 公开克隆、折叠与展开进度、成功进入工作区、⌘1 变更、⌘2 历史及 ⌘⇧O 恢复父目录。两端同为 main 和 93937cbf。此记录不覆盖完成 OAuth 或访问私有仓库。新版签名、公证、校验值及下载记录单独核验。
