@@ -12,7 +12,7 @@ import (
 const professionalNavigationHanFamily = "UGitgo Navigation Han"
 
 // Noto Sans SC Regular 2.004, subset to the simplified and traditional
-// Chinese header labels. See professional_navigation/OFL.txt.
+// Chinese repository header and home tab labels. See professional_navigation/OFL.txt.
 //
 //go:embed professional_navigation/UGitgoNavigationHan.otf
 var professionalNavigationHan []byte

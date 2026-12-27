@@ -165,7 +165,7 @@ func TestProfessionalNavigationHanGlyphs(t *testing.T) {
 	t.Cleanup(func() { currentLanguage = before })
 	for _, lang := range []string{"zh-Hans", "zh-Hant"} {
 		currentLanguage = lang
-		for _, label := range []string{"Workspace", professionalChangesNavigationLabel(), "History"} {
+		for _, label := range []string{"Workspace", professionalChangesNavigationLabel(), "History", "Recent", "Favorites", "All"} {
 			for _, ch := range tr(label) {
 				id, err := face.GlyphIndex(&buf, ch)
 				if err != nil || id == 0 {

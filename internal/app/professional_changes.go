@@ -72,17 +72,22 @@ func (a *app) professionalChangesToolbar() {
 	wide := func() bool { return size.Get().Width >= 980 }
 	// Keep the search field mounted while dragging the divider. On narrow
 	// panes the trailing actions move below it, leaving room for both arrows.
-	stacked := func() bool { return size.Get().Width < 260 }
+	stacked := func() bool { return size.Get().Width < 270 }
 	compact := live(func() bool {
 		width := size.Get().Width
-		return width < 320 || width < 360 && strings.TrimSpace(a.fileSearch) != ""
+		return width < 360 || width < 380 && strings.TrimSpace(a.fileSearch) != ""
 	})
 	toolbar.Style(s.When(compact, s.Gap(3), s.Padding(0, 4)),
 		s.When(stacked, s.Height(2*professionalChangesToolbarHeight), s.Padding(0, 4, professionalChangesToolbarHeight, 4)))
 	toolbar.Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true), s.When(wide, s.Width(s.Percent(47)))).Children(func() {
 			ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-			ui.Show(func() bool { return size.Get().Width >= 320 }, func() {
+			// Search navigation takes the title's space when the localized
+			// label would push the final collapse control outside the pane.
+			ui.Show(live(func() bool {
+				width := size.Get().Width
+				return width >= 380 || width >= 320 && strings.TrimSpace(a.fileSearch) == ""
+			}), func() {
 				ui.Text(tr("Changes")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
 			})
 			ui.Show(live(func() bool {

@@ -113,7 +113,7 @@ func TestProfessionalChangesSearchAlignment(t *testing.T) {
 func TestChangesToolbarAfterDividerDrag(t *testing.T) {
 	h, _ := changesTestAppIn(t, parityPendingSnapshot().Files, 1024, 660)
 	h.app.professionalChangesWidthDragged = true
-	for _, width := range []float32{320, 280, 260, 240, 200, 160, 360} {
+	for _, width := range []float32{320, 321, 280, 270, 260, 240, 200, 160, 360, 380} {
 		h.app.professionalChangesPaneWidth = width
 		for _, query := range []string{"", "main"} {
 			h.app.fileSearch = query

@@ -148,3 +148,10 @@ v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项�
 | 分支比较无变更、交换方向、过滤与拖动 | 文件优先，空态不丢操作区，列表可缩放 | TestCompareWindowZeroFilesKeepsControlsAndSwap、TestCompareWindowFilterTreeAndResizableList |
 | 搜索特殊设置，表格路径缺失，定时任务修正输入 | 定位真实分组，显示校验错误，编辑后旧错误清除 | TestProfessionalSettingsSearchRevealsSpecialPages、TestProfessionalTableCompareMissingPathsScrollIntoView、TestProfessionalScheduleValidationFollowsDraft |
 | 全新用户目录启动，或从已有圆角配置升级 | 新配置采用 UGit Dark 直角和按钮边框，已有明确选项不被覆盖 | TestFreshProfessionalStyleAndSavedRoundedOverride、TestShellSurfaceIsSquareWithSquareCorners、TestShellSurfaceClipsAllWindowCorners |
+
+## v0.1.8 跨平台文字与控件边界
+
+v0.1.7 标签对应的 Linux 验证未通过，未发布安装包。保留原标签，后续候选用新版本号并重新签名及公证。
+
+- 无中文系统字形时，首页的最近、收藏、全部三个标签有边界却没有字形。补齐已有 Noto Sans SC 2.004 导航字体子集，沿用系统字体优先的回退规则。TestProfessionalNavigationHanGlyphs 检查简繁体轮廓，TestProfessionalControlAlignment 在三档尺寸检查实际渲染的文字和图标。
+- 320 像素变更栏右侧的收起按钮越界。为更宽的系统字体保留操作空间，窄窗搜索时让标题腾出位置，极窄面板的操作换行。TestChangesToolbarAfterDividerDrag 覆盖 160 至 380 像素及搜索前后的完整按钮边界。保留原有像素容差与可点击范围检查。
