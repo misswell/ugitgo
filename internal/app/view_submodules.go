@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -13,11 +14,18 @@ import (
 )
 
 func (a *app) beginAddSubmodule() {
-	name := strings.TrimSpace(a.submoduleName)
-	path := strings.TrimSpace(a.submodulePath)
-	url := strings.TrimSpace(a.submoduleURL)
+	name, path, url, branch, ok := a.submoduleFormValues()
+	if !ok || a.actionBusy {
+		return
+	}
 	a.beginRepositoryActionMessage(trf("Added submodule %s", name), "",
 		func(ctx context.Context, session repository.Session) error {
+			if branch != "" {
+				if target, available := session.(submoduleBranchSession); available {
+					return target.AddSubmoduleBranch(ctx, name, path, url, branch)
+				}
+				return errors.New("this repository cannot select a submodule branch")
+			}
 			return session.AddSubmodule(ctx, name, path, url)
 		}, func() {
 			a.selectedSubmodule = selectedSubmoduleIndex(a.snapshot.Submodules, path)
@@ -28,6 +36,8 @@ func (a *app) beginAddSubmodule() {
 			a.submoduleName = ""
 			a.submodulePath = ""
 			a.submoduleURL = ""
+			a.submoduleBranch = ""
+			a.submoduleQuickAdd = false
 			a.showSubmoduleForm = false
 		})
 }
@@ -85,6 +95,9 @@ func (a *app) submoduleRowMenu(m *ui.Menu, at int) {
 	if !ok {
 		return
 	}
+	if a.submoduleDrawer() {
+		a.submoduleNavigation(m, submodule, at)
+	}
 	m.Item(tr("Initialize / update")).Shortcut(a.menuKey("Submodules", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.selectSubmoduleRow(at)
 		a.updateSelectedSubmodule()
@@ -127,8 +140,8 @@ func (a *app) submoduleFormModal() {
 	a.repositoryFormModal(&a.showSubmoduleForm, 600, "Add Submodule",
 		"Vendor another repository inside this one.", submodulesIcon, func() {
 			addDisabled := func() bool {
-				return a.actionBusy || strings.TrimSpace(a.submoduleName) == "" ||
-					strings.TrimSpace(a.submodulePath) == "" || strings.TrimSpace(a.submoduleURL) == ""
+				_, _, _, _, ok := a.submoduleFormValues()
+				return a.actionBusy || !ok
 			}
 			field := func(value *string, label, placeholder string) ui.Element {
 				input := textInput(bind(value)).Placeholder(tr(placeholder))
@@ -139,14 +152,28 @@ func (a *app) submoduleFormModal() {
 				}))
 				return recordedField(input.Element).Label(tr(label))
 			}
-			ui.Row().Style(s.Gap(10)).Children(func() {
-				field(&a.submoduleName, "Submodule name", "library").Style(s.Grow(1)).AutoFocus()
-				field(&a.submodulePath, "Checkout path", "vendor/library").Style(s.Grow(1))
-			})
-			field(&a.submoduleURL, "Repository URL", "git@example.com:team/library.git")
+			if a.submoduleDrawer() {
+				field(&a.submoduleURL, "Repository URL", "git@example.com:team/library.git").AutoFocus()
+				field(&a.submodulePath, "Checkout path", "vendor/library")
+				if _, ok := a.session.(submoduleBranchSession); ok {
+					field(&a.submoduleBranch, "Branch (optional)", "Default branch")
+				}
+				if !a.submoduleQuickAdd {
+					field(&a.submoduleName, "Submodule name", "Checkout path")
+				}
+			} else {
+				ui.Row().Style(s.Gap(10)).Children(func() {
+					field(&a.submoduleName, "Submodule name", "library").Style(s.Grow(1)).AutoFocus()
+					field(&a.submodulePath, "Checkout path", "vendor/library").Style(s.Grow(1))
+				})
+				field(&a.submoduleURL, "Repository URL", "git@example.com:team/library.git")
+			}
 			ui.Row().Style(s.Justify(s.End), s.Gap(4)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
-					OnClick(handler(func() { a.showSubmoduleForm = false }))
+					OnClick(handler(func() {
+						a.submoduleQuickAdd = false
+						a.showSubmoduleForm = false
+					}))
 				navPrimaryButton(tr("Add")).Label(tr("Add submodule")).Disabled(liveBool(addDisabled)).OnClick(handler(a.beginAddSubmodule))
 			})
 		})
@@ -160,14 +187,23 @@ func (a *app) submodulesView() {
 }
 
 func (a *app) submoduleListPane() {
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		paneHeader(submodulesIcon, "Configured submodules", []headerAction{
+	drawer := a.professionalAuxSectionForView() == sectionSubmodules
+	a.repositoryListColumn(drawer).Children(func() {
+		actions := []headerAction{
 			refreshAction(a.repositoryRefresh("Refresh submodules", "Read the submodules again (F5)"), 2),
 			buttonAction("Add submodule", "Vendor another repository", plusIcon, 14, 3, 1,
-				func() bool { return a.actionBusy }, func() { a.showSubmoduleForm = true }),
+				func() bool { return a.actionBusy }, func() { a.submoduleQuickAdd = false; a.showSubmoduleForm = true }),
 			a.listFilterAction(&a.submoduleFilterState, a.submoduleFilterSpec()),
-		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionSubmodules], "Collapse list pane") })
+		}
+		if drawer {
+			a.repositoryDrawerHeader(sectionSubmodules, "Submodules", func() int { return len(a.snapshot.Submodules) }, actions)
+		} else {
+			paneHeader(submodulesIcon, "Configured submodules", actions, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionSubmodules], "Collapse list pane") })
+		}
 		a.listFilterChip(&a.submoduleFilterState, a.submoduleFilterSpec())
+		if drawer {
+			ui.Show(liveBool(func() bool { return a.submoduleDrawerSearch || a.submoduleFilter != "" }), a.submoduleSearch)
+		}
 		ui.Show(live(func() bool { return len(a.snapshot.Submodules) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 				ui.Icon(submodulesIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
@@ -178,10 +214,9 @@ func (a *app) submoduleListPane() {
 }
 
 func (a *app) submoduleListRows() {
-	listSearchField(&a.sectionSearch[sectionSubmodules], &a.submoduleFilter,
-		"Search submodules", "Filter by name, path, or URL",
-		func() (int, int) { return len(a.visibleSubmodules()), len(a.snapshot.Submodules) },
-		func() { a.selectSubmoduleRow(0) })
+	if !a.submoduleDrawer() {
+		a.submoduleSearch()
+	}
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		// The list follows the chosen item as its rows move, and takes the
 		// first one when a search or a filter hides it.
@@ -194,12 +229,7 @@ func (a *app) submoduleListRows() {
 	ui.Show(live(func() bool { return len(a.visibleSubmodules()) == 0 }), func() {
 		listSearchEmpty("No submodules match this search")
 	}, func() {
-		a.submoduleList.Chosen = func(row int) {
-			a.selectSubmoduleRow(row)
-			if a.professionalAuxShown() {
-				a.setWorkspaceTab(sectionSubmodules)
-			}
-		}
+		a.submoduleList.Chosen = a.selectSubmoduleRow
 		list := a.keyboardList(&a.submoduleList, func() []repository.Submodule {
 			rows := a.visibleSubmodules()
 			items := make([]repository.Submodule, 0, len(rows))
@@ -217,6 +247,10 @@ func (a *app) submoduleListRows() {
 // submoduleListRow reads like a commit row: a mark at the left, the name, and
 // what tells it apart under it.
 func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
+	if a.submoduleDrawer() {
+		a.professionalSubmoduleRow(submodule, row)
+		return
+	}
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center),
 		themed(func(t *ui.Theme) s.Attr { return s.Padding(8, 8+scrollbarGutter(t), 8, 8) }))
 	element.Children(func() {
@@ -438,4 +472,11 @@ func (a *app) submoduleEditModal() {
 				})).OnClick(handler(save))
 			})
 		})
+}
+
+func (a *app) submoduleSearch() {
+	listSearchField(&a.sectionSearch[sectionSubmodules], &a.submoduleFilter,
+		"Search submodules", "Filter by name, path, or URL",
+		func() (int, int) { return len(a.visibleSubmodules()), len(a.snapshot.Submodules) },
+		func() { a.selectSubmoduleRow(0) })
 }

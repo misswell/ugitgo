@@ -199,8 +199,13 @@ func (m *professionalBranchManager) rowMenu(a *app, row managedBranch, menu *ui.
 			}
 		}))
 	}
-	action("Open in graph", false, func(r managedBranch) { a.openBranchInGraph(r.ref) })
-	action("Compare with current branch", row.current, func(r managedBranch) { a.compareBranchWithCurrent(r.ref) })
+	action("Create branch", false, func(r managedBranch) { a.openBranchForm(professionalBranchRef(r.ref, r.remote)) })
+	action("Create tag", false, func(r managedBranch) { a.openProfessionalBranchTag(r.ref, r.remote) })
+	if !row.remote {
+		action("Push to…", !a.professionalBranchPushAvailable(), func(r managedBranch) { a.openProfessionalBranchPush(r.ref) })
+	}
+	action("Open in graph", false, func(r managedBranch) { a.openBranchInGraph(professionalBranchRef(r.ref, r.remote)) })
+	action("Compare with current branch", row.current, func(r managedBranch) { a.compareBranchWithCurrent(professionalBranchRef(r.ref, r.remote)) })
 	menu.Separator()
 	if row.remote {
 		action("Checkout detached", false, func(r managedBranch) {

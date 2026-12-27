@@ -24,6 +24,7 @@ type professionalHistoryDetailOptions struct {
 	loading, failed         bool
 	cancel                  context.CancelFunc
 	closed                  bool
+	branches                historyContainingBranches
 }
 
 func newProfessionalHistoryDetailOptions(a *app) *professionalHistoryDetailOptions {
@@ -32,6 +33,7 @@ func newProfessionalHistoryDetailOptions(a *app) *professionalHistoryDetailOptio
 
 func (o *professionalHistoryDetailOptions) close() {
 	o.closed = true
+	o.branches.clear()
 	o.token++
 	if o.cancel != nil {
 		o.cancel()
@@ -119,6 +121,14 @@ func (o *professionalHistoryDetailOptions) typeMenu(m *ui.Menu, state commitDeta
 	}
 }
 
+func (o *professionalHistoryDetailOptions) toggleBranches() {
+	o.showBranches = !o.showBranches
+	if !o.showBranches {
+		o.branches.clear()
+	}
+	redraw()
+}
+
 func (o *professionalHistoryDetailOptions) toggleSizes() {
 	o.showSizes = !o.showSizes
 	if !o.showSizes {
@@ -169,7 +179,7 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 				width := size.Get().Width
 				return width == 0 || width >= 370
 			}), func() {
-				flatToggleIconButton("Show branches", "Show branches", branchIcon, 14, 5, func() bool { return o.showBranches }, func() { o.showBranches = !o.showBranches; redraw() })
+				flatToggleIconButton("Show branches", "Show branches", branchIcon, 14, 5, func() bool { return o.showBranches }, o.toggleBranches)
 				size := flatToggleIconButton("Show file sizes", "Show committed file sizes", fileIcon, 14, 5, func() bool { return o.showSizes }, o.toggleSizes)
 				size.Tooltip(live(func() string {
 					if o.showSizes && o.failed {
@@ -197,7 +207,7 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 			more.Children(func() { ui.Icon(moreIcon).Style(s.FontSize(14)) })
 			more.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 				m.Submenu(tr("History file type"), func(sub *ui.Menu) { o.typeMenu(sub, state) })
-				m.Item(tr("Show branches")).Checked(o.showBranches).OnClick(handler(func() { o.showBranches = !o.showBranches; redraw() }))
+				m.Item(tr("Show branches")).Checked(o.showBranches).OnClick(handler(o.toggleBranches))
 				m.Item(tr("Show file sizes")).Checked(o.showSizes).OnClick(handler(o.toggleSizes))
 				if o.showSizes && o.failed {
 					m.Item(tr("File sizes unavailable")).Disabled(true)

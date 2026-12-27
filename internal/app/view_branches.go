@@ -720,6 +720,14 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 	if !ok {
 		return
 	}
+	if a.professionalBranchDrawer() && a.canMutateGitWorkspace() && !branch.DetachedHead {
+		branch.Head = branch.Head || branch.Name == a.professionalBranchSwitchHead()
+		if !branch.Head {
+			a.professionalLocalBranchMenu(m, branch, services)
+			return
+		}
+		a.professionalBranchPublishItems(m, branch)
+	}
 	m.Item(tr("Open in graph")).OnClick(handler(func() {
 		a.openBranchInGraph(branch.Name)
 	}))
@@ -1065,12 +1073,39 @@ func (a *app) escapeBranchFullscreen() {
 // keyboard as the section opens, so the arrows choose a branch and the other
 // columns follow.
 func (a *app) branchListView() {
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+	drawer := a.professionalBranchDrawer()
+	search := func() {
+		a.branchSearchField(func() {
+			a.syncBranchRow()
+			a.resetBranchCommits()
+			a.showRenameForm = false
+		})
+	}
+	pane := islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12)))
+	if drawer {
+		size := pane.Size()
+		pane.Style(s.Dynamic(func() s.Attr {
+			// Leave a full icon hit area when dragged down to paneMinSize.
+			if size.Get().Width < iconButtonWidth+18 {
+				return s.Padding(8, 2)
+			}
+			return s.Padding(8)
+		}))
+	}
+	pane.Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
+		if drawer {
+			header.Style(s.Wrap(true), s.NoShrink(true))
+		}
 		busy := func() bool { return a.actionBusy }
 		header.Children(func() {
-			ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-			ui.Text(tr(a.sectionLabel(sectionBranches))).Style(s.FontWeight(s.Bold), s.MinWidth(0), s.SingleLine(true))
+			if !drawer {
+				ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			}
+			title := ui.Text(tr(a.sectionLabel(sectionBranches))).Style(s.FontWeight(s.Bold), s.MinWidth(0), s.SingleLine(true))
+			if drawer {
+				title.Style(s.Grow(1), s.MaxWidth(s.Percent(100)), s.Ellipsis("…"))
+			}
 			stale := func() int { return len(a.staleGoneBranches()) }
 			syncUnavailable := func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }
 			sync := buttonAction(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6, 4,
@@ -1079,12 +1114,12 @@ func (a *app) branchListView() {
 			selection := selectionAction("Select multiple branches", 3, func() bool { return a.branchSelectionMode },
 				busy, a.branchSelectionModeButton, a.toggleBranchSelectionMode)
 			selection.show = a.canMutateGitWorkspace
-			headerActions([]headerAction{
-				refreshAction(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
-					busy: busy, run: func() {
-						a.beginRefresh()
-						a.requestBranchTips(true)
-					}}, 1),
+			refresh := refreshAction(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
+				busy: busy, run: func() {
+					a.beginRefresh()
+					a.requestBranchTips(true)
+				}}, 1)
+			extras := []headerAction{
 				{
 					rank: 6,
 					show: func() bool { return a.canMutateGitWorkspace() && stale() > 0 },
@@ -1107,10 +1142,19 @@ func (a *app) branchListView() {
 				{rank: 5, button: a.branchSortButton, menu: func(m *ui.Menu) *ui.MenuItem {
 					return m.Submenu(tr("Sort branches"), a.branchSortMenu)
 				}, icon: sortAscendingIcon},
-				filterAction("Filter branches by name, remote, author, last commit and state",
-					func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter),
-			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane") })
+			}
+			if drawer {
+				a.professionalBranchDrawerHeader(refresh, extras)
+				return
+			}
+			actions := append([]headerAction{refresh}, extras...)
+			actions = append(actions, filterAction("Filter branches by name, remote, author, last commit and state",
+				func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter))
+			headerActions(actions, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane") })
 		})
+		if drawer {
+			search()
+		}
 		ui.Show(live(func() bool {
 			if len(a.snapshot.Branches) > 0 {
 				return false
@@ -1137,11 +1181,9 @@ func (a *app) branchListView() {
 				return nil
 			}, func() { clearFilterButton("Clear every filter and show all branches", a.clearBranchListFilter) })
 			ui.Show(live(a.canMutateGitWorkspace), a.branchSelectionBar)
-			a.branchSearchField(func() {
-				a.syncBranchRow()
-				a.resetBranchCommits()
-				a.showRenameForm = false
-			})
+			if !drawer {
+				search()
+			}
 			ui.Show(live(func() bool {
 				lists := a.branchLists()
 				return len(lists.locals) == 0 && len(lists.remotes) == 0 && !a.showEmptyRemoteGroup()

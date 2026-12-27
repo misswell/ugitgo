@@ -285,8 +285,9 @@ func (a *app) tagsView() {
 
 func (a *app) tagListPane() {
 	busy := func() bool { return a.actionBusy || !a.canFetchAndTag() }
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		paneHeader(tagsIcon, "Repository tags", []headerAction{
+	drawer := a.professionalAuxSectionForView() == sectionTags
+	a.repositoryListColumn(drawer).Children(func() {
+		actions := []headerAction{
 			refreshAction(a.repositoryRefresh("Refresh tags", "Read the tags again (F5)"), 2),
 			buttonAction("Create tag", "Tag a commit", plusIcon, 14, 3, 1, busy, a.openTagForm),
 			buttonAction("Fetch tags", "Fetch every tag the remotes have (git fetch --tags)", fetchIcon, 14, 3, 3,
@@ -294,19 +295,32 @@ func (a *app) tagListPane() {
 			selectionAction("Select multiple tags", 4, func() bool { return a.tagSelectionMode },
 				func() bool { return a.actionBusy }, a.tagSelectionModeButton, a.toggleTagSelectionMode),
 			a.listFilterAction(&a.tagFilterState, a.tagFilterSpec()),
-		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane") })
+		}
+		if drawer {
+			a.repositoryDrawerHeader(sectionTags, "Tags", nil, actions)
+		} else {
+			paneHeader(tagsIcon, "Repository tags", actions, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane") })
+		}
 		a.listFilterChip(&a.tagFilterState, a.tagFilterSpec())
 		a.tagSelectionBar()
-		ui.Show(live(func() bool { return len(a.snapshot.Tags) == 0 }), func() {
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("No tags")).Style(s.TextColor(s.Palette.TextMuted))
-			})
-		}, func() {
+		search := func() {
 			listSearchField(&a.sectionSearch[sectionTags], &a.tagFilter, "Search repository tags", "Filter by tag name or message",
 				func() (int, int) { return len(a.visibleTags()), len(a.snapshot.Tags) }, func() {
 					a.selectTagRow(0)
 					a.showTagPushForm = false
 				})
+		}
+		if drawer {
+			search()
+		}
+		ui.Show(live(func() bool { return len(a.snapshot.Tags) == 0 }), func() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("No tags")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		}, func() {
+			if !drawer {
+				search()
+			}
 			ui.Watch(uiRevision().Get, func(_, _ int) {
 				if len(a.visibleTags()) > 0 && a.selectedTagRow < 0 {
 					a.selectTagRow(0)
@@ -350,9 +364,18 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(7, 8+scrollbarGutter(t), 7, 8)
 	}))
+	drawer := a.professionalAuxSectionForView() == sectionTags
+	if drawer {
+		element.Style(s.Height(28), s.Padding(0, 6), s.Gap(4))
+	}
 	tintChecked(row, func() bool { return a.tagSelectionMode && a.tagSelection[tag.Name] })
 	element.Children(func() {
 		a.tagSelectionCheckbox(tag.Name)
+		if drawer {
+			ui.Text(tag.Name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(tag.Name + " " + tag.Message)
+			ui.Text(tr("Local")).Style(s.NoShrink(true), smallText(1), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
+			return
+		}
 		ui.Icon(tagsIcon).Style(s.FontSize(14), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			// One line each, like every other list's rows: a long message cut
@@ -369,6 +392,8 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 		a.tagList.Focus()
 		if a.tagSelectionMode {
 			a.toggleTagForBatch(tag.Name)
+		} else if drawer && a.professionalAuxSectionForView() == sectionTags && a.sectionVisible(sectionHistory) {
+			a.openTagAction(tag, tagActionShowInHistory)
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))

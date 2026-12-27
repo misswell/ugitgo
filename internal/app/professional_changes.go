@@ -32,6 +32,7 @@ var professionalChangeSelection = changeSectionSelection{
 
 func (a *app) professionalChangesView() {
 	window := ui.Current()
+	a.professionalChangeGroupDialog()
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		a.syncChangesPane()
 		a.requestReviewedFiles()
@@ -215,6 +216,20 @@ func (a *app) toggleProfessionalChangesStash() {
 }
 
 func (a *app) professionalStashOverlay() {
+	// The keyboard list resolves rows through visibleStashes. Borrow the quick
+	// filter only while mounted and restore the standalone page on teardown.
+	savedFilter, generation := a.stashFilter, a.generation
+	savedMode, savedChecked := a.stashSelectionMode, a.stashChecked
+	a.stashSelectionMode, a.stashChecked = false, nil
+	a.stashFilter = ""
+	a.syncStashRow()
+	ui.OnCleanup(func() {
+		if generation == a.generation {
+			a.stashFilter = savedFilter
+			a.stashSelectionMode, a.stashChecked = savedMode, savedChecked
+			a.syncStashRow()
+		}
+	})
 	if a.professionalChangesStashListPct <= 0 {
 		a.professionalChangesStashListPct = 50
 	}
@@ -239,6 +254,7 @@ func (a *app) professionalStashListPane() {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(4, 6)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Text(tr("Stashes")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
+			a.stashSelectionModeButton()
 			listRefreshButton(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
 		})
 		ui.Show(live(func() bool { return len(a.snapshot.Stashes) == 0 }), func() {
@@ -246,17 +262,23 @@ func (a *app) professionalStashListPane() {
 				ui.Text(tr("No stashes")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		}, func() {
+			var field ui.Element
+			listSearchField(&field, &a.stashFilter, "Search saved work", "Filter by name or message (*)",
+				func() (int, int) { return len(a.visibleStashes()), len(a.snapshot.Stashes) }, func() {
+					a.selectStashRow(0)
+					if a.selectedStashRow >= 0 {
+						a.stashList.ScrollIntoView(0)
+					}
+				})
 			ui.Watch(uiRevision().Get, func(_, _ int) {
 				row, source := a.selectedStashRow, a.selectedStash
-				normalizeFilteredRow(a.visibleStashes(), &a.selectedStashRow, &a.selectedStash)
+				a.syncStashRow()
 				if row != a.selectedStashRow || source != a.selectedStash {
 					redraw()
 				}
 			})
 			ui.Show(live(func() bool { return len(a.visibleStashes()) == 0 }), func() {
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Text(tr("No stashes")).Style(s.TextColor(s.Palette.TextMuted))
-				})
+				listSearchEmpty("No stashes match this search")
 			}, func() {
 				a.stashList.Chosen = a.selectStashRow
 				list := a.keyboardList(&a.stashList, func() []repository.Stash {
@@ -267,6 +289,7 @@ func (a *app) professionalStashListPane() {
 					}
 					return stashes
 				}, func(stash repository.Stash) repository.Stash { return stash }, a.stashListRow)
+				list.RowHeight(54)
 				list.Style(s.Grow(1), s.MinHeight(0))
 			})
 		})
@@ -404,7 +427,8 @@ func (a *app) professionalPendingSectionTitle() string {
 // The section count already includes search and review filters, even when
 // folders are folded. Git's staged flags say nothing about this selection.
 func (a *app) professionalPendingMoveButton(fromPending bool, count func() int) {
-	ui.DynamicOn(live(a.changesNarrowed), func(filtered bool) {
+	grouped := func() bool { return !fromPending && a.professionalHasChangeGroups() }
+	ui.DynamicOn(live(func() bool { return a.changesNarrowed() || grouped() }), func(filtered bool) {
 		label, tip, icon, move := "Stage all changes", "Add all files to pending commit", arrowDownIcon, a.stageAllShown
 		if filtered {
 			label, tip = "Stage matching changes", "Add matching files to pending commit"
@@ -416,7 +440,7 @@ func (a *app) professionalPendingMoveButton(fromPending bool, count func() int) 
 			}
 		}
 		a.flatActionButton(label, tip, icon, 14, 4, live(func() bool {
-			return a.actionBusy || !a.professionalPendingIndependent() || count() == 0
+			return a.actionBusy || !a.professionalPendingIndependent() || count() == 0 || (grouped() && firstChangeFile(a.changesRows) < 0)
 		}), move)
 	})
 }

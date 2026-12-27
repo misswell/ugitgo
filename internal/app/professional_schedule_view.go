@@ -152,7 +152,7 @@ func (s *professionalSchedulePageState) taskListView() {
 			})
 		})
 		ui.ScrollView().Style(st.Width(st.Fill), st.MinWidth(0), st.NoShrink(true), st.Direction(st.Horizontal), st.Overflow(st.ScrollX)).Children(func() {
-			ui.Column().Style(st.Width(1168), st.NoShrink(true)).Children(func() {
+			ui.Column().Style(st.Width(1201), st.NoShrink(true)).Children(func() {
 				ui.Row().Style(st.Width(st.Fill), st.Gap(12), st.NoWrap(true), st.Padding(0, 4),
 					st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
 					professionalScheduleHeaderCell(tr("Name"), 120)
@@ -161,7 +161,7 @@ func (s *professionalSchedulePageState) taskListView() {
 					professionalScheduleHeaderCell(tr("Trigger times"), 95)
 					professionalScheduleHeaderCell(tr("Strategy"), 100)
 					professionalScheduleHeaderCell(tr("Status"), 75)
-					professionalScheduleHeaderCell(tr("Last sync"), 95)
+					professionalScheduleHeaderCell(tr("Last sync"), 128)
 					professionalScheduleHeaderCell(tr("Actions"), 280)
 				})
 				ui.DynamicOn(live(func() uint64 { return s.manager.version }), func(_ uint64) {
@@ -183,8 +183,8 @@ func (s *professionalSchedulePageState) taskListView() {
 
 func professionalScheduleHeaderCell(label string, width float32) ui.Element {
 	// Keep one line box across columns even when only some labels use a taller fallback font.
-	return ui.Text(label).Style(st.Width(width), st.NoShrink(true), st.FontSize(12), st.FixedLineHeight(20),
-		st.FontWeight(st.Bold), st.TextColor(st.Palette.TextMuted), st.SingleLine(true))
+	return ui.Text(label).Tooltip(label).Style(st.Width(width), st.NoShrink(true), st.FontSize(12), st.FixedLineHeight(20),
+		st.FontWeight(st.Bold), st.TextColor(st.Palette.TextMuted), st.SingleLine(true), st.Ellipsis("…"))
 }
 
 func (s *professionalSchedulePageState) taskRow(task professionalScheduleTask) {
@@ -201,7 +201,7 @@ func (s *professionalSchedulePageState) taskRow(task professionalScheduleTask) {
 			professionalScheduleValueCell(strings.Join(task.Triggers, "; "), tr("Not set"), 95)
 			professionalScheduleValueCell(professionalScheduleStrategyText(task.Strategy), tr("Not set"), 100)
 			professionalScheduleStatusCell(task.Status)
-			professionalScheduleValueCell(professionalScheduleLastSyncText(task.LastSync), tr("Never"), 95)
+			professionalScheduleValueCell(professionalScheduleLastSyncText(task.LastSync), tr("Never"), 128)
 			s.taskActions(task)
 		})
 		if task.LastError != "" {
@@ -229,7 +229,7 @@ func professionalScheduleStatusCell(status string) ui.Element {
 	case professionalScheduleStatusFailed:
 		color = st.Palette.Danger
 	}
-	return ui.Text(text).Style(st.Width(75), st.NoShrink(true), st.SingleLine(true), st.Ellipsis("…"), st.TextColor(color))
+	return ui.Text(text).Tooltip(text).Style(st.Width(75), st.NoShrink(true), st.SingleLine(true), st.Ellipsis("…"), st.TextColor(color))
 }
 
 func professionalScheduleLastSyncText(at time.Time) string {
@@ -243,7 +243,8 @@ func (s *professionalSchedulePageState) taskActions(task professionalScheduleTas
 	return ui.Column().Style(st.Width(280), st.NoShrink(true)).Children(func() {
 		ui.DynamicOn(s.confirming.Get, func(id string) {
 			if id == task.ID {
-				ui.Text(trf("Delete %s?", task.Name)).Style(smallText(1), st.FontWeight(st.Bold), st.SingleLine(true))
+				prompt := trf("Delete %s?", task.Name)
+				ui.Text(prompt).Tooltip(prompt).Style(st.Width(st.Fill), st.MinWidth(0), smallText(1), st.FontWeight(st.Bold), st.SingleLine(true), st.Ellipsis("…"))
 				ui.Row().Style(st.Width(st.Fill), st.Gap(6), st.NoWrap(true)).Children(func() {
 					confirm := navButton(tr("Delete task")).Label(trf("Confirm delete scheduled task %s", task.Name)).
 						Tooltip(tr("Permanently remove this scheduled task."))
@@ -306,6 +307,12 @@ func (s *professionalSchedulePageState) deleteTask(id string) {
 }
 
 func (s *professionalSchedulePageState) formView() {
+	// A folder dialog may finish after the user has typed another path.
+	ui.Watch(s.repository.Get, func(path, previous string) {
+		if path != previous {
+			s.pickSeq.Add(1)
+		}
+	})
 	professionalScheduleCard().Children(func() {
 		ui.Text(tr("New scheduled task")).Style(st.FontSize(14), st.FontWeight(st.Bold))
 		ui.Text(tr("New tasks start disabled. Choose Start in the list when you are ready to allow scheduled runs.")).
@@ -430,8 +437,7 @@ func (s *professionalSchedulePageState) repositoryField(narrow bool) {
 
 func (s *professionalSchedulePageState) chooseRepository() {
 	state := s
-	state.pickSeq.Add(1)
-	token := state.pickSeq.Load()
+	token := state.pickSeq.Add(1)
 	options := mygo.OpenDialogOptions{
 		Parent:            state.app.window,
 		Title:             tr("Choose local Git repository"),

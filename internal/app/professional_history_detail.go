@@ -44,10 +44,13 @@ func (a *app) historyCommitDetailPane(options *professionalHistoryDetailOptions)
 	state.fileNote = options.fileNote
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		if commit, ok := a.selectedVisibleCommit(); ok {
+			options.updateBranches(commit)
 			options.update(commit, state)
 			if a.requestHistoryDetailReads(commit, state, options.fileType) {
 				redraw()
 			}
+		} else {
+			options.branches.clear()
 		}
 	})
 	ui.DynamicOn(live(func() string {
@@ -237,6 +240,18 @@ func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetail
 		}
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.DynamicOn(live(func() string {
+			current, ok := a.selectedVisibleCommit()
+			if !ok || current.Hash != commit.Hash || !options.showBranches {
+				return ""
+			}
+			return options.branchLabel(current)
+		}), func(branches string) {
+			if branches != "" {
+				ui.Text(tr("Branches")+": "+branches).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true),
+					s.MinWidth(0), s.Shrink(1)).Tooltip(branches)
+			}
+		})
 		// Ref updates replace the immutable marks even when the SHA stays
 		// selected. Rebuild only the labels, leaving the file finder mounted.
 		ui.DynamicOn(live(func() *repository.CommitMarks {
@@ -246,12 +261,6 @@ func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetail
 			return nil
 		}), func(marks *repository.CommitMarks) {
 			current := repository.Commit{Marks: marks}
-			if branches := historyBranchRefNames(current); branches != "" {
-				ui.Show(liveBool(func() bool { return options.showBranches }), func() {
-					ui.Text(tr("Branches")+": "+branches).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true),
-						s.MinWidth(0), s.Shrink(1)).Tooltip(branches)
-				})
-			}
 			if tags := current.Tags(); len(tags) > 0 {
 				ui.Text(trf("Tags: %s", strings.Join(tags, ", "))).
 					Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))

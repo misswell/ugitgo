@@ -64,9 +64,12 @@ func (m *professionalBranchManager) list(a *app) *managedBranchList {
 				}
 			}
 		}
-		if row.current && row.unix == 0 && len(a.snapshot.Commits) > 0 {
-			if head := a.snapshot.Commits[0]; head.Hash != "" && head.Hash == a.snapshot.HeadHash {
-				row.unix, row.author, row.subject = head.UnixTimestamp, head.AuthorName, head.Subject
+		if row.current && row.unix <= 0 && a.snapshot.HeadHash != "" {
+			for _, head := range a.snapshot.Commits {
+				if head.Hash == a.snapshot.HeadHash {
+					row.unix, row.author, row.subject = head.UnixTimestamp, head.AuthorName, head.Subject
+					break
+				}
 			}
 		}
 		if query != "" && !containsFold(row.ref, query) && !containsFold(row.tracking, query) &&

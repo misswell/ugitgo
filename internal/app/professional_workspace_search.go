@@ -64,17 +64,17 @@ func (a *app) professionalWorkspaceTreeSearch() {
 		}))
 	})
 	type searchKey struct {
-		query    string
-		version  uint64
-		revision int
-		loading  bool
-		err      string
+		query           string
+		version, filter uint64
+		revision        int
+		loading         bool
+		err             string
 	}
 	ui.DynamicOn(live(func() searchKey {
 		if search.query == "" {
 			return searchKey{}
 		}
-		return searchKey{search.query, a.code.filesVersion, search.revision, a.code.filesLoading, a.code.filesError}
+		return searchKey{search.query, a.code.filesVersion, a.professionalWorkspace.index.version, search.revision, a.code.filesLoading, a.code.filesError}
 	}), func(key searchKey) {
 		switch {
 		case key.query == "":
@@ -85,7 +85,7 @@ func (a *app) professionalWorkspaceTreeSearch() {
 			ui.Text(tr("The file list could not be read.")).Tooltip(key.err)
 			navButton(tr("Try again")).OnClick(handler(a.requestCodeFiles))
 		default:
-			rows, count := workspaceTreeMatches(a.code.files, key.query, search.folded)
+			rows, count := workspaceTreeMatches(a.workspaceSearchFiles(), key.query, search.folded)
 			label := trf("Found %d matches", count)
 			if count == 1 {
 				label = tr("Found 1 match")

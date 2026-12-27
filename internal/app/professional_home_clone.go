@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -373,4 +375,68 @@ func (a *app) professionalGitHubCloneView(home *professionalHomeState) {
 			})
 		})
 	})
+}
+
+// A path check never starts a clone. Only the explicit submit action can do
+// so, and the worker checks the normalized path again before invoking Git.
+func professionalCheckCloneTarget(ctx context.Context, options *repository.CloneOptions) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if githubDestinationOccupied(options.Destination) {
+		return errors.New(githubOccupiedMessage)
+	}
+	return ctx.Err()
+}
+
+func (a *app) professionalURLPathGuard() (edited func(), blocked func() bool, occupied func() bool) {
+	var seq uint64
+	var timer *time.Timer
+	var checked, busy string
+	var editing bool
+	stop := func() {
+		seq++
+		if timer != nil {
+			timer.Stop()
+			timer = nil
+		}
+	}
+	current := func() string {
+		if !a.cloneOpen || strings.TrimSpace(a.cloneURL) == "" {
+			return ""
+		}
+		return strings.TrimSpace(a.cloneDestination)
+	}
+	check := func(path string) {
+		stop()
+		checked, busy = "", ""
+		if path == "" || repository.ValidateCloneDestination(path) != nil {
+			return
+		}
+		ticket := seq
+		timer = safeAfterFunc(100*time.Millisecond, func() {
+			defer a.recoverBackground()
+			full, err := filepath.Abs(path)
+			taken := err == nil && githubDestinationOccupied(full)
+			a.updateChanged(func() bool {
+				if ticket != seq || current() != path {
+					return false
+				}
+				checked = path
+				if taken {
+					busy = path
+				}
+				return true
+			})
+		})
+	}
+	ui.Watch(live(current), func(path, _ string) { check(path) })
+	check(current())
+	ui.OnCleanup(stop)
+	occupied = liveBool(func() bool { return busy != "" && busy == current() })
+	blocked = liveBool(func() bool {
+		path := current()
+		return path == "" || occupied() || editing && path != checked && repository.ValidateCloneDestination(path) == nil
+	})
+	return func() { editing = true }, blocked, occupied
 }

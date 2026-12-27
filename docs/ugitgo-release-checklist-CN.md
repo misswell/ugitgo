@@ -155,3 +155,18 @@ v0.1.7 标签对应的 Linux 验证未通过，未发布安装包。保留原标
 
 - 无中文系统字形时，首页的最近、收藏、全部三个标签有边界却没有字形。补齐已有 Noto Sans SC 2.004 导航字体子集，沿用系统字体优先的回退规则。TestProfessionalNavigationHanGlyphs 检查简繁体轮廓，TestProfessionalControlAlignment 在三档尺寸检查实际渲染的文字和图标。
 - 320 像素变更栏右侧的收起按钮越界。为更宽的系统字体保留操作空间，窄窗搜索时让标题腾出位置，极窄面板的操作换行。TestChangesToolbarAfterDividerDrag 覆盖 160 至 380 像素及搜索前后的完整按钮边界。保留原有像素容差与可点击范围检查。
+
+## v0.1.9 非空仓库与跨页操作回归
+
+| 风险 | 每次验证 | 自动化入口 |
+| --- | --- | --- |
+| 树、网格和查找的范围不一致 | 初始只显示已跟踪文件，切换显示全部，从变更页定位未跟踪项。深目录点击、返回、清空搜索和切换列表保持选择 | TestProfessionalWorkspaceTreePreviewAndParent、TestProfessionalTreeSearchNestedFileAndEscape、TestSubmoduleBranchAndWorkspaceIndex |
+| 预览覆盖编辑器或越界读取 | 未保存文件在预览和编辑器间往返，拒绝越界路径、任意层级的 Git 与 jj 元数据、符号链接和特殊文件 | TestProfessionalWorkspacePreviewKeepsDirtyEditor、TestProfessionalWorkspacePreviewReadBoundaries |
+| 标签误检出或子模块点击带走主页面 | 标签单击只定位提交，右键保持原页面。子模块单击只选择，点详情或打开子模块才导航，未初始化路径不可作为仓库打开 | TestProfessionalTagDrawerSingleClickLocatesHistory、TestProfessionalTagDrawerActions、TestProfessionalSubmoduleDrawerSelectionAndOpen |
+| 子模块错误检出默认分支 | 新建表单验证路径，指定非默认分支，核对 .gitmodules 和暂存的 gitlink。禁止修改全局 Git 配置 | TestProfessionalSubmoduleQuickFormUsesCheckoutPath、TestSubmoduleBranchAndWorkspaceIndex、TestAddSubmoduleFormStagesRealGitSubmodule |
+| 分组、拖动导致索引或实际引用变化 | 在分叉仓库验证单击、双击、右键、拖动、取消及跳转，复核 HEAD、分支、工作树和索引。只对隔离的本地远端执行写入用例 | TestProfessionalChangeGroupInlineFoldAndPendingRoundTrip、TestProfessionalPending、TestProfessionalBranch |
+| 控件间距与状态回退 | 宽窄窗口核对按钮、图标和文字的中心线，保留直角偏好。对照新增仓库、设置、定时任务、表格比较与历史导出 | TestProfessionalControlAlignment、TestProfessionalHome、TestProfessionalSettings、TestProfessionalSchedule、TestProfessionalTableCompare、TestProfessionalHistory |
+| URL 克隆覆盖和重复启动 | 先填非空目录，试按钮和回车，再改空目录。启动后分别用 Esc 和取消按钮，检查取消生效、日志可关闭、管理器草稿保留且无第二个弹窗。执行前目录在外部变为非空也要拦截 | TestProfessionalCloneURLPastedOccupiedTargetAndRetry、TestProfessionalCloneURLRechecksDestinationBeforeGit |
+| 储藏范围与覆盖 | 完整列表和筛选结果分别试搜索、取消破坏性确认、只导出选中项。检查匹配数、选中项和归档路径，禁止覆盖已有文件 | TestProfessionalStashDrawerSearchAndEmpty、TestProfessionalStashDrawerMenuGuards、TestProfessionalStashBatchArchive |
+| 新建、翻译和表格 | 点击 Unity 自动选择 LFS 与 Ignore，单独覆盖预设。检查原位初始化、未安装 LFS 及取消行为，复核短窗口表格比较与差异定位 | TestProfessionalNewRepositoryUnityPreviewAndOverride、TestProfessionalLFSMissingLeavesNoTarget、TestProfessionalTableCompareAutoDebounceCancelAndViews、TestRawUIStringsAreTranslated |
+| 历史跳转后空闲 CPU 占用持续增长 | 连续定位分支、标签、文件历史，离开列表再返回。每次应只立即定位一次并修正两帧，之后不再触发滚动或重绘。实机观察停留时的 CPU 和交互响应 | TestProfessionalHistoryJumpStopsScrollingAfterLayout、TestProfessionalBranchDrawerClickLocatesHistoryWithoutCheckout、TestProfessionalTagDrawerSingleClickLocatesHistory、TestFileHistoryHoverOpensCommitInHistory |

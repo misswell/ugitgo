@@ -1288,9 +1288,12 @@ type app struct {
 	worktreePruneLoading   bool
 	worktreePruneToken     uint64
 	showSubmoduleForm      bool
+	submoduleQuickAdd      bool
+	submoduleDrawerSearch  bool
 	submoduleName          string
 	submodulePath          string
 	submoduleURL           string
+	submoduleBranch        string
 	showSubmoduleEdit      bool
 	// changesBatch and stagedBatch are the files checked in the Changes and
 	// the Staged Changes sections.

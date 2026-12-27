@@ -60,7 +60,7 @@ func (a *app) historyGraphLayoutFor(commits []repository.Commit) (*graphLayoutDa
 
 // historyBranchRefNames lists the branch, remote and detached HEAD refs on a
 // commit. Tags keep their own line in the detail header.
-func historyBranchRefNames(commit repository.Commit) string {
+func historyBranchRefNames(commit repository.Commit, containing ...string) string {
 	seen := make(map[string]bool)
 	names := make([]string, 0, len(commit.Refs()))
 	for _, ref := range commit.Refs() {
@@ -71,11 +71,17 @@ func historyBranchRefNames(commit repository.Commit) string {
 		if ref.Head && ref.Kind == repository.CommitRefBranch {
 			name = "HEAD · " + ref.Name
 		}
-		if seen[name] {
+		if seen[ref.Name] {
 			continue
 		}
-		seen[name] = true
+		seen[ref.Name] = true
 		names = append(names, name)
+	}
+	for _, name := range containing {
+		if name != "" && !seen[name] {
+			names = append(names, name)
+			seen[name] = true
+		}
 	}
 	return strings.Join(names, ", ")
 }
@@ -289,11 +295,11 @@ func (a *app) historyQuickSearchField() {
 	query := &a.historyFilter
 	input := searchField(bind(&query.draft.Query))
 	size := input.Element.Size()
-	hint := tr("Search messages or commit hashes")
+	hint := tr("Search messages or commit hashes") + " · " + tr("Separate terms with |")
 	input.Placeholder(func() string {
 		switch width := size.Get().Width; {
 		case width >= 270:
-			return hint
+			return tr("Search commits") + " · " + tr("Separate terms with |")
 		case width >= 160:
 			return tr("Search commits")
 		case width >= 90:
@@ -470,6 +476,10 @@ func (a *app) historyMoreActionsMenu(m *ui.Menu) {
 	}
 	m.Item(tr("Select multiple commits")).Checked(a.commitSelecting()).Disabled(a.actionBusy).
 		OnClick(handler(a.toggleCommitSelectionMode))
+	m.Item(tr("Show author")).Checked(!a.historyFilter.hideAuthor).OnClick(handler(func() {
+		a.historyFilter.hideAuthor = !a.historyFilter.hideAuthor
+		redraw()
+	}))
 	m.Item(tr("Compact rows")).Checked(a.settings.HistoryRowsCompact).OnClick(handler(a.toggleHistoryRows))
 	m.Item(tr("Refresh commits")).Disabled(a.actionBusy).OnClick(handler(a.beginRefresh))
 	m.Separator()
@@ -605,7 +615,7 @@ func (a *app) setHistoryOrder(order repository.CommitOrder) {
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
 	query.order = order
 	a.resetHistoryFilePreview()
-	query.limit = repository.SnapshotCommitLimit
+	query.limit = max(query.limit, repository.SnapshotCommitLimit)
 	query.more = false
-	a.runCommitFilter(sectionHistory, selectedHash)
+	a.runCommitFilterMode(sectionHistory, selectedHash, false)
 }

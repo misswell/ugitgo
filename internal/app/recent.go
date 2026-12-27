@@ -28,7 +28,8 @@ type recentRepository struct {
 	// card alone: the folder, and the repository in it, keep their own.
 	Name string `json:"name,omitempty"`
 	// Group is a user-assigned repository group, independent of favorites.
-	Group string `json:"group,omitempty"`
+	Group       string `json:"group,omitempty"`
+	Description string `json:"description,omitempty"`
 	// Worktree remembers that this checkout is linked to another main
 	// worktree, so the homepage can distinguish it without opening it first.
 	Worktree bool `json:"worktree,omitempty"`
@@ -90,7 +91,7 @@ func filterRecentMode(repositories []recentRepository, query string, editorOnly 
 			continue
 		}
 		if query == "" || strings.Contains(strings.ToLower(repo.displayName()), query) ||
-			strings.Contains(strings.ToLower(repo.Path), query) {
+			strings.Contains(strings.ToLower(repo.Path), query) || strings.Contains(strings.ToLower(repo.Group), query) {
 			visible = append(visible, i)
 		}
 	}
@@ -282,6 +283,7 @@ func rememberRecentMode(repositories []recentRepository, path string, now int64,
 		if cleanRepoPath(r.Path) == path {
 			out[0].Name = r.Name
 			out[0].Group = r.Group
+			out[0].Description = r.Description
 			out[0].TabColor = r.TabColor
 			out[0].PerformanceHintOff = r.PerformanceHintOff
 			out[0].Pinned = r.Pinned
@@ -622,6 +624,9 @@ func mergeRecentCards(a, b recentRepository) recentRepository {
 	}
 	if strings.TrimSpace(keep.Name) == "" {
 		keep.Name = drop.Name
+	}
+	if keep.Description == "" {
+		keep.Description = drop.Description
 	}
 	if strings.TrimSpace(keep.Group) == "" {
 		keep.Group = drop.Group

@@ -326,6 +326,9 @@ func (a *app) branchGroupHeader(group int, name string, count func() int, folded
 // localManageButtons creates a branch, or a bookmark in a jj repository, from
 // the LOCAL heading.
 func (a *app) localManageButtons() {
+	if a.professionalBranchDrawer() {
+		return // The drawer keeps both actions above its search field, even when Local is hidden.
+	}
 	ui.Show(live(a.jjMode), func() {
 		rowIconButton("Create bookmark", "Create bookmark", stageIcon, func() {
 			a.offerJJAction("Create bookmark", "@ "+shortJJHead(a.snapshot), repository.JJAction{Kind: repository.JJBookmarkCreate, Target: a.snapshot.HeadHash})
@@ -652,13 +655,16 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 			behindCountView(n, branch, ink(s.Palette.Warning), size)
 		}
 	})
-	secondPress := false
+	plainPress := false
 	if a.professionalBranchDrawer() {
 		row.Element().ObserveInput(safeEvent(func(event ui.InputEvent) {
-			if event.Kind != ui.InputPointerDown || event.Button != 0 {
+			if event.Kind != ui.InputPointerDown {
 				return
 			}
-			secondPress = event.Clicks >= 2
+			plainPress = event.Button == 0 && event.Mods == 0 && event.Clicks < 2
+			if event.Button != 0 || event.Mods != 0 {
+				return
+			}
 			if event.Clicks == 2 && a.professionalBranchSwitch.doubleClickSwitch && !a.branchSelectionMode {
 				handler(func() {
 					if shown, ok := a.branchAt(row.Index()); !ok || shown.Name != branch.Name {
@@ -681,12 +687,16 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 		a.branchList.Focus()
 		if a.branchSelectionMode {
 			a.toggleBranchForBatch(branch.Name)
-		} else if a.professionalBranchDrawer() && !a.professionalBranchSwitch.doubleClickSwitch && !secondPress {
-			a.activateProfessionalDrawerBranch(branch)
+		} else if a.professionalBranchDrawer() && plainPress {
+			plainPress = false
+			a.previewProfessionalDrawerBranch(branch.Name)
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseLocalBranchRow(row.Index()) })))
 	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
+		if a.professionalBranchDrawer() {
+			a.cancelProfessionalBranchHistory()
+		}
 		a.branchRowMenu(m, row.Index(), services)
 		redraw()
 	}))
@@ -806,6 +816,14 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 		}
 		m.Item(tr("Copy branch name")).OnClick(handler(func() { a.notifyCopied(services, "branch name", entry.ref()) }))
 		return
+	}
+	if a.professionalBranchDrawer() {
+		generation := a.generation
+		m.Item(tr("Create tag")).Disabled(a.actionBusy).OnClick(handler(func() {
+			if _, _, ok := a.professionalRemoteBranchEntry(entry.ref()); ok && a.generation == generation && a.professionalBranchDrawer() {
+				a.openProfessionalBranchTag(entry.ref(), true)
+			}
+		}))
 	}
 	m.Separator()
 	m.Item(tr("Checkout as local branch")).Disabled(a.actionBusy).OnClick(handler(func() {

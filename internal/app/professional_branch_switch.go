@@ -17,6 +17,7 @@ type professionalBranchSwitchState struct {
 	scroll            *ui.ScrollState
 	restore           focusRestoreTarget
 	doubleClickSwitch bool
+	drawerHistory     *professionalBranchHistoryRead
 }
 
 type professionalBranchSwitchItem struct {
@@ -132,6 +133,7 @@ func (a *app) openProfessionalBranchSwitch() {
 		(a.shellOverlayOpen != nil && a.shellOverlayOpen()) {
 		return
 	}
+	a.cancelProfessionalBranchHistory()
 	preference := a.professionalBranchSwitch.doubleClickSwitch
 	pane := ""
 	if a.keyWindow != nil {

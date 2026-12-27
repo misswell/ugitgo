@@ -27,10 +27,7 @@ func TestProfessionalNewFolderWithoutGitOpensAsPlainWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type(dir)
-	if err := tt.Click("Initialize in selected path"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("Create repository"); err != nil {
+	if err := tt.Click("Open as plain folder"); err != nil {
 		t.Fatal(err)
 	}
 	for step := 0; step < 20 && a.state != stateReady; step++ {

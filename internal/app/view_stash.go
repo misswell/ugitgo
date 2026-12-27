@@ -1,9 +1,12 @@
 package app
 
 import (
+	"archive/zip"
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 func (a *app) beginStashChanges() {
@@ -580,7 +584,40 @@ func (a *app) stashFileMenu(m *ui.Menu, stash repository.Stash, file repository.
 	a.commitFileMenu(m, nil, file, services)
 }
 
+func (a *app) professionalStashDrawer() bool {
+	return a.workspaceTab == sectionChanges && a.professionalChangesStashOpen && !a.settings.ClassicLayout && !a.jjMode()
+}
+
+func professionalStashTime(stash repository.Stash) string {
+	if stash.UnixTimestamp > 0 {
+		return time.Unix(stash.UnixTimestamp, 0).Local().Format("2006-01-02 15:04")
+	}
+	return stash.Recency
+}
+
+func professionalStashMatches(stash repository.Stash, query string) bool {
+	if query == "" {
+		return true
+	}
+	for _, v := range []string{stash.Name, fmt.Sprintf("stash@{%d}", stash.Index), stash.Hash, stash.AuthorName, stash.Recency, professionalStashTime(stash)} {
+		if historyWildcardMatch(query, strings.ToLower(v)) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *app) visibleStashes() []int {
+	if a.professionalStashDrawer() {
+		query := strings.ToLower(strings.TrimSpace(a.stashFilter))
+		rows := make([]int, 0, len(a.snapshot.Stashes))
+		for i, stash := range a.snapshot.Stashes {
+			if professionalStashMatches(stash, query) {
+				rows = append(rows, i)
+			}
+		}
+		return rows
+	}
 	rows := filteredSourceRows(len(a.snapshot.Stashes), a.stashFilter, func(source int) string {
 		stash := a.snapshot.Stashes[source]
 		return strings.Join([]string{stash.Name, stash.Hash, stash.Recency,
@@ -612,6 +649,10 @@ func (a *app) syncStashRow() {
 func (a *app) stashRowMenu(m *ui.Menu, at int) {
 	stash, ok := a.stashAt(at)
 	if !ok {
+		return
+	}
+	if a.professionalStashDrawer() {
+		a.professionalStashMenu(m, at, stash)
 		return
 	}
 	m.Item(tr("Apply to working tree")).Shortcut(a.menuKey("Stash", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -740,7 +781,10 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 	tintChecked(row, func() bool { return a.stashSelectionMode && a.stashChecked[stash.Hash] })
 	element.Children(func() {
 		a.stashSelectionCheckbox(stash.Hash)
-		a.authorAvatarSized(stashCommit(stash), a.avatarSize)
+		drawer := a.professionalStashDrawer()
+		if !drawer {
+			a.authorAvatarSized(stashCommit(stash), a.avatarSize)
+		}
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		detail := func(text string) ui.Element {
 			return ui.Text(text).Style(secondary, s.SingleLine(true), s.MinWidth(0))
@@ -748,6 +792,11 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(stash.Name).Style(s.SingleLine(true)).Tooltip(stash.Name)
 			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+				if drawer {
+					detail(professionalStashTime(stash)).Style(s.NoShrink(true), smallText(1))
+					a.professionalStashParent(stash, secondary)
+					return
+				}
 				detail(fmt.Sprintf("stash@{%d}", stash.Index))
 				if stash.AuthorName != "" {
 					detail(stash.AuthorName).Tooltip(stash.AuthorName)
@@ -759,7 +808,7 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 				}
 			})
 		})
-		ui.Show(func() bool { trackUI(); return !a.stashSelectionMode && (hover.Get() || row.Selected()) }, func() {
+		ui.Show(func() bool { trackUI(); return !a.stashSelectionMode && (hover.Get() || !drawer && row.Selected()) }, func() {
 			listRowActions(func() {
 				listRowButton("Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, row.Selected, false, func() {
 					a.selectStashRow(row.Index())
@@ -781,6 +830,9 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
 	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
+		if current, ok := a.stashAt(row.Index()); !ok || current != stash {
+			return
+		}
 		a.stashRowMenu(m, row.Index())
 		redraw()
 	}))
@@ -966,4 +1018,162 @@ func (a *app) downloadPatchTo(title string, save func(ctx context.Context, targe
 			a.notifySaved("Saved the patch", target)
 		})
 	}()
+}
+
+// The stash object and its base are different commits. Only publish the first
+// parent of the exact object while the virtual row is still mounted.
+func (a *app) professionalStashParent(stash repository.Stash, secondary s.Attr) {
+	reader, ok := a.session.(repository.CommitReadSession)
+	if !ok || !repository.IsCommitHashPrefix(stash.Hash) {
+		return
+	}
+	base := ui.NewSignal("")
+	ui.Text(base.Get).Style(secondary, smallText(1), s.SingleLine(true), s.MinWidth(0)).Tooltip(tr("Parent commit"))
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	ui.OnCleanup(cancel)
+	services, generation := currentServices(), a.generation
+	safego.Go(func() {
+		commit, err := reader.ReadCommit(ctx, stash.Hash)
+		if err != nil || commit.Hash != stash.Hash || len(commit.Parents) == 0 || ctx.Err() != nil {
+			return
+		}
+		parent := shortHash(commit.Parents[0])
+		services.Post(func() {
+			if ctx.Err() == nil && a.generation == generation && a.professionalStashDrawer() {
+				base.Set(parent)
+			}
+		})
+	})
+}
+
+func (a *app) professionalStashMenu(m *ui.Menu, at int, stash repository.Stash) {
+	generation, snapshot, filter := a.generation, a.snapshotSeq, a.stashFilter
+	busy := a.actionBusy || a.session == nil
+	action := func(label string, disabled bool, run func()) {
+		m.Item(tr(label)).Disabled(busy || disabled).OnClick(handler(func() {
+			if !a.professionalStashDrawer() || generation != a.generation || snapshot != a.snapshotSeq || filter != a.stashFilter || a.actionBusy || a.session == nil {
+				return
+			}
+			current, ok := a.stashAt(at)
+			if !ok || current != stash {
+				return
+			}
+			if a.selectedStashRow != at {
+				a.selectStashRow(at)
+			}
+			run()
+		}))
+	}
+	action("Restore stash", false, func() { a.applyStash(stash) })
+	action("Delete stash", false, func() { a.confirmStashMutationFor(stash, false) })
+	action("Restore and delete", false, func() { a.confirmStashMutationFor(stash, true) })
+	// Reuse the existing destructive preview and per-hash resolution. No
+	// stash clear command, and no delete-all from a filtered or partial list.
+	all := slices.Clone(a.snapshot.Stashes)
+	action("Delete all stashes", !a.professionalCanDeleteAllStashes(), func() {
+		if a.professionalCanDeleteAllStashes() && slices.Equal(all, a.snapshot.Stashes) {
+			a.confirmDropSelectedStashes(all)
+		}
+	})
+	m.Separator()
+	reader, canExport := a.session.(stashPatchSession)
+	_, canLocate := a.session.(stashLocator)
+	targets := a.selectedStashesForBatch()
+	if !a.stashSelectionMode {
+		for _, source := range a.visibleStashes() {
+			targets = append(targets, a.snapshot.Stashes[source])
+		}
+	}
+	action("Batch download", !canExport || !canLocate || len(targets) == 0 || slices.ContainsFunc(targets, func(stash repository.Stash) bool { return stash.Hash == "" }), func() { a.downloadProfessionalStashes(reader, targets) })
+	action("Rename", false, func() { a.openStashRename(stash) })
+	m.Separator()
+	action("Download patch", !canExport, func() { a.downloadStashPatch(stash) })
+	action("Toggle batch selection", stash.Hash == "", func() { a.toggleStashForBatch(stash.Hash) })
+	if a.stashSelectionMode && a.stashChecked[stash.Hash] {
+		a.stashBatchMenu(m, currentServices())
+	}
+}
+
+func (a *app) professionalCanDeleteAllStashes() bool {
+	if strings.TrimSpace(a.stashFilter) != "" || a.stashSelectionMode || len(a.snapshot.Stashes) == 0 {
+		return false
+	}
+	if _, ok := a.session.(stashLocator); !ok {
+		return false
+	}
+	seen := make(map[string]bool)
+	for _, stash := range a.snapshot.Stashes {
+		if stash.Hash == "" || seen[stash.Hash] {
+			return false
+		}
+		seen[stash.Hash] = true
+	}
+	return true
+}
+
+func (a *app) downloadProfessionalStashes(reader stashPatchSession, stashes []repository.Stash) {
+	opts := mygo.SaveDialogOptions{Parent: a.window, Title: tr("Batch download"), DefaultPath: a.patchDialogDefaultPath("stashes.zip"),
+		ButtonLabel: tr("Save"), Filters: []mygo.FileFilter{{Name: "ZIP", Extensions: []string{"zip"}}}}
+	ctx, services := a.repositoryWork.Context(), currentServices()
+	safego.Go(func() {
+		target, err := chooseSavePath(opts)
+		if err == nil && (target == "" || ctx.Err() != nil) {
+			return
+		}
+		if err == nil {
+			err = writeProfessionalStashes(ctx, reader, stashes, target)
+		}
+		services.Post(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				a.notify("error", "Could not save the patch", safeError(err))
+				return
+			}
+			a.notifySaved("Saved the patch", target)
+		})
+	})
+}
+
+// Use only numeric names, never a user-controlled stash subject as a path.
+// A cancellation or failed read leaves neither a partial ZIP nor an overwrite.
+func writeProfessionalStashes(ctx context.Context, reader stashPatchSession, stashes []repository.Stash, target string) (err error) {
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := out.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			_ = os.Remove(target)
+		}
+	}()
+	z := zip.NewWriter(out)
+	for _, stash := range stashes {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		index, err := stashIndexNow(ctx, reader, stash)
+		if err != nil {
+			return err
+		}
+		patch, err := reader.StashDiffPatch(ctx, index)
+		if err != nil {
+			return err
+		}
+		file, err := z.Create(fmt.Sprintf("stash-%d.patch", stash.Index))
+		if err != nil {
+			return err
+		}
+		if _, err = io.WriteString(file, patch); err != nil {
+			return err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return z.Close()
 }

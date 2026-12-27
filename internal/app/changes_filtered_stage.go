@@ -14,7 +14,7 @@ import (
 // search box must not stage the files the box hides.
 func (a *app) shownSectionFiles(staged bool) (files []repository.File, narrowed bool) {
 	query := strings.TrimSpace(a.fileSearch)
-	if query == "" && !a.changesFileFiltersActive() {
+	if query == "" && !a.changesFileFiltersActive() && (staged || !a.professionalHasChangeGroups()) {
 		return nil, false
 	}
 	return a.sectionFiles(staged), true
@@ -25,6 +25,17 @@ func (a *app) shownSectionFiles(staged bool) (files []repository.File, narrowed 
 func (a *app) sectionFiles(staged bool) (files []repository.File) {
 	query := strings.TrimSpace(a.fileSearch)
 	if a.professionalPendingIndependent() {
+		// Group headers and folded children occupy different list positions.
+		// Resolve visible paths against the real snapshot, never by a row offset.
+		var visible map[string]bool
+		if !staged && len(a.professionalPending.groups.names) > 0 {
+			visible = make(map[string]bool)
+			for _, row := range a.changeRowsFrom(a.snapshot.Files) {
+				if row.isFile() && !row.staged && !row.merge {
+					visible[row.file.Path] = true
+				}
+			}
+		}
 		pending := a.professionalPendingPathsForFiles(a.snapshot.Files)
 		for _, file := range a.snapshot.Files {
 			if file.HasMergeConflicts || file.JJConflict {
@@ -44,7 +55,7 @@ func (a *app) sectionFiles(staged bool) (files []repository.File) {
 				if !mapped.Staged {
 					continue
 				}
-			} else if !mapped.Unstaged || (a.ignoreUntracked && !mapped.Tracked) {
+			} else if !mapped.Unstaged || (a.ignoreUntracked && !mapped.Tracked) || (visible != nil && !visible[file.Path]) {
 				continue
 			}
 			files = append(files, file)

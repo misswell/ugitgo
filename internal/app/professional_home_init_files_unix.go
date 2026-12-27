@@ -52,6 +52,12 @@ type professionalCreatedDirectory struct {
 // removes only directories created by this call whose identities still match;
 // unlinkat with AT_REMOVEDIR leaves every nonempty directory untouched.
 func professionalPrepareDirectory(path string, safe bool) (func(bool), error) {
+	return professionalPrepareTarget(path, safe, nil)
+}
+
+// With a fresh handle requested, the final component must be created here.
+// Never accept EEXIST, even when another creator raced our earlier check.
+func professionalPrepareTarget(path string, safe bool, fresh **os.File) (func(bool), error) {
 	if !filepath.IsAbs(path) {
 		return func(bool) {}, fmt.Errorf("repository path must be absolute")
 	}
@@ -84,13 +90,28 @@ func professionalPrepareDirectory(path string, safe bool) (func(bool), error) {
 	if safe {
 		flags |= unix.O_NOFOLLOW
 	}
-	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(path), "/"), "/") {
+	parts := strings.Split(strings.TrimPrefix(filepath.Clean(path), "/"), "/")
+	if fresh != nil && parts[0] == "" {
+		unix.Close(fd)
+		return cleanup, professionalCreationProblem(professionalLFSFreshOnly)
+	}
+	for index, part := range parts {
 		if part == "" {
 			continue
 		}
+		exclusive := fresh != nil && index == len(parts)-1
 		next, openErr := unix.Openat(fd, part, flags, 0)
+		if exclusive && openErr == nil {
+			unix.Close(next)
+			unix.Close(fd)
+			return cleanup, professionalCreationProblem(professionalLFSFreshOnly)
+		}
 		if openErr == unix.ENOENT {
-			mkErr := unix.Mkdirat(fd, part, 0755)
+			mode := uint32(0755)
+			if exclusive {
+				mode = 0700
+			}
+			mkErr := unix.Mkdirat(fd, part, mode)
 			if mkErr == nil {
 				parent, dupErr := unix.Dup(fd)
 				var st unix.Stat_t
@@ -104,7 +125,7 @@ func professionalPrepareDirectory(path string, safe bool) (func(bool), error) {
 					return func(bool) {}, fmt.Errorf("track created directory")
 				}
 				created = append(created, professionalCreatedDirectory{parent, part, uint64(st.Dev), st.Ino})
-			} else if mkErr != unix.EEXIST {
+			} else if exclusive || mkErr != unix.EEXIST {
 				unix.Close(fd)
 				return cleanup, mkErr
 			}
@@ -116,7 +137,17 @@ func professionalPrepareDirectory(path string, safe bool) (func(bool), error) {
 		}
 		fd = next
 	}
-	unix.Close(fd)
+	if fresh != nil {
+		last := created[len(created)-1]
+		var st unix.Stat_t
+		if unix.Fstat(fd, &st) != nil || uint64(st.Dev) != last.dev || st.Ino != last.ino {
+			unix.Close(fd)
+			return cleanup, professionalCreationProblem(professionalLFSFreshOnly)
+		}
+		*fresh = os.NewFile(uintptr(fd), path)
+	} else {
+		unix.Close(fd)
+	}
 	return cleanup, nil
 }
 
@@ -157,10 +188,17 @@ func professionalCreateInitialFiles(path string, files map[string]string, initia
 		return err
 	}
 	defer dir.Close()
+	return professionalWriteInitialFiles(dir, files, false, initialize)
+}
+
+func professionalWriteInitialFiles(dir *os.File, files map[string]string, freshLFS bool, initialize func() error) error {
 	fd := int(dir.Fd())
+	allowed := func(name string) bool {
+		return name == "README.md" || name == ".gitignore" || name == "LICENSE" || freshLFS && name == ".gitattributes"
+	}
 	// Check all requested names before making any file.
 	for name := range files {
-		if name != "README.md" && name != ".gitignore" {
+		if !allowed(name) {
 			return fmt.Errorf("invalid initial file")
 		}
 		var st unix.Stat_t
@@ -187,7 +225,7 @@ func professionalCreateInitialFiles(path string, files map[string]string, initia
 		}
 	}
 	for name, content := range files {
-		if name != "README.md" && name != ".gitignore" {
+		if !allowed(name) {
 			rollback()
 			return fmt.Errorf("invalid initial file")
 		}

@@ -30,7 +30,15 @@ func (a *app) professionalAuxBranchRenameForm() {
 }
 
 func (a *app) professionalAuxBranchesPane() {
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
+	ui.OnCleanup(safeEvent0(a.cancelProfessionalBranchHistory))
+	pane := ui.Column()
+	pane.ObserveInput(safeEvent(func(event ui.InputEvent) {
+		if event.Kind == ui.InputKeyDown || event.Kind == ui.InputPointerDown &&
+			(event.Button != 0 || event.Mods != 0 || event.Clicks < 2 || a.professionalBranchSwitch.doubleClickSwitch) {
+			a.cancelProfessionalBranchHistory()
+		}
+	}))
+	pane.Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
 		s.Align(s.Stretch), s.Gap(8)).Children(func() {
 		ui.Show(live(func() bool { return a.showRenameForm }), a.professionalAuxBranchRenameForm)
 		a.branchListView()

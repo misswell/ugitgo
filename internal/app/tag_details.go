@@ -23,6 +23,7 @@ const (
 	tagActionMerge
 	tagActionCreateBranch
 	tagActionShowInGraph
+	tagActionShowInHistory
 	tagActionCheckout
 )
 
@@ -30,13 +31,15 @@ const (
 // diffs reuse History's already-cancellable detail pipeline; only one of those
 // pages is mounted at a time, so this avoids another cache of large patches.
 type tagDetailsUIState struct {
-	key     string
-	token   uint64
-	loading bool
-	err     string
-	detail  repository.TagDetails
-	cancel  context.CancelFunc
-	pending tagAction
+	key             string
+	token           uint64
+	loading         bool
+	err             string
+	detail          repository.TagDetails
+	cancel          context.CancelFunc
+	pending         tagAction
+	historyPage     int
+	historySnapshot uint64
 }
 
 func (a *app) tagDetailsKey(tag repository.Tag) string {
@@ -45,7 +48,7 @@ func (a *app) tagDetailsKey(tag repository.Tag) string {
 
 func (a *app) clearTagDetails(preservePending bool) {
 	state := &a.tagDetails
-	pending := state.pending
+	pending, page, snapshot := state.pending, state.historyPage, state.historySnapshot
 	if state.cancel != nil {
 		state.cancel()
 	}
@@ -53,7 +56,7 @@ func (a *app) clearTagDetails(preservePending bool) {
 	token := state.token
 	*state = tagDetailsUIState{token: token}
 	if preservePending {
-		state.pending = pending
+		state.pending, state.historyPage, state.historySnapshot = pending, page, snapshot
 	}
 	a.resetCommitDetails()
 }
@@ -75,10 +78,8 @@ func (a *app) requestTagDetails(tag repository.Tag) {
 	if a.session == nil || state.key == key {
 		return
 	}
-	pending := state.pending
-	a.clearTagDetails(false)
+	a.clearTagDetails(true)
 	state = &a.tagDetails
-	state.pending = pending
 	state.key = key
 	state.loading = true
 	state.err = ""
@@ -117,6 +118,7 @@ func (a *app) requestTagDetails(tag repository.Tag) {
 			state.detail = detail
 			if pending != tagActionNone {
 				a.runTagAction(tag, detail, pending)
+				return true
 			}
 			return a.workspaceTab == sectionTags
 		})
@@ -134,6 +136,10 @@ func (a *app) openTagAction(tag repository.Tag, action tagAction) {
 		a.selectedTag = index
 		a.syncTagRow()
 		a.resetTagDetails()
+	}
+	if action == tagActionShowInHistory {
+		a.tagDetails.historyPage = a.workspaceTab
+		a.tagDetails.historySnapshot = a.snapshotSeq
 	}
 	if detail, ok := a.selectedTagDetail(tag); ok {
 		a.runTagAction(tag, detail, action)
@@ -162,6 +168,10 @@ func (a *app) runTagAction(tag repository.Tag, detail repository.TagDetails, act
 		a.confirmMergeTag(tag, detail)
 	case tagActionCreateBranch:
 		a.openCommitBranchForm(detail.Commit)
+	case tagActionShowInHistory:
+		if a.professionalAuxSectionForView() == sectionTags && a.tagDetails.historyPage == a.workspaceTab && a.tagDetails.historySnapshot == a.snapshotSeq && !a.tagSelectionMode && detail.Name == tag.Name && a.selectedTag >= 0 && a.selectedTag < len(a.snapshot.Tags) && a.snapshot.Tags[a.selectedTag].Name == tag.Name {
+			a.showCommitInHistory(detail.Commit.Hash)
+		}
 	case tagActionShowInGraph:
 		if a.sectionVisible(sectionGraph) {
 			a.showCommitInSection(sectionGraph, detail.Commit.Hash)

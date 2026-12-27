@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 
 	s "github.com/egoist/mygo/style"
@@ -11,6 +12,7 @@ import (
 func (a *app) openProfessionalRestoreRepositories(home *professionalHomeState) {
 	home.restoreSelected = make(map[string]bool)
 	home.restoreSaved = nil
+	home.restoreTime = ""
 	home.restoreSequence++
 	sequence := home.restoreSequence
 	home.restoreOpen.Set(true)
@@ -20,12 +22,18 @@ func (a *app) openProfessionalRestoreRepositories(home *professionalHomeState) {
 	}
 	go func() {
 		defer a.recoverBackground()
-		saved := loadSavedTabs(filepath.Join(dir, "open-tabs.json"))
+		file := filepath.Join(dir, "open-tabs.json")
+		saved := loadSavedTabs(file)
+		var stamp string
+		if info, err := os.Stat(file); err == nil && len(saved) > 0 {
+			stamp = info.ModTime().Local().Format("2006-01-02 15:04:05")
+		}
 		a.update(func() {
 			if !home.restoreOpen.Peek() || home.restoreSequence != sequence {
 				return
 			}
 			home.restoreSaved = saved
+			home.restoreTime = stamp
 			home.restoreRevision++
 		})
 	}()
@@ -37,47 +45,100 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 	closeDialog := func() {
 		home.restoreSequence++
 		home.restoreOpen.Set(false)
+		home.focusRestore = true
 		home.restoreSelected = make(map[string]bool)
 	}
 	a.actionDialog(liveBool(home.restoreOpen.Get), 620, "Restore repositories", closeDialog, func(_, _ ui.Element) {
 		a.dialogHeader(folderOpenIcon, tr("Restore repositories"), func() string {
 			return tr("Select known repositories to reopen. Git history and files are not changed.")
 		}, "Close restore repositories", closeDialog)
-		// A late saved-session read must not reopen a group the user collapsed.
-		savedExpanded, recentExpanded := ui.NewSignal(true), ui.NewSignal(true)
-		ui.DynamicOn(live(func() int { return home.restoreRevision }), func(_ int) {
-			var saved, recent []string
-			seen := make(map[string]bool)
-			for _, tab := range home.restoreSaved {
-				seen[cleanRecentPath(tab.Path)] = true
-				saved = append(saved, tab.Path)
+		// Only the current saved session has a timestamp. Keep the recent list
+		// available as a separate source, never label it as an earlier snapshot.
+		expanded := ui.NewSignal(false)
+		recent := ui.NewSignal(false)
+		usingRecent := liveBool(func() bool { return recent.Get() || len(home.restoreSaved) == 0 })
+		switchSource := func(useRecent bool) {
+			if useRecent != usingRecent() {
+				home.restoreSelected = make(map[string]bool)
+				expanded.Set(false)
 			}
-			for _, repo := range a.recentRepositories {
-				key := cleanRecentPath(repo.Path)
-				if repo.EditorOnly || seen[key] {
-					continue
+			recent.Set(useRecent)
+		}
+		var paths []string
+		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.MinHeight(160), s.Align(s.Start)).Children(func() {
+			ui.Column().Style(s.Width(190), s.Gap(6)).Children(func() {
+				ui.Text(tr("Previously open repositories")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Show(live(func() bool { return len(home.restoreSaved) > 0 }), func() {
+					snapshot := navButtonBase().Label(tr("Previously open repositories")).Checked(func() bool { return !usingRecent() }).
+						Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.Align(s.Center)).
+						OnClick(handler(func() { switchSource(false) }))
+					snapshot.Children(func() {
+						ui.Text(live(func() string {
+							if home.restoreTime != "" {
+								return home.restoreTime
+							}
+							return tr("Previously open repositories")
+						})).Style(s.SingleLine(true), s.Ellipsis("…"))
+					})
+				}, func() { ui.Text(tr("No saved open repositories")).Style(s.TextColor(s.Palette.TextMuted)) })
+				navButton(tr("Recent repositories")).Checked(usingRecent).Style(s.Width(s.Fill)).
+					OnClick(handler(func() { switchSource(true) }))
+			})
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				type restoreSource struct {
+					recent   bool
+					revision int
 				}
-				seen[key] = true
-				recent = append(recent, repo.Path)
-			}
-			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(340), s.MinHeight(0)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					a.professionalRestoreGroup(home, savedExpanded, tr("Previously open repositories"), tr("No saved open repositories"), saved)
-					a.professionalRestoreGroup(home, recentExpanded, tr("Recent repositories"), tr("No other recent repositories"), recent)
+				ui.DynamicOn(live(func() restoreSource {
+					if usingRecent() {
+						return restoreSource{recent: true}
+					}
+					return restoreSource{revision: home.restoreRevision}
+				}), func(source restoreSource) {
+					paths = nil
+					seen := make(map[string]bool)
+					add := func(path string) {
+						key := cleanRecentPath(path)
+						if path != "" && !seen[key] {
+							seen[key] = true
+							paths = append(paths, path)
+						}
+					}
+					if source.recent {
+						for _, repo := range a.recentRepositories {
+							if !repo.EditorOnly {
+								add(repo.Path)
+							}
+						}
+					} else {
+						for _, tab := range home.restoreSaved {
+							add(tab.Path)
+						}
+					}
+					ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(320), s.MinHeight(0)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+							a.professionalRestoreGroup(home, expanded, tr("Default"), tr("No other recent repositories"), paths, func() {
+								// Once the user expands Recent, a late session read cannot switch sources.
+								if source.recent {
+									recent.Set(true)
+								}
+							})
+						})
+					})
 				})
 			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeDialog))
-			navPrimaryButton(tr("Restore")).Label(tr("Restore selected repositories")).Disabled(liveBool(func() bool { return a.openTab == nil || len(home.restoreSelected) == 0 })).OnClick(handler(func() {
-				var paths []string
-				for path, selected := range home.restoreSelected {
-					if selected {
-						paths = append(paths, path)
+			navPrimaryButton(tr("OK")).Label(tr("Restore selected repositories")).Disabled(liveBool(func() bool { return a.openTab == nil || len(home.restoreSelected) == 0 })).OnClick(handler(func() {
+				var selected []string
+				for _, path := range paths {
+					if home.restoreSelected[path] {
+						selected = append(selected, path)
 					}
 				}
 				closeDialog()
-				for _, path := range paths {
+				for _, path := range selected {
 					a.openTab(path, openGitOnly)
 				}
 			}))
@@ -85,7 +146,7 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 	})
 }
 
-func (a *app) professionalRestoreGroup(home *professionalHomeState, expanded *ui.Signal[bool], title, empty string, paths []string) {
+func (a *app) professionalRestoreGroup(home *professionalHomeState, expanded *ui.Signal[bool], title, empty string, paths []string, choose func()) {
 	button := navButtonBase().Label(title).Checked(expanded.Get).
 		Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8), s.Align(s.Center),
 			s.Justify(s.Start), s.BorderWidth(0), classicBevel(false), homeButtonHover(s.Palette.SurfaceHover))
@@ -112,7 +173,15 @@ func (a *app) professionalRestoreGroup(home *professionalHomeState, expanded *ui
 			return trf("%d selected", n)
 		})).Style(s.TextColor(s.Palette.TextMuted))
 	})
-	button.OnClick(handler(func() { expanded.Set(!expanded.Peek()) }))
+	button.OnClick(handler(func() { choose(); expanded.Set(!expanded.Peek()) }))
+	button.OnKey(safeEventBool(func(e ui.KeyEvent) bool {
+		if e.Mods != 0 || e.Key != ui.KeyLeft && e.Key != ui.KeyRight {
+			return false
+		}
+		choose()
+		expanded.Set(e.Key == ui.KeyRight)
+		return true
+	}))
 	ui.Show(expanded.Get, func() {
 		if len(paths) == 0 {
 			ui.Text(empty).Style(s.TextColor(s.Palette.TextMuted))

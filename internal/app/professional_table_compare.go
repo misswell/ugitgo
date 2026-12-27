@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -61,6 +62,9 @@ type tableComparePageState struct {
 	exportSequence  atomic.Uint64
 	sourcePickSeq   atomic.Uint64
 	targetPickSeq   atomic.Uint64
+	pending         *ui.Signal[bool]
+	autoCancel      func()
+	activeInput     tableCompareInputSignature
 	compareCancel   context.CancelFunc
 	exportCancel    context.CancelFunc
 }
@@ -79,6 +83,7 @@ func newTableComparePageState(a *app) *tableComparePageState {
 		showUnchanged:   ui.NewSignal(true),
 		preferTarget:    ui.NewSignal(false),
 		loading:         ui.NewSignal(false),
+		pending:         ui.NewSignal(false),
 		report:          ui.NewSignalFunc[*tableCompareReport](nil, func(left, right *tableCompareReport) bool { return left == right }),
 		problem:         ui.NewSignal(tableCompareProblem{}),
 		exporting:       ui.NewSignal(false),
@@ -87,8 +92,8 @@ func newTableComparePageState(a *app) *tableComparePageState {
 	}
 	state.inputSignature = ui.NewMemo(func() tableCompareInputSignature {
 		return tableCompareInputSignature{
-			SourcePath: state.sourcePath.Get(),
-			TargetPath: state.targetPath.Get(),
+			SourcePath: strings.TrimSpace(state.sourcePath.Get()),
+			TargetPath: strings.TrimSpace(state.targetPath.Get()),
 			Options: tableCompareOptions{
 				FirstRowHeader:  state.firstRowHeader.Get(),
 				KeyColumns:      state.keyColumns.Get(),
@@ -104,6 +109,18 @@ func newTableComparePageState(a *app) *tableComparePageState {
 			ShowUnchanged: state.showUnchanged.Get(),
 		}
 	})
+	// Invalidate only the picker for the edited side. A late native
+	// selection must not overwrite a newer path entered in that field.
+	ui.Watch(state.sourcePath.Get, func(path, previous string) {
+		if path != previous {
+			state.sourcePickSeq.Add(1)
+		}
+	})
+	ui.Watch(state.targetPath.Get, func(path, previous string) {
+		if path != previous {
+			state.targetPickSeq.Add(1)
+		}
+	})
 	return state
 }
 
@@ -117,7 +134,48 @@ func (s *tableComparePageState) options() tableCompareOptions {
 	}
 }
 
+const tableCompareDebounce = 400 * time.Millisecond
+
+func (s *tableComparePageState) inputChanged(now, previous tableCompareInputSignature) {
+	if now == previous || (s.loading.Peek() && s.activeInput == now) {
+		return
+	}
+	// Editing presentation or export preferences never enters this watcher.
+	// After cancellation, only another path edit or explicit Compare can restart.
+	auto := now.SourcePath != previous.SourcePath || now.TargetPath != previous.TargetPath || s.pending.Peek() || s.loading.Peek() || s.report.Peek() != nil
+	s.clearResult()
+	if !auto {
+		return
+	}
+	for _, raw := range []string{now.SourcePath, now.TargetPath} {
+		if path, ok := tableCompareLocalPath(raw); !ok || tableCompareFormatForPath(path) == tableCompareFormatNone {
+			return
+		}
+	}
+	token := s.compareSequence.Load()
+	s.pending.Set(true)
+	s.autoCancel = s.window.After(tableCompareDebounce, safeEvent0(func() {
+		if token != s.compareSequence.Load() || !s.pending.Peek() {
+			return
+		}
+		s.autoCancel = nil
+		s.pending.Set(false)
+		if now == s.currentInput() && !s.loading.Peek() && s.report.Peek() == nil {
+			s.compare()
+		}
+	}))
+}
+
+func (s *tableComparePageState) currentInput() tableCompareInputSignature {
+	return tableCompareInputSignature{SourcePath: strings.TrimSpace(s.sourcePath.Peek()), TargetPath: strings.TrimSpace(s.targetPath.Peek()), Options: s.options()}
+}
+
 func (s *tableComparePageState) cancelCompare() {
+	if s.autoCancel != nil {
+		s.autoCancel()
+		s.autoCancel = nil
+	}
+	s.pending.Set(false)
 	s.compareSequence.Add(1)
 	if s.compareCancel != nil {
 		s.compareCancel()
@@ -145,18 +203,10 @@ func (s *tableComparePageState) clearResult() {
 }
 
 func (s *tableComparePageState) close() {
-	s.compareSequence.Add(1)
-	s.exportSequence.Add(1)
+	s.cancelCompare()
+	s.cancelExport()
 	s.sourcePickSeq.Add(1)
 	s.targetPickSeq.Add(1)
-	if s.compareCancel != nil {
-		s.compareCancel()
-		s.compareCancel = nil
-	}
-	if s.exportCancel != nil {
-		s.exportCancel()
-		s.exportCancel = nil
-	}
 }
 
 func (s *tableComparePageState) leave() {
@@ -180,8 +230,7 @@ func (s *tableComparePageState) choose(source bool) {
 		title = tr("Choose source table")
 		failed = tableCompareChooseSourceFailed
 	}
-	sequence.Add(1)
-	token := sequence.Load()
+	token := sequence.Add(1)
 	defaultPath := strings.TrimSpace(s.targetPath.Peek())
 	if source {
 		defaultPath = strings.TrimSpace(s.sourcePath.Peek())
@@ -217,7 +266,6 @@ func (s *tableComparePageState) choose(source bool) {
 			} else {
 				s.targetPath.Set(paths[0])
 			}
-			s.clearResult()
 			redraw()
 		}))
 	}()
@@ -243,8 +291,7 @@ func (s *tableComparePageState) compare() {
 		s.problem.Set(tableCompareProblemAt(tableCompareMissingTarget))
 		return
 	}
-	source = expandHome(source)
-	target = expandHome(target)
+
 	if tableCompareFormatForPath(source) == tableCompareFormatNone ||
 		tableCompareFormatForPath(target) == tableCompareFormatNone {
 		s.clearResult()
@@ -253,15 +300,29 @@ func (s *tableComparePageState) compare() {
 	}
 
 	s.clearResult()
-	s.compareSequence.Add(1)
+	source, sourceOK := tableCompareLocalPath(source)
+	target, targetOK := tableCompareLocalPath(target)
+	if !sourceOK || !targetOK {
+		s.problem.Set(tableCompareProblemAt(tableCompareNotLocal))
+		return
+	}
+	s.activeInput = s.currentInput()
 	sequence := s.compareSequence.Load()
 	ctx, cancel := context.WithCancel(context.Background())
 	s.compareCancel = cancel
 	s.loading.Set(true)
-	options := s.options()
+	options := s.activeInput.Options
+	load := tableCompareLoad
 	go func() {
 		defer s.app.recoverBackground()
-		sourceTable, problem := tableCompareLoad(ctx, source)
+		if kind := tableCompareCheckInputs(source, target); kind != tableCompareProblemNone {
+			s.finishCompare(ctx, sequence, nil, tableCompareProblemAt(kind))
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		sourceTable, problem := load(ctx, source)
 		if problem.Kind != tableCompareProblemNone {
 			s.finishCompare(ctx, sequence, nil, problem)
 			return
@@ -269,7 +330,7 @@ func (s *tableComparePageState) compare() {
 		if ctx.Err() != nil {
 			return
 		}
-		targetTable, problem := tableCompareLoad(ctx, target)
+		targetTable, problem := load(ctx, target)
 		if problem.Kind != tableCompareProblemNone {
 			s.finishCompare(ctx, sequence, nil, problem)
 			return
@@ -281,7 +342,7 @@ func (s *tableComparePageState) compare() {
 
 func (s *tableComparePageState) finishCompare(ctx context.Context, sequence uint64, report *tableCompareReport, problem tableCompareProblem) {
 	s.window.Post(safeEvent0(func() {
-		if s.compareSequence.Load() != sequence {
+		if s.compareSequence.Load() != sequence || s.currentInput() != s.activeInput {
 			return
 		}
 		s.compareCancel = nil
@@ -384,10 +445,8 @@ func (a *app) professionalTableComparePage() {
 			ready = true
 			return
 		}
-		if now != previous {
-			state.clearResult()
-			redraw()
-		}
+		state.inputChanged(now, previous)
+		redraw()
 	})
 	ui.OnCleanup(safeEvent0(state.close))
 
@@ -433,7 +492,7 @@ func (a *app) tableCompareHeader(state *tableComparePageState) {
 func tableCompareCard() ui.Element {
 	return ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(14), style.Background(style.Palette.Surface),
 		style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.75)),
-		themed(func(t *ui.Theme) style.Attr { return style.Radius(t.Radius) }))
+		style.Radius(0))
 }
 
 func (s *tableComparePageState) fileView() {
@@ -450,6 +509,14 @@ func (s *tableComparePageState) fileView() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center), style.Wrap(true)).Children(func() {
 			ui.Text(tr("The original files are only read. Export creates a separate merged copy.")).
 				Style(style.Grow(1), style.MinWidth(220), smallText(1), style.TextColor(style.Palette.TextMuted))
+			ui.Show(liveBool(func() bool { return s.loading.Get() || s.pending.Get() }), func() {
+				navButton(tr("Cancel comparison")).Style(style.NoShrink(true)).OnClick(handler(func() {
+					s.cancelCompare()
+					s.sourcePickSeq.Add(1)
+					s.targetPickSeq.Add(1)
+					s.loading.Set(false)
+				}))
+			})
 			compare := navPrimaryButton(tr("Compare")).Label(tr("Compare tables")).
 				Tooltip(tr("Read both files and compare their rows and cells.")).
 				Disabled(liveBool(func() bool { return s.loading.Get() }))
@@ -459,6 +526,7 @@ func (s *tableComparePageState) fileView() {
 }
 
 func (s *tableComparePageState) fileField(source, narrow bool) {
+	side := "B"
 	label := tr("Target file")
 	fieldLabel := tr("Target file path")
 	placeholder := tr("Path to a local CSV, TSV, or XLSX file")
@@ -466,6 +534,7 @@ func (s *tableComparePageState) fileField(source, narrow bool) {
 	chooseTip := tr("Choose the target table.")
 	signal := s.targetPath
 	if source {
+		side = "A"
 		label = tr("Source file")
 		fieldLabel = tr("Source file path")
 		chooseLabel = tr("Choose source file")
@@ -474,6 +543,7 @@ func (s *tableComparePageState) fileField(source, narrow bool) {
 	}
 	field := ui.Field(label, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
+			ui.Text(side).Style(style.FontWeight(style.Bold), style.NoShrink(true))
 			input := textInput(signal)
 			input.Label(fieldLabel).Placeholder(placeholder)
 			input.OnSubmit(handler(s.compare))
@@ -496,31 +566,34 @@ func tableCompareCheckbox(signal *ui.Signal[bool], label, tooltip string) ui.Ele
 
 func (s *tableComparePageState) optionsView() {
 	tableCompareCard().Children(func() {
-		ui.Text(tr("Difference settings")).Style(style.FontSize(14), style.FontWeight(style.Bold)).
-			Tooltip(tr("Options that control matching and which differences are shown."))
-		ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Wrap(true), style.Align(style.Center)).Children(func() {
-			tableCompareCheckbox(s.firstRowHeader, "First row contains column names",
-				"Treat the first row as column headers instead of data.")
-			tableCompareCheckbox(s.ignoreEmptyRows, "Ignore empty rows",
-				"Skip rows whose cells are all blank.")
-			tableCompareCheckbox(s.trimSpace, "Trim surrounding whitespace",
-				"Ignore spaces and tabs at the edges of a cell when comparing.")
-			tableCompareCheckbox(s.ignoreCase, "Ignore case",
-				"Ignore capitalization when matching rows and cells.")
-			tableCompareCheckbox(s.showUnchanged, "Show unchanged rows",
-				"Keep equal rows in the comparison table.")
-			tableCompareCheckbox(s.preferTarget, "Prefer target values",
-				"Use target values for conflicting cells in the exported merged copy.")
+		expanded := ui.NewSignal(true)
+		navButton(tr("Difference settings")).Style(style.Radius(0)).Checked(expanded.Get).
+			Tooltip(tr("Options that control matching and which differences are shown.")).OnClick(handler(func() { expanded.Set(!expanded.Peek()) }))
+		ui.Show(expanded.Get, func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Wrap(true), style.Align(style.Center)).Children(func() {
+				tableCompareCheckbox(s.firstRowHeader, "First row contains column names",
+					"Treat the first row as column headers instead of data.")
+				tableCompareCheckbox(s.ignoreEmptyRows, "Ignore empty rows",
+					"Skip rows whose cells are all blank.")
+				tableCompareCheckbox(s.trimSpace, "Trim surrounding whitespace",
+					"Ignore spaces and tabs at the edges of a cell when comparing.")
+				tableCompareCheckbox(s.ignoreCase, "Ignore case",
+					"Ignore capitalization when matching rows and cells.")
+				tableCompareCheckbox(s.showUnchanged, "Show unchanged rows",
+					"Keep equal rows in the comparison table.")
+				tableCompareCheckbox(s.preferTarget, "Prefer target values",
+					"Use target values for conflicting cells in the exported merged copy.")
+			})
+			ui.Field(tr("Key columns (optional)"), func() {
+				input := textInput(s.keyColumns)
+				input.Label(tr("Key columns (optional)")).
+					Placeholder(tr("Column numbers or header names, separated by commas"))
+				input.OnSubmit(handler(s.compare))
+				recordedField(input.Element).Label(tr("Key columns (optional)")).
+					Style(style.Width(style.Fill), style.MinWidth(0))
+			}).Style(style.Width(style.Fill), style.MaxWidth(460)).
+				Description(tr("Leave empty to align rows by order. Use column numbers or header names when the first row contains column names."))
 		})
-		ui.Field(tr("Key columns (optional)"), func() {
-			input := textInput(s.keyColumns)
-			input.Label(tr("Key columns (optional)")).
-				Placeholder(tr("Column numbers or header names, separated by commas"))
-			input.OnSubmit(handler(s.compare))
-			recordedField(input.Element).Label(tr("Key columns (optional)")).
-				Style(style.Width(style.Fill), style.MinWidth(0))
-		}).Style(style.Width(style.Fill), style.MaxWidth(460)).
-			Description(tr("Leave empty to align rows by order. Use column numbers or header names when the first row contains column names."))
 		ui.Text(tr("Merged copy keeps source values, fills empty cells from target, and uses target for remaining conflicts when enabled.")).
 			Style(smallText(1), style.TextColor(style.Palette.TextMuted))
 		ui.Text(tr("Input limits: local CSV, TSV, or XLSX files up to 16 MB. Each table may have at most 100,000 rows, 2,000 columns, and 1,000,000 cells; XLSX workbooks may expand to 64 MB.")).
@@ -532,7 +605,7 @@ func (s *tableComparePageState) statusView() {
 	ui.Show(liveBool(func() bool { return s.loading.Get() }), func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Padding(8, 12),
 			style.Background(style.Palette.Accent.Alpha(0.08)),
-			themed(func(t *ui.Theme) style.Attr { return style.Radius(t.Radius) })).Children(func() {
+			style.Radius(0)).Children(func() {
 			ui.Spinner().Label(tr("Comparing tables…"))
 			ui.Text(tr("Reading the source and target files and comparing their rows and cells.")).
 				Style(smallText(1), style.TextColor(style.Palette.TextMuted))
@@ -541,7 +614,7 @@ func (s *tableComparePageState) statusView() {
 	ui.Show(liveBool(func() bool { return s.problem.Get().Kind != tableCompareProblemNone }), func() {
 		ui.Column().Style(style.Width(style.Fill), style.Padding(10, 12), style.Background(style.Palette.Danger.Alpha(0.1)),
 			style.BorderWidth(1), style.BorderColor(style.Palette.Danger.Alpha(0.4)),
-			themed(func(t *ui.Theme) style.Attr { return style.Radius(t.Radius) })).Children(func() {
+			style.Radius(0)).Children(func() {
 			message := ui.Text(live(func() string { return tableCompareProblemText(s.problem.Get()) })).
 				Selectable().Style(style.TextColor(style.Palette.Danger))
 			message.ScrollIntoView(ui.ScrollIntoViewOptions{})
@@ -550,16 +623,18 @@ func (s *tableComparePageState) statusView() {
 	ui.Show(liveBool(func() bool { return s.exportProblem.Get().Kind != tableCompareProblemNone }), func() {
 		ui.Column().Style(style.Width(style.Fill), style.Padding(10, 12), style.Background(style.Palette.Danger.Alpha(0.1)),
 			style.BorderWidth(1), style.BorderColor(style.Palette.Danger.Alpha(0.4)),
-			themed(func(t *ui.Theme) style.Attr { return style.Radius(t.Radius) })).Children(func() {
-			ui.Text(live(func() string { return tableCompareProblemText(s.exportProblem.Get()) })).
+			style.Radius(0)).Children(func() {
+			message := ui.Text(live(func() string { return tableCompareProblemText(s.exportProblem.Get()) })).
 				Selectable().Style(style.TextColor(style.Palette.Danger))
+			message.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		})
 	})
 	ui.Show(liveBool(func() bool { return s.exported.Get() != "" }), func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(10, 12), style.Background(style.Palette.Success.Alpha(0.1)),
 			style.BorderWidth(1), style.BorderColor(style.Palette.Success.Alpha(0.4)),
-			themed(func(t *ui.Theme) style.Attr { return style.Radius(t.Radius) })).Children(func() {
-			ui.Text(tr("Merged copy exported")).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Success))
+			style.Radius(0)).Children(func() {
+			message := ui.Text(tr("Merged copy exported")).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Success))
+			message.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			ui.Text(live(s.exported.Get)).Selectable()
 			ui.Text(tr("The source and target files were not changed.")).
 				Style(smallText(1), style.TextColor(style.Palette.TextMuted))
@@ -570,7 +645,11 @@ func (s *tableComparePageState) statusView() {
 func (s *tableComparePageState) resultView(report *tableCompareReport, showUnchanged bool) {
 	tableCompareCard().Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
-			ui.Text(tr("Comparison result")).Style(style.FontSize(14), style.FontWeight(style.Bold), style.Grow(1))
+			title := ui.Text(tr("Comparison result")).Style(style.FontSize(14), style.FontWeight(style.Bold), style.Grow(1))
+			// Scroll once when the result appears. Resizing must not displace the selected cell.
+			if s.window != nil && s.window.Size().Peek().Height < 820 {
+				title.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+			}
 			if report.Summary.Changed == 0 && report.Summary.OnlySource == 0 &&
 				report.Summary.OnlyTarget == 0 && report.Summary.HeaderDifferences == 0 {
 				ui.Text(tr("The tables match.")).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Success))
@@ -588,7 +667,7 @@ func (s *tableComparePageState) resultView(report *tableCompareReport, showUncha
 		if report.Summary.HeaderDifferences > 0 {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(3), style.Padding(8, 10),
 				style.Background(style.Palette.Warning.Alpha(0.1)),
-				themed(func(t *ui.Theme) style.Attr { return style.Radius(t.Radius) })).Children(func() {
+				style.Radius(0)).Children(func() {
 				ui.Text(tr("Column header differences")).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Warning))
 				shown, more := 0, 0
 				for _, column := range report.Columns {
@@ -609,17 +688,7 @@ func (s *tableComparePageState) resultView(report *tableCompareReport, showUncha
 				}
 			})
 		}
-		rows := tableCompareVisibleRows(report, showUnchanged)
-		if len(rows) == 0 {
-			ui.Text(tr("No rows to display.")).Style(style.TextColor(style.Palette.TextMuted))
-			return
-		}
-		columns := tableCompareTableColumns(report)
-		ui.Table(rows, func(row tableCompareRow) int { return row.Index }, columns, func(row tableCompareRow, column int) {
-			tableCompareCellView(report, row, column)
-		}).HeaderCell(func(cell ui.Element, column int) {
-			cell.Tooltip(columns[column].Title)
-		}).Style(style.Width(style.Fill), style.Height(420), style.NoShrink(true))
+		tableCompareResultViews(report, tableCompareVisibleRows(report, showUnchanged))
 	})
 }
 
@@ -665,7 +734,7 @@ func tableCompareColumnTitle(column tableCompareColumn, target bool) string {
 	return side + " · " + header
 }
 
-func tableCompareCellView(report *tableCompareReport, row tableCompareRow, column int) {
+func tableCompareCellView(report *tableCompareReport, row tableCompareRow, column int, selected *ui.Signal[tableComparePosition]) {
 	switch column {
 	case 0:
 		if row.SourceRow != 0 {
@@ -698,6 +767,10 @@ func tableCompareCellView(report *tableCompareReport, row tableCompareRow, colum
 	}
 	value := tableCompareCell(values, dataColumn)
 	text := ui.Text(value)
+	text.Checked(func() bool {
+		pos := selected.Get()
+		return pos.index == row.Index && pos.column == dataColumn && pos.row >= 0
+	}).Style(style.Checked(style.FontWeight(style.Bold)))
 	if tooltip := tableCompareTooltipText(value); tooltip != "" {
 		text.Tooltip(tooltip)
 	}
@@ -775,6 +848,8 @@ func tableCompareProblemText(problem tableCompareProblem) string {
 		return tr("Choose a file instead of a folder.")
 	case tableCompareFileNotRegular:
 		return tr("Choose a regular local file.")
+	case tableCompareNotLocal:
+		return tr("Choose two local files without symbolic links.")
 	case tableCompareFileUnreadable:
 		return tr("Could not read the file.")
 	case tableCompareInvalidUTF8:

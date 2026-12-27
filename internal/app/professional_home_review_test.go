@@ -50,6 +50,18 @@ func TestProfessionalHomeMoreKeepsFilteredFavorites(t *testing.T) {
 		!tt.HasExactText("Favorite repositories") || !tt.HasExactText("11 folders") {
 		t.Fatal("More should open the filtered favorites manager without opening a repository")
 	}
+	if !tt.Focused("Search recent folders") {
+		t.Fatal("More did not focus the manager search")
+	}
+	if err := tt.Click("Close repository manager"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
+	if !tt.Focused("More") || !tt.HasExactText("Favorite repositories") || a.recentFilter != "repo-" {
+		t.Fatal("closing the manager lost the source view, query or More focus")
+	}
 }
 
 func TestProfessionalRestoreGroupsKeepSelectionAcrossLateLoad(t *testing.T) {
@@ -76,23 +88,46 @@ func TestProfessionalRestoreGroupsKeepSelectionAcrossLateLoad(t *testing.T) {
 		finishFrames(tt)
 	}
 	click("Restore")
+	if _, shown := tt.Find(recent); shown {
+		t.Fatal("Default must start collapsed")
+	}
+	click("Default")
 	click(recent)
-	click("Recent repositories")
+	click("Default")
 	// Only now deliver the pending saved-session read on the UI thread.
 	updates.pump(t, tt, "saved repositories", func() bool {
-		_, visible := tt.Find(saved)
+		_, visible := tt.AccessByRole(ui.RoleButton, "Previously open repositories")
 		return visible
 	})
 	if _, visible := tt.Find(recent); visible || !tt.HasExactText("1 selected") {
 		t.Fatal("late load expanded the recent group or lost its selection count")
 	}
-	click("Previously open repositories")
-	click("Recent repositories")
+	click("Default")
 	if _, visible := tt.Find(saved); visible || !tt.Checked(recent) || len(opened) != 0 {
-		t.Fatal("groups did not fold independently or toggling changed the pending selection")
+		t.Fatal("late snapshot replaced the chosen source or lost the pending selection")
 	}
 	click("Restore selected repositories")
 	if len(opened) != 1 || opened[0] != recent {
 		t.Fatalf("unexpected restored locations: %v", opened)
+	}
+}
+
+func TestProfessionalHomeUnpinLastFavoriteReturnsToFilter(t *testing.T) {
+	path := nativePath("/demo/favorite")
+	a, tt, _ := recentTester(t, recentRepository{Path: path, Pinned: true}, recentRepository{Path: nativePath("/demo/other")})
+	a.pathUserData = t.TempDir()
+	for _, label := range []string{"Favorites", "Unpin from top " + path} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		homeKeyboardFrames(tt)
+	}
+	if !tt.Focused("Search recent folders") || !tt.HasText("No favorite repositories yet") || a.state != stateEmpty {
+		t.Fatal("unpinning the last favorite should leave the empty filter usable")
+	}
+	tt.Key(0, ui.KeyEnter)
+	homeKeyboardFrames(tt)
+	if a.state != stateEmpty {
+		t.Fatal("empty Favorites opened a hidden repository")
 	}
 }

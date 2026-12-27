@@ -178,7 +178,7 @@ func TestProfessionalBranchDrawerHonorsDoubleClickPreference(t *testing.T) {
 	}
 }
 
-func TestProfessionalBranchDrawerSingleClickSwitchesOnce(t *testing.T) {
+func TestProfessionalBranchDrawerExplicitCheckoutOnce(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.snapshot.Branches = []repository.Branch{{Name: "main", Head: true}, {Name: "feature/demo"}}
 	h.app.snapshotSeq++
@@ -186,10 +186,11 @@ func TestProfessionalBranchDrawerSingleClickSwitchesOnce(t *testing.T) {
 	h.refresh()
 	clickProfessionalButton(t, h.tester, "Branches")
 	h.settle(t)
-	parityBranchSwitchClick(t, h.tester, ui.RoleListItem, "feature/demo")
+	h.rightClick(t, "feature/demo")
+	h.chooseMenuItem(t, "Checkout")
 	h.waitForCall(t, calls, "checkout:feature/demo")
 	if count := parityBranchSwitchCallCount(calls, "checkout:feature/demo"); count != 1 {
-		t.Fatalf("single click invoked checkout %d times", count)
+		t.Fatalf("explicit checkout invoked checkout %d times", count)
 	}
 }
 

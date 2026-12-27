@@ -91,6 +91,10 @@ func (a *app) changesFileFiltersActive() bool {
 // status allows it; otherwise choose the first visible file during rendering.
 func (a *app) changesFilterStateChanged() {
 	chosen, hadChoice := a.selectedChange()
+	if !hadChoice && a.professionalHasChangeGroups() {
+		a.syncChangesPane()
+		return
+	}
 	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
 	if !hadChoice {
 		return

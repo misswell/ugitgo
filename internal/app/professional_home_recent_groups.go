@@ -12,23 +12,24 @@ import (
 const professionalPendingOpenKey = "\x00professional-pending-open"
 
 type professionalPendingOpen struct {
-	Path       string `json:"path"`
-	Alias      string `json:"alias"`
-	Group      string `json:"group"`
-	ClearGroup bool   `json:"clearGroup"`
-	Generation uint64 `json:"generation"`
+	Path        string `json:"path"`
+	Alias       string `json:"alias"`
+	Description string `json:"description,omitempty"`
+	Group       string `json:"group"`
+	ClearGroup  bool   `json:"clearGroup"`
+	Generation  uint64 `json:"generation"`
 }
 
 func (a *app) prepareProfessionalPendingOpen(path, alias, group string, clearGroup bool) {
-	a.prepareProfessionalPendingOpenResolved(cleanRecentPath(path), alias, group, clearGroup)
+	a.prepareProfessionalPendingOpenResolved(cleanRecentPath(path), alias, group, clearGroup, "")
 }
 
 // The caller may resolve the path off the UI thread before staging metadata.
-func (a *app) prepareProfessionalPendingOpenResolved(path, alias, group string, clearGroup bool) {
+func (a *app) prepareProfessionalPendingOpenResolved(path, alias, group string, clearGroup bool, description string) {
 	if a.recentNameOverrides == nil {
 		a.recentNameOverrides = make(map[string]string)
 	}
-	pending := professionalPendingOpen{Path: path, Alias: strings.TrimSpace(alias), Group: strings.TrimSpace(group), Generation: a.generation + 1, ClearGroup: clearGroup}
+	pending := professionalPendingOpen{Path: path, Description: description, Alias: strings.TrimSpace(alias), Group: strings.TrimSpace(group), Generation: a.generation + 1, ClearGroup: clearGroup}
 	data, _ := json.Marshal(pending)
 	a.recentNameOverrides[professionalPendingOpenKey] = string(data)
 }
@@ -58,6 +59,9 @@ func (a *app) applyProfessionalPendingOpen(path string, claimed bool) {
 		if pending.Alias != "" {
 			repo.Name = recentNameForStorage(path, pending.Alias)
 			a.setRecentName(path, repo.Name)
+		}
+		if pending.Description != "" {
+			repo.Description = pending.Description
 		}
 		if pending.Group != "" || pending.ClearGroup {
 			repo.Group = pending.Group

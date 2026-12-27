@@ -96,6 +96,21 @@ func TestProfessionalInitialFilesOnlyWriteSelected(t *testing.T) {
 	}
 }
 
+func TestProfessionalInitialFilesWriteSelectedLicense(t *testing.T) {
+	dir := professionalSafeTestDir(t)
+	license, ok := professionalLicenseText("MIT", "Example")
+	if !ok {
+		t.Fatal("valid MIT holder rejected")
+	}
+	if err := professionalCreateInitialFiles(dir, map[string]string{"LICENSE": license}, nil); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "LICENSE"))
+	if err != nil || string(data) != license {
+		t.Fatalf("license content mismatch: %v", err)
+	}
+}
+
 func TestProfessionalNewRepositorySavesGroupAndSelectedReadme(t *testing.T) {
 	root := filepath.Join(professionalSafeTestDir(t), "repo")
 	store := t.TempDir()

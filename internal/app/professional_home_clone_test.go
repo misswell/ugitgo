@@ -9,6 +9,7 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestProfessionalCloneURLDerivesDestinationAndPreservesEditedParent(t *testing.T) {
@@ -162,5 +163,127 @@ func TestProfessionalGitHubCancelsListWhenLeavingPage(t *testing.T) {
 	case <-host.canceled:
 	case <-time.After(2 * time.Second):
 		t.Fatal("leaving GitHub did not cancel list")
+	}
+}
+
+func TestProfessionalCloneURLPastedOccupiedTargetAndRetry(t *testing.T) {
+	t.Run("Escape", func(t *testing.T) { checkProfessionalCloneURLRetry(t, false) })
+	t.Run("CancelButton", func(t *testing.T) { checkProfessionalCloneURLRetry(t, true) })
+}
+
+func checkProfessionalCloneURLRetry(t *testing.T, stopButton bool) {
+	(&fakeHost{}).use(t)
+	opener := &cloneTestOpener{started: make(chan cloneAttempt, 2), release: make(chan error)}
+	h := cloneTestApp(t, opener)
+	h.app.pathUserData, h.app.cloneParent = "", t.TempDir()
+	occupied, empty := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(occupied, "keep"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tt := h.tester
+	for _, label := range []string{"Clone repository", "URL (Git)", "Remote repository URL"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+	}
+	tt.Type("https://example.com/team/demo.git")
+	h.refresh()
+	if err := tt.Click("Local repository path"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.SetClipboard(occupied)
+	tt.Key(ui.Cmd, ui.KeyV)
+	h.refresh()
+	h.waitFor(t, "occupied URL target", func() bool { return tt.HasText(githubOccupiedMessage) })
+	if button, ok := tt.AccessByRole(ui.RoleButton, "Clone and open"); !ok || !button.Disabled {
+		t.Fatal("occupied destination did not disable clone")
+	}
+	tt.Key(0, ui.KeyEnter)
+	h.refresh()
+	if h.app.state == stateCloning || !h.app.cloneOpen {
+		t.Fatal("Enter bypassed the occupied target guard")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type(empty)
+	h.refresh()
+	h.waitFor(t, "manual empty folder", func() bool {
+		button, ok := tt.AccessByRole(ui.RoleButton, "Clone and open")
+		return ok && !button.Disabled && !tt.HasText(githubOccupiedMessage) && h.app.cloneDestination == empty
+	})
+	if err := tt.Click("Clone and open"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case attempt := <-opener.started:
+		if attempt.options.Destination != empty {
+			t.Fatalf("wrong retry target %q", attempt.options.Destination)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("empty folder did not start clone")
+	}
+	h.waitFor(t, "URL clone progress", func() bool { return h.app.cloneProgress.Known })
+	generation := h.app.cloneGeneration
+	cancel := h.app.cancelClone
+	if cancel == nil {
+		t.Fatal("no cancellation handle for the running clone")
+	}
+	cancelled := false
+	h.app.cancelClone = func() {
+		cancelled = true
+		cancel()
+	}
+	if stopButton {
+		if err := tt.Click("Cancel Git task"); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		if !tt.HasText("Terminated") || !tt.HasText("Clone demo") || !h.app.cloneOutputOpen ||
+			h.app.state != stateEmpty || h.app.cancelClone != nil || h.app.cloneOpen {
+			t.Fatal("cancel should leave the completed log without a running task or a second form")
+		}
+		for _, label := range []string{"Close log", "Show log", "Back"} {
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			h.refresh()
+			if label != "Back" && (!tt.HasText("Terminated") || h.app.cloneOutputOpen != (label == "Show log")) {
+				t.Fatalf("%s did not toggle just the log", label)
+			}
+		}
+	} else {
+		tt.Key(0, ui.KeyEscape)
+	}
+	h.refresh()
+	if !cancelled || h.app.state != stateEmpty || h.app.cancelClone != nil || h.app.cloneGeneration != generation+1 || len(opener.started) != 0 {
+		t.Fatalf("expected exactly one cancelled task: cancelled=%v state=%v generation=%d->%d extra starts=%d",
+			cancelled, h.app.state, generation, h.app.cloneGeneration, len(opener.started))
+	}
+	// The retry belongs in the manager, without a second clone modal.
+	if !h.app.cloneOpen || !h.app.professionalHomeManagerOpen || h.app.cloneDestination != empty || h.app.cloneURL != "https://example.com/team/demo.git" {
+		t.Fatalf("cancel did not restore URL draft: open=%v manager=%v sameTarget=%v sameURL=%v",
+			h.app.cloneOpen, h.app.professionalHomeManagerOpen, h.app.cloneDestination == empty, h.app.cloneURL == "https://example.com/team/demo.git")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Clone remote repository"); ok {
+		t.Fatal("standalone clone dialog covered the manager after cancellation")
+	}
+}
+
+func TestProfessionalCloneURLRechecksDestinationBeforeGit(t *testing.T) {
+	options := repository.CloneOptions{Destination: t.TempDir()}
+	if err := professionalCheckCloneTarget(context.Background(), &options); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(options.Destination, "keep"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := professionalCheckCloneTarget(context.Background(), &options); err == nil || err.Error() != githubOccupiedMessage {
+		t.Fatalf("destination change not caught: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := professionalCheckCloneTarget(ctx, &options); err != context.Canceled {
+		t.Fatal("canceled preflight continued")
 	}
 }

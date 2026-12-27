@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
@@ -61,7 +62,7 @@ func (a *app) professionalPickerPage(home *professionalHomeState, topInset float
 	a.syncRecent()
 	a.syncProfessionalRecent(home)
 	addWindowKeys(pageKeysRank, func(_ shortcutDefinition, run func()) { run() }, func(bind keyBinder) {
-		if a.state == stateCloning || a.state == stateLoading ||
+		if a.state == stateCloning || a.state == stateLoading || home.restoreOpen.Peek() || home.groupEdit.Peek() ||
 			a.shellOverlayOpen != nil && a.shellOverlayOpen() {
 			return
 		}
@@ -111,6 +112,24 @@ func (a *app) professionalPickerPage(home *professionalHomeState, topInset float
 			a.professionalStatusBar()
 		})
 		a.professionalRestoreRepositoriesDialog(home)
+		a.professionalNewGroupDialog(home)
+		ui.AfterFrame(safeEvent0(func() {
+			if home.managerOpen.Peek() {
+				return
+			}
+			if home.focusMore {
+				home.focusMore = false
+				if home.moreButton.Valid() {
+					home.moreButton.Focus()
+				} else {
+					home.homeSearch.Focus()
+				}
+			}
+			if home.focusRestore && !home.restoreOpen.Peek() {
+				home.focusRestore = false
+				home.restoreButton.Focus()
+			}
+		}))
 	})
 }
 
@@ -183,7 +202,7 @@ func (a *app) professionalHomeActions(home *professionalHomeState, compact bool)
 			folderOpenIcon, true, func() { a.openProfessionalManager(home, professionalManagerOpen) })
 		a.professionalHomeAction("New repository", "New repository", "Create a new local Git repository",
 			initRepoIcon, true, func() { a.openProfessionalManager(home, professionalManagerNew) })
-		a.professionalHomeAction("Restore", "Restore", "Reopen saved or recent repositories",
+		home.restoreButton = a.professionalHomeAction("Restore", "Restore", "Reopen saved or recent repositories",
 			softResetIcon, true, func() { a.openProfessionalRestoreRepositories(home) })
 		a.professionalHomeAction("Settings", "Settings", "Open settings (Ctrl+,)",
 			settingsIcon, true, a.openSettings)
@@ -257,6 +276,9 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 			func() bool { return a.professionalCloneShortcutAvailable(true) },
 			func() { a.requestProfessionalCloneURL(true) })
 		input.OnSubmit(handler(func() {
+			if a.settings.HomeRecentHidden {
+				return
+			}
 			a.syncRecent()
 			a.syncProfessionalRecent(home)
 			if a.selectedRecent >= 0 && a.selectedRecent < len(a.recentRepositories) {
@@ -264,8 +286,10 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 			}
 		}))
 		home.homeSearch = recordedInput(input.Element).Label(tr("Search recent folders")).
-			Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 10), s.Background(s.Palette.Surface),
+			Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 26, 0, 28), s.Background(s.Palette.Surface),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(6), classicBevel(false))
+
+		a.professionalSearchKeys(home, input)
 
 		// Reserve room for the labels before widening the gaps. Size the
 		// buttons themselves so font metrics cannot push the last tab out.
@@ -387,12 +411,8 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 					return trf("%d folders", count.Get())
 				}).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
 				ui.Show(func() bool { return count.Get() > professionalHomePageRows }, func() {
-					navButton(tr("More")).Tooltip(tr("Repository manager")).OnClick(handler(func() {
-						favorites := home.recentView.Peek() == professionalRecentFavorites
-						a.openProfessionalManager(home, professionalManagerOpen)
-						if favorites {
-							a.selectProfessionalOpenView(home, professionalOpenFavorites)
-						}
+					home.moreButton = navButton(tr("More")).Tooltip(tr("Repository manager")).OnClick(handler(func() {
+						a.openProfessionalMore(home)
 					}))
 				})
 			})
@@ -406,7 +426,7 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 
 func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip string, view int, tabWidth func() float32) {
 	active := func() bool { return home.recentView.Peek() == view }
-	button := navButtonBase().Key("professional-home-tab-"+label).Label(tr(label)).Tooltip(tr(tooltip)).
+	button := navButtonBase().Key("professional-home-tab-"+label).Label(tr(label)).Tooltip(tr(tooltip)).Checked(liveBool(active)).
 		Style(s.Dynamic(func() s.Attr { return s.Width(tabWidth()) }), s.MinWidth(0),
 			s.Height(24), s.Padding(0, 2), s.Align(s.Center), s.Justify(s.Center),
 			s.BorderWidth(0), s.Background(s.Transparent), classicBevel(false),
@@ -514,7 +534,10 @@ func (a *app) professionalCompactRecentRow(home *professionalHomeState, key rece
 		selectRow()
 		a.openRecent(key.path)
 	})))
-	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repositoryFor(), services) }))
+	a.professionalListKeys(home, row, professionalRecentItem{kind: professionalRecentRow, key: key})
+	row.Drag(professionalRowDrag{home, key})
+	a.professionalGroupDrop(home, row, func() professionalRepositoryGroup { return professionalGroupOf(repositoryFor()) })
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.professionalRowMenu(m, home, key, services) }))
 	row.Children(func() {
 		ui.Box().Style(s.Width(2), s.Height(s.Fill), restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
@@ -524,7 +547,7 @@ func (a *app) professionalCompactRecentRow(home *professionalHomeState, key rece
 		}))
 		ui.DynamicOn(live(repositoryFor), func(repo recentRepository) {
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 8, 0, 8), s.Gap(8)).Children(func() {
-				ui.Text(repo.displayName()).Style(s.FontSize(13), s.FontWeight(s.Semibold),
+				ui.Text(repo.displayName()).Tooltip(repo.Description).Style(s.FontSize(13), s.FontWeight(s.Semibold),
 					s.TextColor(s.Palette.Accent), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 				if repo.Pinned {
 					ui.Icon(pinIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.Accent)).
@@ -532,6 +555,9 @@ func (a *app) professionalCompactRecentRow(home *professionalHomeState, key rece
 				}
 				ui.Text(repo.Path).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted),
 					s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Grow(1))
+				if group := strings.TrimSpace(repo.Group); group != "" {
+					ui.Text(group).Style(s.MaxWidth(96), s.MinWidth(0), s.FontSize(11), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.TextMuted)).Tooltip(group)
+				}
 				if identity := professionalRecentIdentityLabel(repo); identity != "" {
 					ui.Text(identity).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted),
 						s.SingleLine(true), s.NoShrink(true))
@@ -596,6 +622,14 @@ func (a *app) professionalCompactRecentActions(home *professionalHomeState, repo
 		}
 		action(tr(pinLabel)+" "+repo.Path, tr(pinLabel), pinIcon).OnClick(handler(func() {
 			a.setRecentPinned(repo.Path, repo.EditorOnly, !repo.Pinned)
+			a.syncProfessionalRecent(home)
+			if repo.Pinned && home.recentView.Peek() == professionalRecentFavorites {
+				if home.managerOpen.Peek() {
+					home.managerSearch.Focus()
+				} else {
+					home.homeSearch.Focus()
+				}
+			}
 			redraw()
 		}))
 		if repo.EditorOnly {
@@ -635,7 +669,7 @@ func (a *app) professionalCompactRecentActions(home *professionalHomeState, repo
 			})).Disabled(liveBool(gone)).
 			OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
 		more := action(tr("More actions")+" "+repo.Path, tr("More actions"), moreIcon)
-		more.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repo, services) }),
+		more.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.professionalRowMenu(m, home, recentKey(repo.Path, repo.EditorOnly), services) }),
 			ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}})
 		keepStopArrows(more)
 	})
@@ -839,12 +873,39 @@ func (a *app) closeProfessionalManager(home *professionalHomeState) {
 	home.managerOpen.Set(false)
 	home.openView.Set(professionalOpenRecent)
 	home.recentView.Set(professionalRecentRecent)
+	if back := home.moreReturn; back != nil {
+		home.moreReturn = nil
+		home.focusMore = true
+		home.recentView.Set(back.view)
+		a.recentFilter = back.filter
+		a.selectedRecent = a.recentIndex(back.selection)
+		a.syncProfessionalRecent(home)
+	}
+	if home.newOpen.Peek() {
+		home.newName.Set("")
+		home.newDescription.Set("")
+		home.newGroup.Set("")
+		home.newEngine.Set("")
+		home.newLFS.Set("")
+		home.newLicense.Set("")
+		home.newHolder.Set("")
+		home.newPath.Set("")
+		home.newPicked = ""
+		home.newReadme.Set(false)
+		home.newInit.Set(false)
+		home.newIgnore.Set("")
+		home.newError.Set("")
+	}
 	home.newOpen.Set(false)
 	home.openError.Set("")
 	redraw()
 }
 
 func (a *app) professionalRepositoryManagerView(home *professionalHomeState) {
+	// The progress page unmounts the manager. When a cancelled URL clone
+	// returns here, reclaim the draft before rendering its fields so the
+	// standalone clone dialog cannot open over the restored manager.
+	a.professionalHomeManagerOpen = true
 	ui.Column().Key("professional-repository-manager").Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		// Native Tab wraps from the status group to Close in tree order.
@@ -1085,13 +1146,18 @@ func (a *app) professionalManagerCloneView(home *professionalHomeState) {
 
 func (a *app) professionalCloneGitView(home *professionalHomeState) {
 	a.ensureProfessionalCloneState()
-	submit := handler(func() { a.beginCloneWithProfessionalOptions(true, home.cloneSubmodules.Peek()) })
+	edited, blocked, occupied := a.professionalURLPathGuard()
+	submit := handler(func() {
+		if !blocked() {
+			a.beginCloneRequest(true, home.cloneSubmodules.Peek(), gitHubCloneRequest{prepare: professionalCheckCloneTarget})
+		}
+	})
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, 12, 0)).Children(func() {
 			ui.Text(tr("Repository URL")).Style(s.Height(18), s.FontSize(12))
 			ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center)).Children(func() {
 				input := textInput(bind(&a.cloneURL)).Placeholder(tr("https://github.com/…"))
-				input.OnChange(handler(func() { a.updateProfessionalCloneDestination(); a.cloneFieldChanged() }))
+				input.OnChange(handler(func() { a.updateProfessionalCloneDestination(); edited(); a.cloneFieldChanged() }))
 				input.OnSubmit(safeEvent0(submit))
 				input.AutoFocus()
 				recordedField(input.Element).Label(tr("Remote repository URL")).Tooltip(tr("https://example.com/owner/repository.git or git@example.com:owner/repository.git")).Style(s.Grow(1), s.MinWidth(0), s.Height(28))
@@ -1107,14 +1173,17 @@ func (a *app) professionalCloneGitView(home *professionalHomeState) {
 			ui.Text(tr("Local path")).Style(s.Height(18), s.FontSize(12))
 			ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center), s.Gap(10)).Children(func() {
 				input := textInput(bind(&a.cloneDestination)).Placeholder(tr("Parent folder / repository name"))
-				input.OnChange(handler(func() { a.cloneDestinationManual = true; a.cloneFieldChanged() }))
+				input.OnChange(handler(func() { a.cloneDestinationManual = true; edited(); a.cloneFieldChanged() }))
 				input.OnSubmit(safeEvent0(submit))
 				recordedField(input.Element).Label(tr("Local repository path")).Style(s.Grow(1), s.MinWidth(0), s.Height(28))
 				navButton(tr("Choose")).Style(s.Width(60), s.Height(28)).OnClick(handler(a.browseProfessionalCloneParent))
 			})
 			ui.Box().Style(s.Height(20))
 			navPrimaryButton(tr("OK")).Label(tr("Clone and open")).Style(s.Width(120), s.Height(25)).
-				Disabled(liveBool(func() bool { return strings.TrimSpace(a.cloneURL) == "" || strings.TrimSpace(a.cloneDestination) == "" })).OnClick(safeEvent0(submit))
+				Disabled(blocked).OnClick(safeEvent0(submit))
+			ui.Show(occupied, func() {
+				ui.Text(tr(githubOccupiedMessage)).Style(s.Width(s.Fill), s.TextColor(s.Palette.Danger))
+			})
 			ui.Box().Style(s.Height(8))
 			advanced := navButtonBase().Key("professional-clone-advanced").Label(tr("Advanced clone options")).
 				Tooltip(tr("Branch, shallow clone, sparse checkout and jj options")).
@@ -1270,7 +1339,14 @@ func (a *app) professionalManagerRecentList(home *professionalHomeState, title s
 				s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			filter := searchField(bind(&a.recentFilter))
 			filter.Label(tr("Search recent folders"))
-			filter.Placeholder(tr("Filter by name or path"))
+			filter.Placeholder(tr("Filter by name, path or group"))
+			if home.moreReturn != nil {
+				filter.AutoFocus()
+			}
+			filter.OnChange(handler(func() {
+				home.groupQuery = ""
+				home.filterFolds = nil
+			}))
 			filter.OnSubmit(handler(func() {
 				a.syncRecent()
 				a.syncProfessionalRecent(home)
@@ -1278,8 +1354,9 @@ func (a *app) professionalManagerRecentList(home *professionalHomeState, title s
 					a.openRecent(a.recentRepositories[a.selectedRecent].Path)
 				}
 			}))
+			a.professionalSearchKeys(home, filter)
 			home.managerSearch = recordedInput(filter.Element).Label(tr("Search recent folders")).
-				Style(s.Width(240), s.Height(32), s.Padding(0, 8), s.Background(s.Palette.Surface),
+				Style(s.Width(240), s.Height(32), s.Padding(0, 26, 0, 28), s.Background(s.Palette.Surface),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(6), classicBevel(false))
 		})
 		ui.Show(live(func() bool {
@@ -1323,9 +1400,6 @@ func (a *app) professionalManagerRecentList(home *professionalHomeState, title s
 						a.syncProfessionalRecent(home)
 						return a.professionalRecentItems(home)
 					}), func(item professionalRecentItem) recentHistoryKey {
-						if item.kind == professionalRecentHeader {
-							return recentHistoryKey{path: "\x00group:" + item.customGroup + "\x00" + item.header}
-						}
 						return item.key
 					}, func(item professionalRecentItem) {
 						if item.kind == professionalRecentHeader {
@@ -1351,29 +1425,20 @@ func (a *app) professionalManagerRecentList(home *professionalHomeState, title s
 }
 
 func (a *app) professionalManagerGroupHeader(home *professionalHomeState, item professionalRecentItem) {
-	collapsed := func() bool {
-		if item.customGroup != "" {
-			return home.customCollapsed[item.customGroup]
-		}
-		return home.groupCollapsed.Peek()&(1<<item.group) != 0
-	}
+	collapsed := func() bool { return home.folded(item.group, a.recentFilter) }
 	toggle := func() {
-		if item.customGroup != "" {
-			home.customCollapsed[item.customGroup] = !home.customCollapsed[item.customGroup]
-		} else {
-			home.groupCollapsed.Set(home.groupCollapsed.Peek() ^ (1 << item.group))
-		}
+		home.setFolded(item.group, a.recentFilter, !collapsed())
 		a.syncProfessionalRecent(home)
-		redraw()
 	}
 	label := item.header
-	if item.customGroup == "" {
+	if item.group.custom == "" {
 		label = tr(label)
 	}
-	button := navButtonBase().Key("professional-group-"+item.customGroup+"-"+item.header).Label(label).
-		Checked(liveBool(collapsed)).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8),
-		s.Align(s.Center), s.Justify(s.Start), s.BorderWidth(0), cornerRadius(4), classicBevel(false),
+	button := navButtonBase().Key("professional-group-"+item.group.custom+"-"+item.header).Label(label).
+		Checked(liveBool(func() bool { return !collapsed() })).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8),
+		s.Align(s.Center), s.Justify(s.Start), s.BorderWidth(0), classicBevel(false),
 		homeButtonHover(s.Palette.SurfaceHover))
+	a.professionalGroupControls(home, button, item)
 	button.Children(func() {
 		ui.DynamicOn(live(collapsed), func(closed bool) {
 			if closed {
@@ -1382,7 +1447,7 @@ func (a *app) professionalManagerGroupHeader(home *professionalHomeState, item p
 			}
 			ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
-		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
+		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		pillBadge(strconv.Itoa(item.count))
 	})
 	button.OnClick(handler(toggle))
@@ -1467,7 +1532,10 @@ func (a *app) professionalManagerRecentRow(home *professionalHomeState, key rece
 		selectRow()
 		a.openRecent(key.path)
 	})))
-	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repositoryFor(), services) }))
+	a.professionalListKeys(home, row, professionalRecentItem{kind: professionalRecentRow, key: key})
+	row.Drag(professionalRowDrag{home, key})
+	a.professionalGroupDrop(home, row, func() professionalRepositoryGroup { return professionalGroupOf(repositoryFor()) })
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.professionalRowMenu(m, home, key, services) }))
 	row.Children(func() {
 		ui.Box().Style(s.Width(2), s.Height(s.Fill), restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
@@ -1485,13 +1553,16 @@ func (a *app) professionalManagerRecentRow(home *professionalHomeState, key rece
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
-						ui.Text(repo.displayName()).Style(s.FontSize(13), s.FontWeight(s.Semibold),
+						ui.Text(repo.displayName()).Tooltip(repo.Description).Style(s.FontSize(13), s.FontWeight(s.Semibold),
 							s.TextColor(s.Palette.Accent), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 						if repo.Pinned {
 							ui.Icon(pinIcon).Style(s.FontSize(11), s.NoShrink(true),
 								s.TextColor(s.Palette.Accent)).Label(tr("Pinned")).Tooltip(tr("Pinned to the top"))
 						}
 					})
+					if group := strings.TrimSpace(repo.Group); group != "" && home.recentView.Peek() != professionalRecentGroups {
+						ui.Text(group).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
+					}
 					ui.Text(repo.Path).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted),
 						s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(repo.Path)
 					if identity := professionalRecentIdentityLabel(repo); identity != "" {
@@ -1621,6 +1692,67 @@ func (a *app) submitProfessionalOpen(home *professionalHomeState) {
 	a.openFromPicker()
 }
 
+const (
+	professionalLFSFreshOnly     = "Git LFS requires a new folder that does not exist yet."
+	professionalLFSMissing       = "Git LFS is unavailable. Install git-lfs or select None to continue without LFS."
+	professionalLFSInstallFailed = "Local Git LFS setup failed. Check this repository before adding files."
+)
+
+func professionalProfileField(label string, value *ui.Signal[string], options []string, set func(string)) {
+	ui.Field(tr(label), func() {
+		display := func(v string) string {
+			if v == "" {
+				return tr("None")
+			}
+			return v
+		}
+		button := navButtonBase().Label(tr(label)).Disabled(!professionalCreationSafeSupported).
+			Style(classicBevel(false), s.Width(178), s.Height(28), s.Padding(0, 8), s.Align(s.Center))
+		button.Children(func() {
+			ui.Text(func() string { return display(value.Get()) }).Style(s.Grow(1))
+			ui.Text("▾")
+		})
+		button.Menu(safeEvent(func(m *ui.Menu) {
+			for _, v := range append([]string{""}, options...) {
+				m.Item(display(v)).Radio(value.Peek() == v).OnClick(handler(func() { set(v) }))
+			}
+		}))
+	})
+}
+
+func professionalEngineChoices(home *professionalHomeState) {
+	ui.Field(tr("Game engine"), func() {
+		engine := bindFunc(home.newEngine.Get, home.chooseEngine)
+		ui.RadioGroup(func() {
+			for _, opt := range []struct{ key, label string }{
+				{"UnrealEngine", "UnrealEngine"}, {"Unity", "Unity"}, {"Other", tr("Other")}, {"", tr("None")},
+			} {
+				ui.Radio(engine, opt.key, opt.label).Disabled(!professionalCreationSafeSupported)
+			}
+		}).Label(tr("Game engine")).Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(12))
+	})
+}
+
+func professionalLFSNotice() {
+	ui.Text(tr(professionalLFSFreshOnly)).Style(s.Width(s.Fill), smallText(1), s.TextColor(s.Palette.TextMuted))
+	missing := ui.NewSignal(false)
+	ui.Show(missing.Get, func() {
+		ui.Text(tr(professionalLFSMissing)).Style(s.Width(s.Fill), smallText(1), s.TextColor(s.Palette.Danger))
+	})
+	services := currentServices()
+	closed := false
+	ui.OnCleanup(func() { closed = true })
+	// Selection only looks up the tool. Run the version check at submit.
+	go func() {
+		_, err := exec.LookPath("git-lfs")
+		services.Post(func() {
+			if !closed {
+				missing.Set(err != nil)
+			}
+		})
+	}()
+}
+
 func (a *app) professionalManagerNewView(home *professionalHomeState) {
 	ui.DynamicOn(live(home.newTab.Get), func(tab int) {
 		if tab == professionalNewTMR {
@@ -1644,12 +1776,17 @@ func (a *app) professionalManagerNewView(home *professionalHomeState) {
 				if !professionalCreationSafeSupported {
 					ui.Text(tr("Safe initial file creation is unavailable on this platform; ordinary repository creation remains available.")).Style(smallText(1), s.TextColor(s.Palette.Danger))
 				}
-				ui.Field(tr("Name"), func() {
-					input := textInput(home.newName).Placeholder(tr("Optional display name"))
-					recordedField(input.Element).Label(tr("Name")).Style(s.Width(s.Fill))
+				ui.Show(func() bool { return !home.newInit.Get() }, func() {
+					ui.Field(tr("Name"), func() {
+						input := textInput(home.newName)
+						input.AutoFocus()
+						recordedField(input.Element).Label(tr("Name")).Style(s.Width(s.Fill))
+					})
 				})
-				a.professionalDisabledField("Description", "Not available in this version",
-					"Repository descriptions are not written during local creation yet.")
+				ui.Field(tr("Description"), func() {
+					field := textArea(home.newDescription)
+					recordedInput(field.Element).Label(tr("Description")).Tooltip(tr("Saved with this recent repository on this device.")).Style(s.Width(s.Fill), s.Height(56))
+				})
 				ui.Field(tr("Group"), func() {
 					ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 						input := textInput(home.newGroup).Placeholder(tr("Optional group"))
@@ -1664,53 +1801,80 @@ func (a *app) professionalManagerNewView(home *professionalHomeState) {
 						keepStopArrows(button)
 					})
 				})
-				a.professionalDisabledField("Game engine", "Not available in this version",
-					"Game engine presets are not available in ugitgo yet.")
-				ui.Checkbox(ui.NewSignal(false), tr("Initialize Git LFS")).
-					Disabled(true).Tooltip(tr("Git LFS setup during repository creation is not available yet."))
-				ui.Field(tr("Git Ignore"), func() {
-					choice := bindFunc(func() string {
-						if home.newIgnore.Get() == "" {
-							return tr("None")
-						}
-						return home.newIgnore.Get()
-					}, func(value string) {
-						if value == tr("None") {
-							value = ""
-						}
+				professionalEngineChoices(home)
+				ui.Row().Style(s.Gap(12), s.Wrap(true)).Children(func() {
+					professionalProfileField("Git LFS", home.newLFS, []string{"Common", "Unity", "UnrealEngine"}, func(value string) {
+						home.newLFS.Set(value)
+						home.newError.Set("")
+					})
+					professionalProfileField("Git Ignore", home.newIgnore, []string{"Go", "Node", "Python", "macOS", "Unity", "UnrealEngine"}, func(value string) {
 						home.newIgnore.Set(value)
 					})
-					recordedButton(selectField(choice, []string{tr("None"), "Go", "Node", "Python", "macOS"})).Label(tr("Git Ignore")).Style(s.Width(240))
-				})
-				a.professionalDisabledField("License", "None",
-					"License files are not written during local creation yet.")
-				ui.Field(tr("Local repository path"), func() {
-					input := textInput(bindFunc(home.newPath.Get, func(value string) {
-						home.newPath.Set(value)
+					professionalProfileField("License", home.newLicense, []string{"MIT"}, func(value string) {
+						home.newLicense.Set(value)
 						home.newError.Set("")
-					}))
-					input.Placeholder(tr("~/Projects/new-repository"))
-					input.OnSubmit(handler(func() { a.startProfessionalNewRepository(home) }))
-					recordedField(input.Element).Label(tr("Local repository path")).Style(s.Width(s.Fill))
+					})
+				})
+				ui.Show(func() bool { return home.newLFS.Get() != "" }, professionalLFSNotice)
+				ui.Show(func() bool { return home.newLicense.Get() != "" }, func() {
+					ui.Field(tr("Copyright holder"), func() {
+						input := textInput(home.newHolder)
+						recordedField(input.Element).Label(tr("Copyright holder")).Style(s.Width(s.Fill))
+					})
+				})
+				ui.Field(tr("Local repository path"), func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						input := textInput(bindFunc(home.newPath.Get, func(value string) {
+							home.newPath.Set(value)
+							home.newError.Set("")
+						}))
+						input.Placeholder(tr("~/Projects/new-repository"))
+						input.OnSubmit(handler(func() { a.startProfessionalNewRepository(home) }))
+						recordedField(input.Element).Label(tr("Local repository path")).Style(s.Grow(1), s.MinWidth(0))
+						navButton(tr("Browse folder")).OnClick(handler(func() { a.browseProfessionalNew(home) }))
+					})
 				}).Error(live(home.newError.Get))
-				recordedInput(ui.Checkbox(home.newReadme, tr("Initialize README")))
-				recordedInput(ui.Checkbox(home.newInit, tr("Initialize in selected path")).
-					Tooltip(tr("When unchecked, open the folder without initializing Git.")))
+				ui.Show(func() bool {
+					return home.newPath.Get() != "" && !home.newInit.Get() && strings.TrimSpace(home.newName.Get()) != ""
+				}, func() {
+					ui.Text(func() string {
+						path, ok := professionalCreationTarget(home.newPath.Get(), home.newName.Get(), false, home.newPicked)
+						if !ok {
+							return tr("Enter a single folder name or initialize in the selected path.")
+						}
+						return path
+					}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
+				})
+				ui.Row().Style(s.Gap(12), s.Wrap(true)).Children(func() {
+					recordedInput(ui.Checkbox(home.newReadme, tr("Initialize README"))).Disabled(func() bool { return !professionalCreationSafeSupported || home.newInit.Get() })
+					recordedInput(ui.Checkbox(bindFunc(home.newInit.Get, home.chooseInPlace), tr("Initialize in selected path")).
+						Tooltip(tr("Use this folder directly instead of adding the repository name.")))
+				})
 				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 					navButton(tr("Cancel")).OnClick(handler(func() { a.closeProfessionalManager(home) }))
+					navButton(tr("Open as plain folder")).Disabled(func() bool {
+						return home.newReadme.Get() || home.newIgnore.Get() != "" || home.newLFS.Get() != "" || home.newLicense.Get() != ""
+					}).
+						OnClick(handler(func() { a.createProfessionalFolder(home, false) }))
 					navPrimaryButton(tr("Create repository")).
 						Tooltip(tr("Create and open the local repository")).
 						OnClick(handler(func() { a.startProfessionalNewRepository(home) }))
 				})
+				ui.Show(func() bool { return home.newLFS.Get() != "" || home.newIgnore.Get() != "" }, func() {
+					ui.Text(tr("Read-only preview")).Style(s.FontWeight(s.Bold))
+					ui.Text(func() string {
+						var preview []string
+						if rules, ok := professionalLFSRules(home.newLFS.Get()); ok {
+							preview = append(preview, ".gitattributes\n"+rules)
+						}
+						if rules := professionalIgnoreTemplates[home.newIgnore.Get()]; rules != "" {
+							preview = append(preview, ".gitignore\n"+rules)
+						}
+						return strings.Join(preview, "\n")
+					}).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				})
 			})
 		})
-	})
-}
-
-func (a *app) professionalDisabledField(label, value, tooltip string) {
-	ui.Field(tr(label), func() {
-		input := textInput(ui.NewSignal(tr(value))).Disabled(true)
-		recordedField(input).Label(tr(label)).Tooltip(tr(tooltip)).Style(s.Width(s.Fill))
 	})
 }
 

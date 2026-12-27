@@ -404,10 +404,14 @@ func (a *app) showCommitInHistory(hash string) {
 // showCommitInSection is showCommitInHistory for either commit list, History
 // or Graph.
 func (a *app) showCommitInSection(section int, hash string) {
-	if !a.sectionVisible(section) {
+	if hash == "" || !a.sectionVisible(section) {
 		return
 	}
 	a.setWorkspaceTab(section)
+	if section == sectionHistory {
+		a.resetHistoryFilePreview()
+		a.workspacePaneCollapsed[sectionHistory] = false
+	}
 	if section == sectionGraph {
 		// The commit asked for wins over the Graph's own jump to HEAD.
 		a.graphHeadSeen = a.snapshot.HeadHash
@@ -418,7 +422,12 @@ func (a *app) showCommitInSection(section int, hash string) {
 			// The page was just opened, so its list has not been laid out: a
 			// commit far down is out of reach until it has, and is scrolled to
 			// again after the next frames.
-			scrollAfterFrames(func() { a.commitList.ScrollTo(index, s.Center) })
+			generation := a.generation
+			scrollAfterFrames(func() {
+				if generation == a.generation && a.workspaceTab == section && commitHashAt(a.visibleCommits(), a.selectedCommit) == hash {
+					a.commitList.ScrollTo(a.selectedCommit, s.Center)
+				}
+			})
 			return
 		}
 	}
@@ -430,13 +439,17 @@ func (a *app) showCommitInSection(section int, hash string) {
 // searchCommitInSection narrows a commit list to one commit by its hash,
 // whether or not the list already holds it.
 func (a *app) searchCommitInSection(section int, hash string) {
-	if !a.sectionVisible(section) {
+	if hash == "" || !a.sectionVisible(section) {
 		return
 	}
 	a.setWorkspaceTab(section)
+	if section == sectionHistory {
+		a.resetHistoryFilePreview()
+		a.workspacePaneCollapsed[sectionHistory] = false
+	}
 	query := a.commitQueryFor(section)
 	query.reset()
-	query.applied = repository.CommitFilter{Query: hash}
+	query.applied = repository.CommitFilter{Query: hash, OnlyCommit: true}
 	query.draft = query.applied
 	query.limit = repository.SnapshotCommitLimit
 	a.commitList.Choose(-1)
@@ -1129,12 +1142,18 @@ func scrollAfterFrames(scroll func()) {
 	scroll()
 	// Outside a window, as in a test, there is no frame to wait for.
 	defer func() { _ = recover() }()
-	ui.AfterFrame(safeEvent0(func() {
-		scroll()
+	// AfterFrame is a persistent hook. Registering another hook from it
+	// and asking for a redraw would keep this window busy indefinitely.
+	remaining := 2
+	step := safeEvent0(scroll)
+	ui.OnFrame(func(ui.Frame) bool {
+		step()
 		redraw()
-		ui.AfterFrame(safeEvent0(func() {
-			scroll()
-			redraw()
-		}))
-	}))
+		remaining--
+		if remaining == 0 {
+			step = nil // release the list and any captured selection
+			return false
+		}
+		return true
+	})
 }

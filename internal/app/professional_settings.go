@@ -80,13 +80,18 @@ func (a *app) professionalSettingsCategoryButton(category int, width float32) {
 	})
 }
 
-func (a *app) professionalSettingsContentView(narrow bool, selectedHost *ui.Signal[string]) {
+func (a *app) professionalSettingsContentView(narrow func() bool, selectedHost *ui.Signal[string]) {
 	account := live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount })
+	window := ui.Current()
 	ui.Row().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		ui.Show(account, func() { a.professionalSettingsAccountRail(selectedHost, narrow) })
+		ui.Show(account, func() {
+			ui.DynamicOn(func() [2]bool {
+				return [2]bool{narrow(), window.Size().Get().Width < 700}
+			}, func(size [2]bool) { a.professionalSettingsAccountRail(selectedHost, size[0], size[1]) })
+		})
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MaxWidth(settingsTabContentMaxWidth), s.MinWidth(0), s.MinHeight(0),
 			s.When(account, s.Padding(0, 20, 0, 20))).Children(func() {
-			a.professionalSettingsHeader(narrow)
+			ui.DynamicOn(narrow, a.professionalSettingsHeader)
 			ui.Divider()
 			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 0, 16, 0), s.Gap(12),

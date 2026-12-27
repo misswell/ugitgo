@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +18,10 @@ import (
 type changeRow struct {
 	// header is the section's title on a header row, "" on file/directory rows.
 	header string
+	// A group header is a selectable row inside Changes, never a section
+	// boundary. Group also disambiguates equal folder paths in different groups.
+	group               string
+	groupHeader, folded bool
 	// count is a header's number of files.
 	count int
 	// directory is a tree row's full path; depth indents files and folders.
@@ -34,7 +39,7 @@ type changeRow struct {
 
 func (r changeRow) isHeader() bool    { return r.header != "" }
 func (r changeRow) isDirectory() bool { return r.directory != "" }
-func (r changeRow) isFile() bool      { return !r.isHeader() && !r.isDirectory() }
+func (r changeRow) isFile() bool      { return !r.isHeader() && !r.groupHeader && !r.isDirectory() }
 
 func (r changeRow) fileTreeRow() fileTreeRow {
 	item := fileTreeRow{path: r.file.Path, name: r.file.Path, depth: r.depth}
@@ -42,6 +47,15 @@ func (r changeRow) fileTreeRow() fileTreeRow {
 		item.source = -1
 		item.path = r.directory
 		item.name = changeLabel([]changeRow{r}, 0)
+	}
+	return item
+}
+
+// Tree guides use the directory path as a key. Prefix only the drawing
+// copy so equal folders in two groups never share a guide or a Git path.
+func (r changeRow) guideItem(item fileTreeRow) fileTreeRow {
+	if r.group != "" && !r.groupHeader {
+		item.path = r.group + "\x00" + item.path
 	}
 	return item
 }
@@ -55,6 +69,8 @@ func (r changeRow) treeScope() string {
 		return fileTreeMergeScope
 	case r.staged:
 		return fileTreeStagedScope
+	case r.group != "":
+		return fileTreeChangesScope + "\x00" + r.group
 	}
 	return fileTreeChangesScope
 }
@@ -165,12 +181,16 @@ func buildChangeRows(files []repository.File, search string, ignoreUntracked, me
 // file.
 func buildChangeTreeRows(files []repository.File, search string, ignoreUntracked, mergeOpen, stagedOpen, changesOpen bool, collapsed map[string]bool) []changeRow {
 	flat := buildChangeRows(files, search, ignoreUntracked, true, true, true)
+	return changeTreeFromFlat(flat, mergeOpen, stagedOpen, changesOpen, collapsed)
+}
+
+func changeTreeFromFlat(flat []changeRow, mergeOpen, stagedOpen, changesOpen bool, collapsed map[string]bool) []changeRow {
 	rows := make([]changeRow, 0, len(flat))
 	for start := 0; start < len(flat); {
 		header := flat[start]
 		rows = append(rows, header)
 		end := start + 1
-		for end < len(flat) && !flat[end].isHeader() {
+		for end < len(flat) && !flat[end].isHeader() && !flat[end].groupHeader {
 			end++
 		}
 		open := changesOpen
@@ -188,7 +208,7 @@ func buildChangeTreeRows(files []repository.File, search string, ignoreUntracked
 			for _, item := range buildFileTreeRows(paths, true, collapsed, header.treeScope()) {
 				if item.isDirectory() {
 					rows = append(rows, changeRow{
-						directory: item.path, dirName: item.name, depth: item.depth,
+						directory: item.path, dirName: item.name, depth: item.depth, group: header.group,
 						staged: header.staged, merge: header.merge,
 					})
 					continue
@@ -323,9 +343,13 @@ func (a *app) detailChange() (changeRow, bool) {
 // tree no longer lists because a folder above it was folded: the deepest
 // folder of its own section whose path leads to the file. It is -1 when none.
 func enclosingChangeDirectory(rows []changeRow, path string, staged bool) int {
+	return enclosingGroupedChangeDirectory(rows, path, staged, "")
+}
+
+func enclosingGroupedChangeDirectory(rows []changeRow, path string, staged bool, group string) int {
 	best, depth := -1, -1
 	for i, row := range rows {
-		if !row.isDirectory() || row.staged != staged {
+		if !row.isDirectory() || row.staged != staged || row.group != group {
 			continue
 		}
 		if strings.HasPrefix(path, row.directory+"/") && len(row.directory) > depth {
@@ -341,7 +365,7 @@ func enclosingChangeDirectory(rows []changeRow, path string, staged bool) int {
 func changeDirectoryIndex(rows []changeRow, chosen changeRow) int {
 	other := -1
 	for i, row := range rows {
-		if !row.isDirectory() || row.directory != chosen.directory {
+		if !row.isDirectory() || row.directory != chosen.directory || row.group != chosen.group {
 			continue
 		}
 		if row.sideKey() == chosen.sideKey() {
@@ -394,7 +418,13 @@ func changeKey(rows []changeRow, row int) any {
 	if change.isHeader() {
 		return "section:" + change.header
 	}
+	if change.groupHeader {
+		return "group\x00" + change.group + "\x00"
+	}
 	if change.isDirectory() {
+		if change.group != "" {
+			return change.treeScope() + "\x00" + change.directory
+		}
 		return "directory\x00" + change.directory + "\x00" + change.sideKey()
 	}
 	// A file that is both staged and changed shows in both sections.
@@ -408,6 +438,9 @@ func changeLabel(rows []changeRow, row int) string {
 	change := rows[row]
 	if change.isHeader() {
 		return change.header
+	}
+	if change.groupHeader {
+		return change.groupLabel()
 	}
 	if change.isDirectory() {
 		if change.dirName != "" {
@@ -563,7 +596,7 @@ func (a *app) syncChangesPane() {
 		chosen, hadChoice = *a.detailPin, true
 	}
 	var folder changeRow
-	if i := a.selectedFile; i >= 0 && i < len(a.changeRows) && a.changeRows[i].isDirectory() {
+	if i := a.selectedFile; i >= 0 && i < len(a.changeRows) && (a.changeRows[i].isDirectory() || a.changeRows[i].groupHeader) {
 		folder = a.changeRows[i]
 	}
 	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
@@ -574,19 +607,27 @@ func (a *app) syncChangesPane() {
 		if a.selectedFile < 0 {
 			// A folder above it was folded. The folder stands for the file now,
 			// and the detail pane keeps showing it (see detailChange).
-			a.selectedFile = enclosingChangeDirectory(a.changeRows, chosen.file.Path, chosen.staged)
+			a.selectedFile = enclosingGroupedChangeDirectory(a.changeRows, chosen.file.Path, chosen.staged, chosen.group)
+		}
+		if a.selectedFile < 0 && chosen.group != "" {
+			a.selectedFile = slices.IndexFunc(a.changeRows, func(r changeRow) bool { return r.groupHeader && r.folded && r.group == chosen.group })
 		}
 		if a.selectedFile < 0 && a.stillChanged(chosen.file.Path) && a.filesHiddenByFold(chosen) {
 			// Its whole section was folded shut. Folding is not choosing
 			// another file, so the detail pane keeps the one it shows.
 			hidden = true
 		}
+	case folder.groupHeader:
+		a.selectedFile = slices.IndexFunc(a.changeRows, func(r changeRow) bool { return r.groupHeader && r.group == folder.group })
 	case folder.isDirectory():
 		a.selectedFile = changeDirectoryIndex(a.changeRows, folder)
 	}
 	a.detailHidden = hidden
 	if !hidden && (a.selectedFile < 0 || a.selectedFile >= len(a.changeRows) || a.changeRows[a.selectedFile].isHeader()) {
 		a.selectedFile = firstChangeFile(a.changeRows)
+		if a.selectedFile < 0 {
+			a.selectedFile = slices.IndexFunc(a.changeRows, func(r changeRow) bool { return r.groupHeader })
+		}
 	}
 	sections := a.changeSectionsOf(a.changeRows)
 	a.mergeRows, a.stagedRows, a.changesRows = sections.merge, sections.staged, sections.changes
@@ -904,6 +945,9 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 		a.syncChangesPane()
 	}
 	column := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(changeSectionGap))
+	if selection == &professionalChangeSelection && a.professionalPendingIndependent() {
+		a.professionalPendingDropTarget(column, section == changeSectionStaged)
+	}
 	if fill {
 		column.Style(s.Grow(1), s.MinHeight(0))
 	}
@@ -999,7 +1043,7 @@ func (a *app) changeGuides(section changeSection, rows []changeRow) treeGuideLay
 	}
 	treeRows := make([]fileTreeRow, len(rows))
 	for index, change := range rows {
-		treeRows[index] = change.fileTreeRow()
+		treeRows[index] = change.guideItem(change.fileTreeRow())
 	}
 	*memo = changeGuidesMemo{first: &rows[0], length: len(rows), guides: treeGuideGroups(treeRows)}
 	return memo.guides
@@ -1190,7 +1234,14 @@ func (a *app) changesViewMenu(menu *ui.Menu) {
 		a.mergeExpanded, a.stagedExpanded, a.changesExpanded = false, false, false
 	}))
 	menu.Separator()
-	a.fileTreeMenuItems(menu, changeFilePaths(a.snapshot.Files), fileTreeMergeScope, fileTreeStagedScope, fileTreeChangesScope)
+	scopes := []string{fileTreeMergeScope, fileTreeStagedScope, fileTreeChangesScope}
+	if a.fileTreeMode && a.professionalHasChangeGroups() {
+		for _, name := range a.professionalPending.groups.names {
+			scopes = append(scopes, (changeRow{group: name}).treeScope())
+		}
+		scopes = append(scopes, (changeRow{group: defaultChangeGroup}).treeScope())
+	}
+	a.fileTreeMenuItems(menu, changeFilePaths(a.snapshot.Files), scopes...)
 }
 
 // commitBox keeps the commit message and action on one line. The destination
@@ -1304,7 +1355,9 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 			}
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 			if section == changeSectionChanges && !a.jjMode() {
-				ui.Text(tr("Default")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Show(live(func() bool { return !a.professionalHasChangeGroups() }), func() {
+					ui.Text(tr("Default")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				})
 			}
 			// The count of files sits by the title, and makes way for the count
 			// of checked ones.
@@ -1405,9 +1458,26 @@ func (a *app) workingTreeChangesActions(count func() int) {
 // side instead, and staging it marks it resolved. A click on the row opens its
 // diff.
 func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, guides treeGuideSource) {
-	item := change.fileTreeRow()
-	choose := func() { state.chooseRow(row.Index()) }
 	services := currentServices()
+	row.Element().PopoverMenu(safeEvent(func(menu *ui.Menu) {
+		rows, base, _ := a.changeSectionRows(state)
+		i := row.Index()
+		if base < 0 || i < 0 || i >= len(rows) || rows[i] != change {
+			return
+		}
+		a.professionalChangeRowMenu(menu, base+i, services)
+	}))
+	if change.groupHeader {
+		a.professionalChangeGroupRow(row, change, state)
+		return
+	}
+	item := change.fileTreeRow()
+	choose := func() {
+		rows, _, _ := a.changeSectionRows(state)
+		if i := row.Index(); i >= 0 && i < len(rows) && rows[i] == change {
+			state.chooseRow(i)
+		}
+	}
 	if change.isDirectory() {
 		ui.DynamicOn(row.Selected, func(selected bool) {
 			directory := a.fileTreeDirectoryRow(change.treeScope(), item, selected, func() {
@@ -1419,17 +1489,12 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				trackUI()
 				return s.Height(a.listRowHeight())
 			}), s.Padding(0, 8, 0, float32(8+treeIndentStep*item.depth)))
-			guides.decorateSpaced(directory, item, row, func() float32 { return changeRowGap })
+			guides.decorateSpaced(directory, change.guideItem(item), row, func() float32 { return changeRowGap })
 			directory.ObserveInput(a.rightClickChooses(handler(func() {
 				choose()
 				a.resetFileDiff()
 			})))
 		})
-		// A folder has a menu of its own: without one the click falls to the
-		// list, which opens the menu of whatever file was chosen before.
-		row.Element().PopoverMenu(safeEvent(func(menu *ui.Menu) {
-			a.changeDirectoryMenu(menu, change.treeScope(), item.path, services)
-		}))
 		return
 	}
 	file := change.file
@@ -1441,7 +1506,10 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		themed(func(theme *ui.Theme) s.Attr {
 			return s.Padding(1, 8+scrollbarGutter(theme), 1, float32(8+16*change.depth))
 		}))
-	guides.decorateSpaced(element, item, row, func() float32 { return changeRowGap })
+	guides.decorateSpaced(element, change.guideItem(item), row, func() float32 { return changeRowGap })
+	if !a.settings.ClassicLayout && !a.jjMode() && changeCheckable(change) {
+		a.professionalPendingDragSource(element, change)
+	}
 	tintChecked(row, func() bool {
 		batch := a.changeBatchOf(change.staged)
 		return changeCheckable(change) && batch.mode && batch.paths[file.Path]
@@ -1535,10 +1603,6 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		observers = append(observers, a.professionalChangeDoubleClick(change))
 	}
 	a.keepDiffTabOnDoubleClick(element, file.Path, observers...)
-	row.Element().PopoverMenu(safeEvent(func(menu *ui.Menu) {
-		_, base, _ := a.changeSectionRows(state)
-		a.fileRowMenu(menu, base+row.Index(), services)
-	}))
 }
 
 func (a *app) changeDirectoryMenu(m *ui.Menu, scope, directory string, services uiServices) {

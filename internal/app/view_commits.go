@@ -39,7 +39,16 @@ func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trai
 // commitRowMenu adds the commit actions to a row's context menu, so they are
 // reachable without the hover bar.
 func (a *app) commitRowMenu(m *ui.Menu, commit repository.Commit, services uiServices) {
-	a.commitRowMenuWithHistory(m, commit, services, true)
+	editable := true
+	if a.workspaceTab == sectionHistory {
+		// Searches and other branch scopes can include commits outside HEAD.
+		// Keep the same guard as the detail pane for these rows.
+		filter := a.historyFilter.applied
+		if filter.Branch != a.currentBranchName() || filter.Branch == "" || filter.Query != "" || commitFilterHasRevisions(filter) {
+			editable = a.commitHistoryEditable(commit)
+		}
+	}
+	a.commitRowMenuWithHistory(m, commit, services, editable)
 }
 
 // commitRowMenuWithHistory includes actions that rewrite the checked-out
@@ -127,7 +136,11 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 		}
 		item(m, tr(reveal), !a.sectionVisible(target), func() { a.showCommitInOtherView(commit) })
 	}
-	item(m, tr("Show in Branches"), a.session == nil || !a.sectionVisible(sectionBranches), func() { a.showCommitInBranches(commit) })
+	_, canLocate := a.session.(branchesContainingSession)
+	item(m, tr("Show in Branches"), !canLocate || !a.sectionVisible(sectionBranches), func() { a.showCommitInBranches(commit) })
+	if a.workspaceTab == sectionHistory && !a.fileHistoryOpen && !a.commitSelecting() && !commit.IsInternalRecoveryHelper() {
+		a.historyRangeMenu(m, commit)
+	}
 	m.Separator()
 	if historyEditable {
 		m.Submenu(tr("Rewrite history"), func(sub *ui.Menu) {

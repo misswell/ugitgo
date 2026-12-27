@@ -16,10 +16,12 @@ func (e professionalPreserveInitialFilesError) Error() string { return e.err.Err
 func (e professionalPreserveInitialFilesError) Unwrap() error { return e.err }
 
 var professionalIgnoreTemplates = map[string]string{
-	"Go":     "# Go\n/bin/\n*.test\n*.out\n",
-	"Node":   "# Node.js\nnode_modules/\ndist/\n.env\n",
-	"Python": "# Python\n__pycache__/\n*.py[cod]\n.venv/\n",
-	"macOS":  "# macOS\n.DS_Store\n.AppleDouble\n.LSOverride\n",
+	"Unity":        "# Unity\n/[Ll]ibrary/\n/[Tt]emp/\n/[Oo]bj/\n/[Ll]ogs/\n",
+	"UnrealEngine": "# Unreal Engine\n/DerivedDataCache/\n/Intermediate/\n/Saved/\n",
+	"Go":           "# Go\n/bin/\n*.test\n*.out\n",
+	"Node":         "# Node.js\nnode_modules/\ndist/\n.env\n",
+	"Python":       "# Python\n__pycache__/\n*.py[cod]\n.venv/\n",
+	"macOS":        "# macOS\n.DS_Store\n.AppleDouble\n.LSOverride\n",
 }
 
 func professionalInitialFiles(readme bool, template string) (map[string]string, error) {

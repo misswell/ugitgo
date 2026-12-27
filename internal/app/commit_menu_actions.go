@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -118,53 +117,69 @@ type branchesContainingSession interface {
 // its tip, else the checked-out branch when it reaches the commit, else the
 // first branch that does.
 func (a *app) showCommitInBranches(commit repository.Commit) {
-	session := a.session
-	if session == nil {
-		return
-	}
-	finder, ok := session.(branchesContainingSession)
-	if !ok {
+	finder, ok := a.session.(branchesContainingSession)
+	if !ok || commit.Hash == "" || !a.sectionVisible(sectionBranches) {
 		return
 	}
 	ctx := a.repositoryWork.Context()
-	generation := a.generation
+	generation, snapshot, tab := a.generation, a.snapshotSeq, a.workspaceTab
+	selected := commitHashAt(a.visibleCommits(), a.selectedCommit)
+	a.historyFilter.branchJump++
+	jump := a.historyFilter.branchJump
 	go func() {
 		defer a.recoverBackground()
 		names, err := finder.BranchesContaining(ctx, commit)
 		a.update(func() {
-			if generation != a.generation {
+			if generation != a.generation || snapshot != a.snapshotSeq || jump != a.historyFilter.branchJump || tab != a.workspaceTab ||
+				!a.sectionVisible(sectionBranches) || selected != commitHashAt(a.visibleCommits(), a.selectedCommit) {
 				return
 			}
 			if err != nil {
 				a.notifyError(err)
 				return
 			}
-			if len(names) == 0 {
+			chosen := a.historyBranchForCommit(commit, names)
+			if chosen == "" {
 				a.notify("", tr("No local branch contains this commit."), commit.ShortHash)
 				return
 			}
-			chosen := names[0]
-			if !a.branchTip(chosen, commit) {
-				for _, branch := range a.snapshot.Branches {
-					if branch.Head && slices.Contains(names, branch.Name) {
-						chosen = branch.Name
-						break
-					}
-				}
-			}
-			a.branchSearch = ""
+			a.branchFilter = repository.CommitFilter{}
 			a.revealBranch(chosen)
+			a.branchCommitsBranch = ""
+			a.branchCommitsKeep, a.branchCommitReveal = commit.Hash, commit.Hash
 		})
 	}()
 }
 
-// branchTip reports whether the commit is known to be the named branch's tip:
-// BranchesContaining lists tips first, so only the head commit needs a check.
-func (a *app) branchTip(name string, commit repository.Commit) bool {
+func (a *app) historyBranchForCommit(commit repository.Commit, names []string) string {
+	local := make(map[string]bool, len(a.snapshot.Branches))
 	for _, branch := range a.snapshot.Branches {
-		if branch.Name == name {
-			return branch.Head && a.snapshot.HeadHash == commit.Hash
+		if !branch.DetachedHead {
+			local[branch.Name] = true
 		}
 	}
-	return false
+	tips := make(map[string]bool)
+	for _, ref := range commit.Refs() {
+		if ref.Kind == repository.CommitRefBranch {
+			tips[ref.Name] = true
+		}
+	}
+	current := a.currentBranchName()
+	chosen, rank := "", 0
+	for _, name := range names {
+		if !local[name] {
+			continue
+		}
+		score := 1
+		if name == current {
+			score++
+		}
+		if tips[name] {
+			score += 2
+		}
+		if score > rank {
+			chosen, rank = name, score
+		}
+	}
+	return chosen
 }

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 )
@@ -22,4 +23,8 @@ func professionalSafeDirectory(string, bool) (*os.File, error) {
 }
 func professionalCreateInitialFiles(string, map[string]string, func() error) error {
 	return errors.New("safe repository creation is not available on this platform")
+}
+
+func professionalCreateLFSRepository(context.Context, string, map[string]string) (bool, func(bool), error) {
+	return false, func(bool) {}, errors.New("safe repository creation is not available on this platform")
 }

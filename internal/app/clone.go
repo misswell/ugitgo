@@ -612,7 +612,7 @@ func (a *app) cloneForm() {
 
 // cloneProgressView shows only parsed Git progress, never synthetic counts or
 // timer-based percentages. Unknown phases retain an indeterminate spinner.
-func (a *app) cloneProgressView() {
+func (a *app) cloneProgressView(stopTask func()) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	line := s.Of(s.TextColor(s.Palette.TextMuted), s.MaxWidth(660), s.TextAlign(s.Center), s.SingleLine(true))
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
@@ -668,13 +668,42 @@ func (a *app) cloneProgressView() {
 				}
 				ui.Show(live(func() bool { return a.cloneOutputOpen }), toggle("Hide Git output", false), toggle("Show Git output", true))
 				ui.Show(live(func() bool { return a.path != "" && a.path == a.cloneDestination }), func() {
-					cloneCancel(tr("Cancel Git task"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
+					dialogSecondaryButton(tr("Cancel Git task")).Tooltip(tr("The destination is not deleted.")).OnClick(handler(stopTask))
 				}, func() {
 					cloneCancel(tr("Cancel cloning"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
 				})
 			})
 			ui.Show(live(func() bool { return a.cloneOutputOpen }), a.cloneOutputView)
 		})
+	})
+}
+
+// Keep the log accessible until the user goes back. Hiding the log only
+// collapses the output. Neither action submits the restored URL draft.
+func (a *app) stoppedCloneView(back func()) {
+	addWindowKeys(pageKeysRank, func(_ shortcutDefinition, run func()) { run() }, func(bind keyBinder) {
+		bind(0, ui.KeyEscape, shortcutDefinition{}, back)
+	})
+	name, err := repository.CloneRepositoryName(a.cloneURL)
+	if err != nil || name == "" {
+		name = filepath.Base(a.cloneDestination)
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Align(s.Center),
+		s.Justify(s.Center), s.Gap(12), s.Padding(20)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.MaxWidth(s.Percent(96))).Children(func() {
+			ui.Icon(downloadIcon).Style(s.FontSize(28))
+			ui.Text(trf("Clone %s", name)).Style(s.FontSize(24), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+		})
+		ui.Text(tr("Terminated")).Style(s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Show(liveBool(func() bool { return a.cloneOutputOpen }), func() {
+				dialogSecondaryButton(tr("Close log")).OnClick(handler(func() { a.cloneOutputOpen = false }))
+			}, func() {
+				dialogSecondaryButton(tr("Show log")).OnClick(handler(func() { a.cloneOutputOpen = true }))
+			})
+			dialogSecondaryButton(tr("Back")).OnClick(handler(back))
+		})
+		ui.Show(liveBool(func() bool { return a.cloneOutputOpen }), a.cloneOutputView)
 	})
 }
 

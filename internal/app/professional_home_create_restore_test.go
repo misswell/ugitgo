@@ -29,6 +29,7 @@ func TestProfessionalRestoreCancelDiscardsPendingLoadAndSelection(t *testing.T) 
 		finishFrames(tt)
 	}
 	click("Restore")
+	click("Default")
 	click(recent)
 	if !tt.Checked(recent) {
 		t.Fatal("recent repository was not selected")
@@ -41,6 +42,7 @@ func TestProfessionalRestoreCancelDiscardsPendingLoadAndSelection(t *testing.T) 
 	redraw()
 	tt.Frame()
 	finishFrames(tt)
+	click("Default")
 	if tt.Checked(recent) || tt.HasText(saved) || !tt.HasText("No saved open repositories") {
 		t.Fatal("reopened dialog retained a canceled selection or stale saved locations")
 	}
@@ -98,6 +100,11 @@ func TestProfessionalRestoreOpensOnlySelectedLocations(t *testing.T) {
 	var opened []string
 	a.openTab = func(path string, _ openPolicy) { opened = append(opened, path) }
 	if err := tt.Click("Restore"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	if err := tt.Click("Default"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()

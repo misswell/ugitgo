@@ -99,6 +99,7 @@ const (
 	tableCompareExportCreateFailed
 	tableCompareExportWriteFailed
 	tableCompareReturnUnavailable
+	tableCompareNotLocal
 )
 
 type tableCompareProblem struct {
@@ -166,6 +167,8 @@ type tableCompareSummary struct {
 }
 
 type tableCompareReport struct {
+	sourceFile, targetFile *tableCompareTable
+
 	SourcePath       string
 	TargetPath       string
 	SourceFormat     tableCompareFormat
@@ -403,6 +406,8 @@ func compareTableCompareTables(ctx context.Context, source, target *tableCompare
 	}
 
 	report := &tableCompareReport{
+		sourceFile:       source,
+		targetFile:       target,
 		SourcePath:       source.Path,
 		TargetPath:       target.Path,
 		SourceFormat:     source.Format,

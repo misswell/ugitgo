@@ -94,12 +94,12 @@ func (a *app) professionalSettingsAccountKey() string {
 	return key.String()
 }
 
-func (a *app) professionalSettingsAccountRail(selected *ui.Signal[string], narrow bool) {
+func (a *app) professionalSettingsAccountRail(selected *ui.Signal[string], narrow, compact bool) {
 	width, padding := settingsTabRailWidth, float32(20)
 	if narrow {
 		width, padding = professionalSettingsNarrowRailWidth, professionalSettingsNarrowRailPad
 	}
-	if ui.Current().Size().Peek().Width < 700 {
+	if compact {
 		width, padding = 120, 8
 	}
 	ui.ScrollView().Style(s.Width(width), s.Height(s.Fill), s.MinHeight(0), s.NoShrink(true)).Children(func() {

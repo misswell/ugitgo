@@ -57,6 +57,11 @@ type commitQuery struct {
 	// historyGraph caches the History list's lane layout without disturbing
 	// the Graph page's own cache.
 	historyGraph historyGraphLayoutCache
+	// View choices and the first endpoint survive filtering. The endpoint
+	// is scoped to the repository generation and never used by rebase.
+	hideAuthor bool
+	rangeStart historyRangeStart
+	branchJump uint64
 	// authorsGeneration records the repository generation whose author
 	// choices the History quick menu already requested.
 	authorsGeneration uint64
@@ -462,6 +467,9 @@ func (a *app) applyCommitFilter() {
 		a.resetHistoryFilePreview()
 	}
 	normalized := normalizeCommitFilter(query.draft)
+	if target == sectionHistory && strings.Contains(normalized.Query, "|") {
+		normalized.Query = strings.Join(historyQueryTerms(normalized.Query), "|")
+	}
 	changed := !commitFiltersEqual(query.applied, normalized)
 	query.applied = normalized
 	query.draft = query.applied
@@ -696,7 +704,7 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 			}
 			cancel()
 		}()
-		if len(targets) == 1 && targets[0] == sectionHistory && len(historyQueryTerms(filter.Query)) > 1 {
+		if len(targets) == 1 && targets[0] == sectionHistory && strings.Contains(filter.Query, "|") {
 			commits, err := a.searchHistoryCommitFilter(ctx, session, filter, true)
 			publish(commits, err, false, false)
 			return
@@ -734,6 +742,7 @@ func (a *app) searchHistoryCommitFilter(ctx context.Context, session repository.
 	}
 	terms := historyQueryTerms(filter.Query)
 	if len(terms) <= 1 {
+		filter.Query = ""
 		if len(terms) == 1 {
 			filter.Query = terms[0]
 		}
@@ -786,6 +795,9 @@ func (a *app) searchHistoryCommitFilter(ctx context.Context, session repository.
 			}
 		})
 	}
+	if filter.Order == repository.CommitOrderTopological || filter.Order == repository.CommitOrderDate {
+		merged = historyChildrenFirst(merged)
+	}
 	if originalSkip >= len(merged) {
 		return nil, nil
 	}
@@ -801,8 +813,10 @@ func (a *app) searchHistoryCommitFilter(ctx context.Context, session repository.
 func historyQueryTerms(query string) []string {
 	parts := strings.Split(query, "|")
 	terms := make([]string, 0, len(parts))
+	seen := make(map[string]bool)
 	for _, part := range parts {
-		if term := strings.TrimSpace(part); term != "" {
+		if term := strings.TrimSpace(part); term != "" && !seen[term] {
+			seen[term] = true
 			terms = append(terms, term)
 		}
 	}
@@ -897,6 +911,7 @@ func (a *app) requestMoreFilteredCommits(target int) {
 	held := len(query.matches)
 	filter := query.applied
 	if a.jjMode() || filter.Limit > 0 || repository.IsCommitHashPrefix(filter.Query) ||
+		(target == sectionHistory && strings.Contains(filter.Query, "|")) ||
 		(filter.Query != "" && filter.Author != "") {
 		held = 0
 	}

@@ -5,7 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A single-click checkout in the professional drawer can still be refreshing
+// An explicit checkout in the professional drawer can still be refreshing
 // when the user asks about the selected branch. Show the requested confirmation
 // immediately, but keep it disabled until the checkout has finished and the
 // target and repository have been checked again.

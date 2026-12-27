@@ -37,3 +37,30 @@ func TestProfessionalScheduleValidationFollowsDraft(t *testing.T) {
 		t.Fatal("editing must dismiss the stale validation error without creating a task")
 	}
 }
+
+func TestProfessionalScheduleFolderPickerExpiresOnEditAndCancel(t *testing.T) {
+	a := newApp(fakeOpener{})
+	var state *professionalSchedulePageState
+	manager := &professionalScheduleManager{}
+	tt := ui.NewTester(func() {
+		newUI()
+		state = newProfessionalSchedulePageState(a, ui.Current(), manager)
+		state.formView()
+	}, 1280, 1100)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	token := state.pickSeq.Add(1)
+	if err := tt.Click(tr("Repository path")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("/example/repo")
+	tt.Frame()
+	if state.pickSeq.Load() == token || state.repository.Peek() != "/example/repo" {
+		t.Fatal("a late folder choice could still overwrite the edited path")
+	}
+	token = state.pickSeq.Add(1)
+	clickProfessionalButton(t, tt, tr("Cancel"))
+	if state.pickSeq.Load() == token || state.repository.Peek() != "" || len(manager.tasks) != 0 {
+		t.Fatal("cancel must discard the pending picker and leave tasks unchanged")
+	}
+}

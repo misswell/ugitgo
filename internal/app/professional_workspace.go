@@ -116,6 +116,7 @@ type professionalWorkspaceState struct {
 
 	path      string
 	pathInput string
+	preview   *workspacePreview
 	entries   []professionalWorkspaceEntry
 	ordered   []professionalWorkspaceEntry
 	loading   bool
@@ -134,6 +135,7 @@ type professionalWorkspaceState struct {
 	list           listState
 	orderDirty     bool
 
+	index          workspaceIndex
 	statusSnapshot uint64
 	statusCount    int
 	statusFiles    map[string]repository.File
@@ -267,6 +269,7 @@ func (a *app) openParityWorkspace() {
 	a.syncProfessionalWorkspaceIdentity()
 	s := &a.professionalWorkspace
 	s.active = true
+	a.loadWorkspaceIndex(false)
 	a.setWorkspaceTab(sectionCode)
 	if s.treeOpen {
 		a.ensureProfessionalWorkspaceTreeDir("")
@@ -324,6 +327,7 @@ func (a *app) toggleParityDirectory() {
 	a.syncProfessionalWorkspaceIdentity()
 	s := &a.professionalWorkspace
 	s.treeDefaultApplied = true
+	a.loadWorkspaceIndex(false)
 	s.treeOpen = !s.treeOpen
 	if s.treeOpen {
 		a.professional.auxPanel = professionalAuxNone
@@ -592,6 +596,9 @@ func (a *app) rebuildProfessionalWorkspaceTreeRows() {
 			return strings.ToLower(children[i].Name) < strings.ToLower(children[j].Name)
 		})
 		for _, entry := range children {
+			if !s.index.visible(entry.Path) {
+				continue
+			}
 			if len(rows) >= professionalWorkspaceTreeRowLimit {
 				continue
 			}
@@ -663,19 +670,23 @@ func (a *app) openProfessionalWorkspaceTreeEntry(row professionalWorkspaceTreeRo
 	a.openParityWorkspace()
 	tree := &a.professionalWorkspace.tree
 	tree.reveal = ""
-	if tree.search.query != "" {
+	if !row.Root && (tree.search.query != "" || !row.Entry.IsDir) {
 		tree.reveal = row.Entry.Path
 		parent := path.Dir(tree.reveal)
 		if parent != "." {
 			a.expandProfessionalWorkspaceTreePath(parent)
-			a.rebuildProfessionalWorkspaceTreeRows()
 		}
+		a.rebuildProfessionalWorkspaceTreeRows()
 	}
 	if row.Root {
 		a.navigateProfessionalWorkspace("")
 		return
 	}
 	if !row.Entry.IsDir {
+		if !validProfessionalWorkspaceDir(row.Entry.Path) || row.Entry.Path == "" {
+			return
+		}
+		a.previewProfessionalWorkspaceFile(row.Entry.Path)
 		parent := path.Dir(row.Entry.Path)
 		if parent == "." {
 			parent = ""
@@ -722,6 +733,10 @@ func (a *app) clearProfessionalWorkspaceTreeError(relative string) {
 }
 
 func (a *app) refreshProfessionalWorkspaceTree() {
+	a.loadWorkspaceIndex(true)
+	a.refreshWorkspaceTreeRows()
+}
+func (a *app) refreshWorkspaceTreeRows() {
 	s := &a.professionalWorkspace
 	if !s.treeOpen || s.tree.loading[""] {
 		return
@@ -750,7 +765,7 @@ func validProfessionalWorkspaceDir(relative string) bool {
 		return false
 	}
 	for part := range strings.SplitSeq(relative, "/") {
-		if strings.EqualFold(part, ".git") {
+		if strings.EqualFold(part, ".git") || strings.EqualFold(part, ".jj") {
 			return false
 		}
 	}
@@ -780,6 +795,7 @@ func (a *app) navigateProfessionalWorkspace(relative string) {
 	}
 	a.syncProfessionalWorkspaceIdentity()
 	s := &a.professionalWorkspace
+	s.preview = nil
 	a.requestProfessionalWorkspaceDir(normalized, false)
 	if s.treeOpen {
 		a.expandProfessionalWorkspaceTreePath(normalized)
@@ -798,6 +814,10 @@ func (a *app) refreshProfessionalWorkspace() {
 	}
 	a.syncProfessionalWorkspaceIdentity()
 	s := &a.professionalWorkspace
+	a.loadWorkspaceIndex(true)
+	if s.preview != nil {
+		a.previewProfessionalWorkspaceFile(s.preview.path)
+	}
 	a.requestProfessionalWorkspaceDir(s.path, true)
 	if s.treeOpen {
 		a.clearProfessionalWorkspaceTreeError(s.path)
@@ -808,6 +828,10 @@ func (a *app) refreshProfessionalWorkspace() {
 
 func (a *app) openProfessionalWorkspaceEditor() {
 	if a.state != stateReady || a.snapshot.Root == "" {
+		return
+	}
+	if p := a.professionalWorkspace.preview; p != nil {
+		a.openProfessionalWorkspaceFile(professionalWorkspaceEntry{Path: p.path})
 		return
 	}
 	a.professionalWorkspace.active = false
@@ -869,9 +893,10 @@ func (a *app) setProfessionalWorkspaceSort(field professionalWorkspaceSort) {
 
 func (a *app) setProfessionalWorkspaceViewMode(mode professionalWorkspaceViewMode) {
 	s := &a.professionalWorkspace
-	if s.viewMode == mode {
+	if s.viewMode == mode && s.preview == nil {
 		return
 	}
+	s.preview = nil
 	s.viewMode = mode
 	s.focusSelection = s.selected >= 0
 	s.list.Key = nil
@@ -966,10 +991,13 @@ func (a *app) sortProfessionalWorkspaceEntries() {
 	if s.selected >= 0 && s.selected < len(s.ordered) {
 		selectedPath = s.ordered[s.selected].Path
 	}
-	ordered := make([]professionalWorkspaceEntry, len(s.entries))
-	copy(ordered, s.entries)
-	for i := range ordered {
-		ordered[i].Status = a.professionalWorkspaceStatusFor(ordered[i])
+	ordered := make([]professionalWorkspaceEntry, 0, len(s.entries))
+	for _, entry := range s.entries {
+		if !s.index.visible(entry.Path) {
+			continue
+		}
+		entry.Status = a.professionalWorkspaceStatusFor(entry)
+		ordered = append(ordered, entry)
 	}
 	sort.SliceStable(ordered, func(i, j int) bool {
 		left, right := ordered[i], ordered[j]
@@ -1074,18 +1102,33 @@ func (a *app) professionalWorkspaceEntryMenu(m *ui.Menu, entry professionalWorks
 	if entry.Path == "" {
 		return
 	}
+	item := fileTreeRow{path: entry.Path, name: entry.Name}
+	directory := entry.Path
 	if entry.IsDir {
+		item.source = -1
 		m.Item(tr("Open folder")).OnClick(a.on(func() { a.navigateProfessionalWorkspace(entry.Path) }))
 	} else {
-		m.Item(tr("Open in built-in editor")).OnClick(a.on(func() { a.openProfessionalWorkspaceFile(entry) }))
-	}
-	m.Item(tr("Show in file manager")).OnClick(a.on(func() {
-		source := 0
-		if entry.IsDir {
-			source = -1
+		directory = path.Dir(entry.Path)
+		if directory == "." {
+			directory = ""
 		}
-		a.openCodeItemInExplorer(fileTreeRow{source: source, path: entry.Path, name: entry.Name})
-	}))
+		a.professionalWorkspacePendingItem(m, entry.Path)
+		m.Item(tr("View File History")).OnClick(a.on(func() { a.openFileHistory(entry.Path) }))
+		m.Item(tr("Blame")).OnClick(a.on(func() { a.openGitFileBlameInBuiltInEditor(a.snapshot.Root, entry.Path) }))
+		m.Separator()
+	}
+	a.professionalWorkspaceCreateItems(m, directory, !entry.IsDir)
+	if entry.IsDir {
+		a.workspaceSubmoduleAction(m, entry.Path)
+	}
+	m.Item(tr("Rename")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() { a.openCodeFileForm(codeFileFormRename, directory, entry.Path) }))
+	m.Item(tr("Delete")).Disabled(a.code.fileOperationBusy).OnClick(a.on(func() { a.confirmCodeDelete(item) }))
+	m.Separator()
+	m.Item(tr("Show in file manager")).Disabled(a.location.IsRemote()).OnClick(a.on(func() { a.openCodeItemInExplorer(item) }))
+	if !entry.IsDir {
+		m.Item(tr("Open in built-in editor")).OnClick(a.on(func() { a.openProfessionalWorkspaceFile(entry) }))
+		a.openInExternalEditorMenu(m, entry.Path, 0)
+	}
 	m.Separator()
 	a.codeCopyPathItems(m, entry.Path, services)
 	m.Separator()
@@ -1094,6 +1137,7 @@ func (a *app) professionalWorkspaceEntryMenu(m *ui.Menu, entry professionalWorks
 
 func (a *app) professionalWorkspaceView() {
 	a.syncProfessionalWorkspaceForView()
+	a.loadWorkspaceIndex(false)
 	a.ensureProfessionalWorkspaceLoaded()
 	// The workspace stays mounted across Git refreshes. Update existing rows
 	// without starting another directory read or disturbing the path field.
@@ -1103,6 +1147,7 @@ func (a *app) professionalWorkspaceView() {
 			return
 		}
 		a.syncProfessionalWorkspaceStatusCache()
+		a.loadWorkspaceIndex(true)
 		for _, entry := range s.ordered {
 			if entry.Status != a.professionalWorkspaceStatusFor(entry) {
 				a.sortProfessionalWorkspaceEntries()
@@ -1130,12 +1175,14 @@ func (a *app) ensureProfessionalWorkspaceLoaded() {
 func (a *app) professionalWorkspaceMain() {
 	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0)).Children(func() {
 		a.professionalWorkspacePathBar()
-		ui.Show(live(func() bool { return a.professionalWorkspace.viewMode == professionalWorkspaceListView }), a.professionalWorkspaceTableHeader)
-		ui.Show(liveBool(func() bool { return a.professionalWorkspace.truncated }), func() {
-			ui.Text(trf("Showing the first %d entries in this folder", professionalWorkspaceDirLimit)).
-				Style(smallText(1), st.TextColor(st.Palette.Warning), st.Padding(2, 8))
+		ui.Show(liveBool(func() bool { return a.professionalWorkspace.preview != nil }), a.professionalWorkspacePreview, func() {
+			ui.Show(live(func() bool { return a.professionalWorkspace.viewMode == professionalWorkspaceListView }), a.professionalWorkspaceTableHeader)
+			ui.Show(liveBool(func() bool { return a.professionalWorkspace.truncated }), func() {
+				ui.Text(trf("Showing the first %d entries in this folder", professionalWorkspaceDirLimit)).
+					Style(smallText(1), st.TextColor(st.Palette.Warning), st.Padding(2, 8))
+			})
+			a.professionalWorkspaceBody()
 		})
-		a.professionalWorkspaceBody()
 	})
 }
 
@@ -1194,11 +1241,11 @@ func (a *app) professionalWorkspacePathActions() {
 		ui.Text(tr("Editor")).Style(st.SingleLine(true))
 	})
 	flatToggleIconButton("Grid view", "Grid view", heatGridIcon, 14, 4,
-		func() bool { return s.viewMode == professionalWorkspaceGridView },
+		func() bool { return s.preview == nil && s.viewMode == professionalWorkspaceGridView },
 		func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceGridView) }).
 		Style(st.Width(40), st.Height(30), st.NoShrink(true))
 	flatToggleIconButton("List view", "List view", contributorListIcon, 14, 4,
-		func() bool { return s.viewMode == professionalWorkspaceListView },
+		func() bool { return s.preview == nil && s.viewMode == professionalWorkspaceListView },
 		func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceListView) }).
 		Style(st.Width(40), st.Height(30), st.NoShrink(true))
 }
@@ -1209,31 +1256,42 @@ func (a *app) professionalWorkspaceBreadcrumbs() {
 	if root == "" {
 		root = tr("Workspace")
 	}
-	ui.DynamicOn(live(func() string { return s.path }), func(current string) {
-		type crumb struct {
-			name string
-			path string
-		}
-		crumbs := []crumb{{name: root, path: ""}}
-		prefix := ""
-		for _, part := range strings.Split(current, "/") {
-			if part == "" {
-				continue
+	type crumb struct{ name, path string }
+	type layout struct {
+		path string
+		room int
+	}
+	host := ui.Row().Style(st.Grow(1), st.Basis(0), st.MinWidth(0), st.Align(st.Center), st.Gap(2), st.Overflow(st.Clip))
+	size := host.Size()
+	host.Children(func() {
+		ui.DynamicOn(live(func() layout { return layout{s.path, max(2, int(size.Get().Width/100))} }), func(current layout) {
+			crumbs := []crumb{{root, ""}}
+			prefix := ""
+			for _, part := range strings.Split(current.path, "/") {
+				if part == "" {
+					continue
+				}
+				prefix = joinCodePath(prefix, part)
+				crumbs = append(crumbs, crumb{part, prefix})
 			}
-			prefix = joinCodePath(prefix, part)
-			crumbs = append(crumbs, crumb{name: part, path: prefix})
-		}
-		ui.Row().Style(st.Grow(1), st.Basis(0), st.MinWidth(0), st.Align(st.Center), st.Gap(2), st.Overflow(st.Clip)).Children(func() {
 			for i, item := range crumbs {
+				if i > 0 && i <= len(crumbs)-current.room {
+					if i == 1 {
+						headerMoreButton(func(menu *ui.Menu) {
+							for _, parent := range crumbs[1 : len(crumbs)-current.room+1] {
+								menu.Item(parent.path).OnClick(a.on(func() { a.navigateProfessionalWorkspace(parent.path) }))
+							}
+						})
+					}
+					continue
+				}
 				if i > 0 {
 					ui.Icon(chevronRightIcon).Style(st.FontSize(10), st.TextColor(st.Palette.TextMuted), st.NoShrink(true))
 				}
-				item := item
 				button := navButtonBase().Label(item.name).Tooltip(item.path)
-				button.Style(st.Height(24), st.Padding(0, 6), st.NoShrink(true), st.Align(st.Center), st.Justify(st.Center),
-					st.Hover(st.Background(st.Palette.SurfaceHover)))
+				button.Style(st.Height(24), st.MinWidth(0), st.Shrink(1), st.Padding(0, 5), st.Align(st.Center), st.Justify(st.Center), st.Hover(st.Background(st.Palette.SurfaceHover)))
 				button.OnClick(handler(func() { a.navigateProfessionalWorkspace(item.path) }))
-				button.Children(func() { ui.Text(item.name).Style(st.SingleLine(true)) })
+				button.Children(func() { ui.Text(item.name).Style(st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…")) })
 			}
 		})
 	})
@@ -1571,6 +1629,9 @@ func (a *app) professionalWorkspaceTreePane() {
 			st.Gap(6), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
 			ui.Icon(folderIcon).Style(st.FontSize(14), st.TextColor(st.Palette.TextMuted), st.NoShrink(true))
 			ui.Text(tr("Directory tree")).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.FontWeight(st.Bold))
+			if _, ok := a.session.(workspaceIndexSession); ok {
+				headerMoreButton(a.workspaceFilterMenu)
+			}
 			flatIconButton("Refresh", "Refresh", refreshIcon, 13, 3,
 				func() bool { return s.tree.loading[""] }, a.refreshProfessionalWorkspaceTree).
 				Style(st.Width(28), st.Height(28), st.NoShrink(true))
@@ -1638,6 +1699,9 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 	listed.Element().OnClick(handler(func() { a.openProfessionalWorkspaceTreeEntry(row) }))
 	listed.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		if row.Root {
+			a.workspaceFilterMenu(m)
+			a.professionalWorkspaceCreateItems(m, "", false)
+			a.workspaceSubmoduleAction(m, "")
 			m.Item(tr("Refresh")).OnClick(a.on(a.refreshProfessionalWorkspaceTree))
 			return
 		}
@@ -1825,4 +1889,69 @@ func readRemoteProfessionalWorkspaceDir(ctx context.Context, client remoteWorksp
 		})
 	}
 	return result, nil
+}
+
+func (a *app) professionalWorkspaceCreateItems(m *ui.Menu, dir string, disabled bool) {
+	busy := disabled || a.code.fileOperationBusy
+	m.Item(tr("New Folder")).Disabled(busy).OnClick(a.on(func() { a.openCodeFileForm(codeFileFormNewFolder, dir, "") }))
+	m.Item(tr("New File")).Disabled(busy).OnClick(a.on(func() { a.openCodeFileForm(codeFileFormNewFile, dir, "") }))
+}
+
+func (a *app) professionalWorkspacePendingItem(m *ui.Menu, relative string) {
+	file, ok := a.professionalSnapshotFile(relative)
+	if !ok || !a.canMutateGitWorkspace() {
+		return
+	}
+	independent := a.professionalPendingIndependent()
+	pending := a.professionalPendingContains(relative)
+	label := "Add to pending commit"
+	if pending {
+		label = "Remove from pending commit"
+	}
+	if !independent {
+		pending = file.Staged && !file.Unstaged
+		label = "Stage"
+		if pending {
+			label = "Unstage"
+		}
+	}
+	root, seq, generation, mode := a.snapshot.Root, a.snapshotSeq, a.generation, a.professionalPending.modeRevision
+	currentTarget := func() bool {
+		return a.snapshot.Root == root && a.snapshotSeq == seq && a.generation == generation && mode == a.professionalPending.modeRevision && a.professionalPendingIndependent() == independent
+	}
+	m.Item(tr(label)).Disabled(a.actionBusy || a.session == nil || file.HasMergeConflicts || file.JJConflict || file.Resolved).OnClick(a.on(func() {
+		if !currentTarget() {
+			return
+		}
+		current, found := a.professionalSnapshotFile(relative)
+		if !found {
+			return
+		}
+		if independent {
+			if pending != a.professionalPendingContains(relative) {
+				return
+			}
+			if !pending && a.unsavedFile(relative) {
+				a.notify("warning", tr("Unsaved changes"), relative)
+				return
+			}
+			a.professionalPendingToggleFile(current, !pending)
+		} else {
+			a.professionalToggleChange(changeRow{file: current, staged: pending})
+		}
+	}))
+	if !file.Tracked && !file.Staged {
+		for _, local := range []bool{false, true} {
+			label := "Add to .gitignore"
+			if local {
+				label = "Add to .git/info/exclude"
+			}
+			m.Item(tr(label)).Disabled(a.actionBusy).OnClick(a.on(func() {
+				if currentTarget() {
+					a.ignoreFile(file, local)
+				}
+			}))
+		}
+	}
+	m.Separator()
 }

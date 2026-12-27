@@ -274,7 +274,7 @@ func (s *shell) commitSearchSpecs(a *app, text string, prefix byte) []commandSpe
 			// Enter lists everything that can be done with the commit.
 			Run: func(ctx commandContext) { ctx.Shell.openCommitActions(ctx.App, commit) },
 			Actions: []commandAction{
-				{Label: "Show in History", Run: func(ctx commandContext) { ctx.App.revealCommit(commit.Hash) }},
+				{Label: "Show in History", Run: func(ctx commandContext) { ctx.App.showCommitInHistory(commit.Hash) }},
 				{Label: "Copy commit hash", Run: func(ctx commandContext) { ctx.App.notifyCopied(ctx.App.services, "commit hash", commit.Hash) }},
 			},
 		})
@@ -362,7 +362,7 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 	}
 	items := []item{
 		{label: "Show in History", detail: "Select this commit in the History list", keywords: []string{"reveal", "select", "go to"},
-			run: func(a *app) { a.revealCommit(commit.Hash) }},
+			run: func(a *app) { a.showCommitInHistory(commit.Hash) }},
 		{label: "Copy commit hash", keywords: []string{"copy", "sha"},
 			run: func(a *app) { a.notifyCopied(a.services, "commit hash", commit.Hash) }},
 		{label: "Copy commit subject", keywords: []string{"copy", "message"},

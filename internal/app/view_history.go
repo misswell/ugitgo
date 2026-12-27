@@ -641,7 +641,11 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 	}))
 	window := func(count int) graphWindow { return graphWindow{limit: historyLaneWidth}.clamped(count) }
 	hovered := false
-	element := ui.Row().Style(s.Width(s.Fill), s.Height(26), s.MinHeight(26), s.MaxHeight(26),
+	height := float32(26)
+	if compact {
+		height = 22
+	}
+	element := ui.Row().Style(s.Width(s.Fill), s.Height(height), s.MinHeight(height), s.MaxHeight(height),
 		s.Gap(6), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
 			padding := s.Padding(0, 8+scrollbarGutter(t), 0, 8)
 			if marked() {
@@ -669,34 +673,41 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 			return s.Px(graphRowInset(graph.row.width, graph.count, window(graph.count)))
 		}))
 		a.commitSelectionCheckbox(commit)
-		// UGit keeps a commit row to one compact line: graph, subject,
-		// refs, author, relative time and an eight-character hash. The
-		// secondary metadata folds away before it can push the hash out of
-		// a narrow pane.
+		// Keep the time and SHA visible when the author and decorations fold.
 		a.commitSubjectText(commit, row, s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		jjCommitMarks(commit, commitMetaStyle(row), row.Selected)
-		ui.Show(live(func() bool {
+		wide := live(func() bool {
 			width := size.Get().Width
 			return width == 0 || width >= 430
-		}), func() {
+		})
+		ui.Show(wide, func() {
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
-			a.commitRefBadges(commit, row.Selected)
-			a.authorAvatarSized(commit, a.avatarSize)
+			ui.DynamicOn(live(func() *repository.CommitMarks {
+				commits, index := a.visibleCommits(), row.Index()
+				if index >= 0 && index < len(commits) && commits[index].Hash == commit.Hash {
+					return commits[index].Marks
+				}
+				return commit.Marks
+			}), func(marks *repository.CommitMarks) {
+				current := commit
+				current.Marks = marks
+				if len(current.Refs()) > 0 {
+					ui.Row().Style(s.Gap(4), s.MinWidth(0), s.MaxWidth(s.Percent(30)), s.Overflow(s.Clip)).Children(func() {
+						a.commitRefBadges(current, row.Selected)
+					})
+				}
+			})
+		})
+		if relTime(commit.UnixTimestamp) != "" {
+			ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
+				Style(commitMetaStyle(row), s.SingleLine(true), s.Shrink(0))
+		}
+		ui.Show(live(func() bool { return wide() && !a.historyFilter.hideAuthor }), func() {
+			if !compact {
+				a.authorAvatarSized(commit, func() float32 { return min(height, a.avatarSize()) })
+			}
 			ui.Text(commit.AuthorName).Style(commitMetaStyle(row), s.SingleLine(true), s.MaxWidth(110),
 				s.MinWidth(0), s.Shrink(1))
-			if relTime(commit.UnixTimestamp) != "" {
-				ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
-					Style(commitMetaStyle(row), s.SingleLine(true), s.Shrink(0))
-			}
-		})
-		ui.Show(live(func() bool {
-			width := size.Get().Width
-			return width > 0 && width < 430
-		}), func() {
-			if relTime(commit.UnixTimestamp) != "" {
-				ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
-					Style(commitMetaStyle(row), s.SingleLine(true), s.Shrink(0))
-			}
 		})
 		ui.Text(historyShortHash(commit)).Style(commitMetaStyle(row), s.SingleLine(true), s.Shrink(0)).
 			Tooltip(commit.Hash)

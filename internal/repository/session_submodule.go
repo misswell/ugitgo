@@ -184,3 +184,44 @@ func (s *gitSession) ExcludeFile(ctx context.Context, file File) error {
 		return nil
 	})
 }
+
+// AddSubmoduleBranch records an explicit tracking branch as well as checking
+// out its tip. Without a selection Git continues to choose the remote HEAD.
+func (s *gitSession) AddSubmoduleBranch(ctx context.Context, name, dir, url, branch string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	name, dir, url, branch = strings.TrimSpace(name), strings.TrimSpace(dir), strings.TrimSpace(url), strings.TrimSpace(branch)
+	if branch == "" {
+		return s.AddSubmodule(ctx, name, dir, url)
+	}
+	for _, v := range []string{dir, name} {
+		if strings.HasPrefix(v, "-") || strings.ContainsAny(v, "\\\x00\r\n") {
+			return fmt.Errorf("invalid submodule path or name")
+		}
+		for part := range strings.SplitSeq(v, "/") {
+			if part == "" || part == "." || part == ".." || strings.EqualFold(part, ".git") || strings.EqualFold(part, ".jj") {
+				return fmt.Errorf("invalid submodule path or name")
+			}
+		}
+	}
+	if urlContainsCredentials(url) {
+		return fmt.Errorf("add submodule: %w", ErrCredentialsInURL)
+	}
+	if url == "" || strings.HasPrefix(url, "-") || strings.ContainsAny(url, "\r\n\x00") || strings.HasPrefix(branch, "-") || strings.ContainsAny(branch, "\r\n\x00") {
+		return fmt.Errorf("invalid submodule URL or branch")
+	}
+	if _, err := s.fileGit(ctx, "check-ref-format", "refs/heads/"+branch); err != nil {
+		return fmt.Errorf("invalid submodule branch: %w", err)
+	}
+	// Credential prompts use a PTY which creates its own session. Do not
+	// also request a process group via commandContext (EPERM on macOS).
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	args := []string{"git", "submodule", "add", "-b", branch, "--name", name, "--", url, dir}
+	if _, err := s.cmd.New(args).PromptOnCredentialRequest(nil).RunWithOutput(); err != nil {
+		return fmt.Errorf("add submodule: %w", err)
+	}
+	return nil
+}

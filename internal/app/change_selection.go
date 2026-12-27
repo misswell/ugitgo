@@ -88,6 +88,21 @@ func (a *app) checkableChangePaths(staged bool) []string {
 // selectAllChanges checks every checkable file of a section, or none.
 func (a *app) selectAllChanges(staged, all bool) {
 	batch := a.changeBatchOf(staged)
+	// The group fold hides checks temporarily. The header checkbox only
+	// edits visible paths. Leaving selection mode still clears all checks.
+	if !staged && a.professionalHasChangeGroups() {
+		if batch.paths == nil {
+			batch.paths = make(map[string]bool)
+		}
+		for _, path := range a.checkableChangePaths(false) {
+			if all {
+				batch.paths[path] = true
+			} else {
+				delete(batch.paths, path)
+			}
+		}
+		return
+	}
 	batch.paths = map[string]bool{}
 	if !all {
 		return

@@ -612,6 +612,7 @@ func (a *app) syncDiscardedCodeFiles(files []repository.File) {
 // completeCodeFileOperation opens new files and carries editor state through
 // filesystem changes.
 func (a *app) completeCodeFileOperation(kind codeFileOperationKind, source, destination string, directory bool) {
+	defer a.workspaceFileOperation(kind, source, destination)
 	switch kind {
 	case codeFileCreateFile:
 		a.revealCodeFile(destination)

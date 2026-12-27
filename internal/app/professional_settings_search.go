@@ -38,6 +38,10 @@ func professionalSettingsSearchOptions() []professionalSettingsSearchOption {
 	}
 	options = append(options,
 		professionalSettingsSearchOption{
+			option:   settingsSearchOption{page: settingsPageAppearance, label: "Theme presets", hint: "Palettes for the whole window"},
+			category: settingsTabCategoryAppearance, pageTitle: "Appearance",
+		},
+		professionalSettingsSearchOption{
 			option:   settingsSearchOption{page: professionalSettingsPageFileTools, label: "Diff and merge tools", hint: "File extension"},
 			category: settingsTabCategoryTools, pageTitle: "Tools",
 		},
@@ -105,6 +109,12 @@ func professionalSettingsSearchOptions() []professionalSettingsSearchOption {
 func professionalSettingsSearchKeywords(label string) string {
 	keywords := settingsSearchKeywords[label]
 	switch label {
+	case "Theme presets":
+		keywords += " light dark system " + tr("Light - white background (default)") + " " + tr("Light - light gray background (eye comfort)") + " " + tr("Dark") + " " + tr("System")
+	case "Interface font":
+		keywords += " Inter " + tr("Client font")
+	case "Buffer font":
+		keywords += " JetBrains Mono code font " + tr("Editor font")
 	case "Diff and merge tools":
 		keywords += " external diff merge suffix extension executable arguments " + tr("Diff tools") + " " + tr("Merge tools")
 	case "Git hosting settings":

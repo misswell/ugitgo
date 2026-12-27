@@ -38,20 +38,37 @@ type homeLayout struct {
 func (a *app) welcomeView(topInset float32) {
 	home := newProfessionalHomeState()
 	home.classicHome = ui.NewSignal(a.settings.ClassicLayout)
+	// An explicitly stopped professional task can still display its final
+	// log. It no longer owns a Git process or accepts progress callbacks.
+	stopped := ui.NewSignal(uint64(0))
 	ui.DynamicOn(live(func() int {
 		switch a.state {
 		case stateCloning:
 			return 1
 		case stateLoading:
 			return 2
+		case stateEmpty:
+			if id := stopped.Get(); id != 0 && id == a.cloneGeneration && !a.cloneOpen {
+				return 3
+			}
 		}
 		return 0
 	}), func(page int) {
 		switch page {
 		case 1:
-			a.cloneProgressView()
+			generation := a.cloneGeneration
+			a.cloneProgressView(func() {
+				if a.state != stateCloning || a.cloneGeneration != generation {
+					return
+				}
+				a.cancelCloneOperation()
+				a.cloneOutputOpen = true
+				stopped.Set(a.cloneGeneration)
+			})
 		case 2:
 			a.loadingView()
+		case 3:
+			a.stoppedCloneView(func() { stopped.Set(0) })
 		default:
 			ui.DynamicOn(live(home.classicHome.Get), func(classic bool) {
 				if classic {

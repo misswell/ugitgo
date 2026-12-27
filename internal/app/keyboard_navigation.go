@@ -614,7 +614,7 @@ func (a *app) primaryKeyboardPane() string {
 	}
 	switch a.workspaceTab {
 	case sectionChanges:
-		if !slices.ContainsFunc(a.changeRows, func(r changeRow) bool { return r.isFile() }) {
+		if !slices.ContainsFunc(a.changeRows, func(r changeRow) bool { return r.isFile() || r.groupHeader }) {
 			return "changes-empty"
 		}
 		if len(a.mergeRows) > 0 && a.mergeExpanded {
@@ -728,6 +728,10 @@ func (a *app) afterKeyboardFrame() {
 
 func (a *app) keyboardEnter(id string) {
 	a.keyboardFocusVisible = true
+	if id == "changes" && a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) && a.changeRows[a.selectedFile].groupHeader {
+		a.toggleProfessionalChangeGroup(a.changeRows[a.selectedFile])
+		return
+	}
 	if a.keyboardToggleDirectory(id) {
 		return
 	}
@@ -1239,17 +1243,11 @@ func (a *app) keyboardListMenu(s *listState, m *ui.Menu, services uiServices) {
 			a.commitRowMenu(m, commit, services)
 		}
 	case &a.fileList, &a.stagedList, &a.mergeList:
-		sections := splitChangeRows(a.changeRows)
-		base := sections.changesBase
-		if s == &a.stagedList {
-			base = sections.stagedBase
+		rows, base, _ := a.changeSectionRows(s)
+		if base < 0 || index >= len(rows) || base+index != a.selectedFile {
+			return
 		}
-		if s == &a.mergeList {
-			base = sections.mergeBase
-		}
-		if base >= 0 {
-			a.fileRowMenu(m, base+index, services)
-		}
+		a.professionalChangeRowMenu(m, base+index, services)
 	case &a.branchList:
 		a.branchRowMenu(m, index, services)
 	case &a.branchRemoteList:

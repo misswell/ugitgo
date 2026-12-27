@@ -75,8 +75,18 @@ type professionalHomeState struct {
 	cloneTab        *ui.Signal[int]
 	openView        *ui.Signal[int]
 	newTab          *ui.Signal[int]
-	groupCollapsed  *ui.Signal[int]
-	customCollapsed map[string]bool
+	groupOrder      []professionalRepositoryGroup
+	groupCollapsed  map[professionalRepositoryGroup]bool
+	filterFolds     map[professionalRepositoryGroup]bool
+	groupQuery      string
+	groupEdit       *ui.Signal[bool]
+	groupTarget     recentHistoryKey
+	listStops       map[recentHistoryKey]ui.Element
+	moreButton      ui.Element
+	restoreButton   ui.Element
+	moreReturn      *professionalMoreReturn
+	focusMore       bool
+	focusRestore    bool
 	hostedSource    *ui.Signal[string]
 	cloneAdvanced   *ui.Signal[bool]
 	cloneSubmodules *ui.Signal[bool]
@@ -91,6 +101,12 @@ type professionalHomeState struct {
 	newOpen         *ui.Signal[bool]
 	newPath         *ui.Signal[string]
 	newName         *ui.Signal[string]
+	newDescription  *ui.Signal[string]
+	newEngine       *ui.Signal[string]
+	newLFS          *ui.Signal[string]
+	newLicense      *ui.Signal[string]
+	newHolder       *ui.Signal[string]
+	newPicked       string
 	newInit         *ui.Signal[bool]
 	newGroup        *ui.Signal[string]
 	newReadme       *ui.Signal[bool]
@@ -98,6 +114,7 @@ type professionalHomeState struct {
 	restoreOpen     *ui.Signal[bool]
 	restoreSelected map[string]bool
 	restoreSaved    []savedTab
+	restoreTime     string
 	restoreSequence uint64
 	restoreRevision int
 	newError        *ui.Signal[string]
@@ -117,8 +134,9 @@ func newProfessionalHomeState() *professionalHomeState {
 		cloneTab:        ui.NewSignal(professionalCloneGit),
 		openView:        ui.NewSignal(professionalOpenRecent),
 		newTab:          ui.NewSignal(professionalNewRepository),
-		groupCollapsed:  ui.NewSignal(0),
-		customCollapsed: make(map[string]bool),
+		groupCollapsed:  make(map[professionalRepositoryGroup]bool),
+		groupEdit:       ui.NewSignal(false),
+		listStops:       make(map[recentHistoryKey]ui.Element),
 		hostedSource:    ui.NewSignal(""),
 		cloneAdvanced:   ui.NewSignal(false),
 		cloneSubmodules: ui.NewSignal(true),
@@ -130,7 +148,12 @@ func newProfessionalHomeState() *professionalHomeState {
 		newOpen:         ui.NewSignal(false),
 		newPath:         ui.NewSignal(""),
 		newName:         ui.NewSignal(""),
-		newInit:         ui.NewSignal(true),
+		newInit:         ui.NewSignal(false),
+		newDescription:  ui.NewSignal(""),
+		newEngine:       ui.NewSignal(""),
+		newLFS:          ui.NewSignal(""),
+		newLicense:      ui.NewSignal(""),
+		newHolder:       ui.NewSignal(""),
 		newGroup:        ui.NewSignal(""),
 		newReadme:       ui.NewSignal(false),
 		newIgnore:       ui.NewSignal(""),
@@ -143,12 +166,11 @@ func newProfessionalHomeState() *professionalHomeState {
 // professionalRecentItem is one line of the recent panel. Grouped mode adds
 // headers between the ordinary repository rows.
 type professionalRecentItem struct {
-	kind        int
-	header      string
-	count       int
-	group       int
-	customGroup string
-	key         recentHistoryKey
+	kind   int
+	header string
+	count  int
+	group  professionalRepositoryGroup
+	key    recentHistoryKey
 }
 
 func professionalRecentGroup(repo recentRepository) int {
@@ -184,36 +206,11 @@ func (a *app) professionalRecentOrder(home *professionalHomeState) []int {
 		}
 		return found
 	case professionalRecentGroups:
-		groups := [4][]int{}
-		custom := make(map[string][]int)
-		for _, index := range a.visibleRecent {
-			if index < 0 || index >= len(a.recentRepositories) {
-				continue
-			}
-			repo := a.recentRepositories[index]
-			if name := strings.TrimSpace(repo.Group); name != "" {
-				if home == nil || !home.customCollapsed[name] {
-					custom[name] = append(custom[name], index)
-				}
-				continue
-			}
-			group := professionalRecentGroup(repo)
-			if home != nil && home.groupCollapsed != nil && home.groupCollapsed.Peek()&(1<<group) != 0 {
-				continue
-			}
-			groups[group] = append(groups[group], index)
-		}
 		found := make([]int, 0, len(a.visibleRecent))
-		for _, group := range groups {
-			found = append(found, group...)
-		}
-		var names []string
-		for name := range custom {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		for _, name := range names {
-			found = append(found, custom[name]...)
+		for _, section := range a.professionalRecentSections(home) {
+			if !home.folded(section.group, a.recentFilter) {
+				found = append(found, section.indices...)
+			}
 		}
 		return found
 	default:
@@ -233,72 +230,28 @@ func (a *app) syncProfessionalRecent(home *professionalHomeState) {
 }
 
 func (a *app) professionalRecentItems(home *professionalHomeState) []professionalRecentItem {
-	order := a.professionalRecentOrder(home)
-	view := professionalRecentAll
-	if home != nil {
-		view = home.recentView.Peek()
-	}
-	if view != professionalRecentGroups {
-		items := make([]professionalRecentItem, 0, len(order))
-		for _, index := range order {
-			repo := a.recentRepositories[index]
-			items = append(items, professionalRecentItem{
-				kind: professionalRecentRow,
-				key:  recentKey(repo.Path, repo.EditorOnly),
-			})
-		}
-		return items
-	}
-	groups := [4][]int{}
-	custom := make(map[string][]int)
-	for _, index := range a.visibleRecent {
-		if index < 0 || index >= len(a.recentRepositories) {
-			continue
-		}
-		repo := a.recentRepositories[index]
-		if name := strings.TrimSpace(repo.Group); name != "" {
-			custom[name] = append(custom[name], index)
-			continue
-		}
-		group := professionalRecentGroup(repo)
-		groups[group] = append(groups[group], index)
-	}
-	items := make([]professionalRecentItem, 0, len(a.visibleRecent)+len(groups))
-	for group, indices := range groups {
-		if len(indices) == 0 {
-			continue
-		}
-		items = append(items, professionalRecentItem{
-			kind:   professionalRecentHeader,
-			header: professionalRecentGroupLabels[group],
-			count:  len(indices),
-			group:  group,
-		})
-		if home != nil && home.groupCollapsed != nil && home.groupCollapsed.Peek()&(1<<group) != 0 {
-			continue
-		}
-		for _, index := range indices {
-			repo := a.recentRepositories[index]
-			items = append(items, professionalRecentItem{
-				kind: professionalRecentRow,
-				key:  recentKey(repo.Path, repo.EditorOnly),
-			})
-		}
-	}
-	var names []string
-	for name := range custom {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		indices := custom[name]
-		items = append(items, professionalRecentItem{kind: professionalRecentHeader, header: name, count: len(indices), customGroup: name})
-		if home != nil && home.customCollapsed[name] {
-			continue
-		}
+	var items []professionalRecentItem
+	add := func(indices []int) {
 		for _, index := range indices {
 			repo := a.recentRepositories[index]
 			items = append(items, professionalRecentItem{kind: professionalRecentRow, key: recentKey(repo.Path, repo.EditorOnly)})
+		}
+	}
+	if home == nil || home.recentView.Peek() != professionalRecentGroups {
+		add(a.professionalRecentOrder(home))
+		return items
+	}
+	a.syncRecent()
+	for _, section := range a.professionalRecentSections(home) {
+		group := section.group
+		label := group.custom
+		if label == "" {
+			label = professionalRecentGroupLabels[group.kind]
+		}
+		items = append(items, professionalRecentItem{kind: professionalRecentHeader, header: label,
+			group: group, count: len(section.indices), key: recentHistoryKey{path: "\x00group:" + group.custom + "\x00" + label}})
+		if !home.folded(group, a.recentFilter) {
+			add(section.indices)
 		}
 	}
 	return items
@@ -360,6 +313,10 @@ func professionalExistingGit(path string) bool {
 }
 
 func (a *app) startProfessionalNewRepository(home *professionalHomeState) {
+	a.createProfessionalFolder(home, true)
+}
+
+func (a *app) createProfessionalFolder(home *professionalHomeState, initialize bool) {
 	if a.state == stateLoading {
 		return
 	}
@@ -372,11 +329,33 @@ func (a *app) startProfessionalNewRepository(home *professionalHomeState) {
 		home.newError.Set(tr("Remote addresses cannot be used for a new local repository."))
 		return
 	}
-	initialize := home.newInit.Peek()
-	files, err := professionalInitialFiles(home.newReadme.Peek(), home.newIgnore.Peek())
+	alias, group := strings.TrimSpace(home.newName.Peek()), home.newGroup.Peek()
+	description := strings.TrimSpace(home.newDescription.Peek())
+	inPlace := home.newInit.Peek()
+	if inPlace {
+		alias = ""
+	}
+	if initialize {
+		var valid bool
+		raw, valid = professionalCreationTarget(raw, alias, inPlace, home.newPicked)
+		if !valid {
+			home.newError.Set(tr("Enter a single folder name or initialize in the selected path."))
+			return
+		}
+	}
+	lfs := home.newLFS.Peek()
+	files, err := professionalCreationFiles(!inPlace && home.newReadme.Peek(), home.newIgnore.Peek(), lfs)
 	if err != nil {
 		home.newError.Set(safeError(err))
 		return
+	}
+	if home.newLicense.Peek() != "" {
+		text, ok := professionalLicenseText(home.newLicense.Peek(), home.newHolder.Peek())
+		if !ok {
+			home.newError.Set(tr("Enter the copyright holder for the license."))
+			return
+		}
+		files["LICENSE"] = text
 	}
 	if !initialize && len(files) != 0 {
 		home.newError.Set(tr("Initialize Git to create the selected files."))
@@ -386,7 +365,7 @@ func (a *app) startProfessionalNewRepository(home *professionalHomeState) {
 		home.newError.Set(tr("Safe initial file creation is unavailable on this platform."))
 		return
 	}
-	alias, group := home.newName.Peek(), home.newGroup.Peek()
+	childTarget := initialize && !inPlace && alias != ""
 	policy := a.pickerOpenPolicy()
 	home.newError.Set("")
 	home.newOpen.Set(true)
@@ -407,17 +386,27 @@ func (a *app) startProfessionalNewRepository(home *professionalHomeState) {
 			err = ctx.Err()
 		}
 		if err == nil {
-			info, statErr := os.Stat(path)
+			stat := os.Stat
+			if childTarget || lfs != "" {
+				stat = os.Lstat
+			}
+			info, statErr := stat(path)
 			switch {
+			case statErr == nil && lfs != "":
+				err = professionalCreationProblem(professionalLFSFreshOnly)
 			case statErr == nil && !info.IsDir():
-				err = errors.New(tr("That path is a file. Choose a folder."))
+				err = professionalCreationProblem("That path is a file. Choose a folder.")
 			case statErr == nil:
 				existing = professionalExistingGit(path)
 				if existing && len(files) != 0 {
-					err = errors.New(tr("Initial files cannot be added to an existing repository."))
+					err = professionalCreationProblem("Initial files cannot be added to an existing repository.")
 				}
 			case errors.Is(statErr, os.ErrNotExist):
-				cleanup, err = professionalPrepareDirectory(path, len(files) != 0)
+				if lfs != "" {
+					started, cleanup, err = professionalCreateLFSRepository(ctx, path, files)
+				} else {
+					cleanup, err = professionalPrepareDirectory(path, len(files) != 0)
+				}
 			default:
 				err = statErr
 			}
@@ -425,7 +414,7 @@ func (a *app) startProfessionalNewRepository(home *professionalHomeState) {
 		if err == nil {
 			err = ctx.Err()
 		}
-		if err == nil && initialize && !existing {
+		if err == nil && initialize && !existing && lfs == "" {
 			runInit := func() error {
 				if err := ctx.Err(); err != nil {
 					return professionalPreserveInitialFilesError{err: err}
@@ -471,23 +460,26 @@ func (a *app) startProfessionalNewRepository(home *professionalHomeState) {
 			a.cancelOpen = nil
 			if err != nil {
 				home.newOpen.Set(true)
+				var problem professionalCreationProblem
+				message := safeError(err)
 				switch {
 				case errors.Is(err, errProfessionalNewPathEmpty):
-					home.newError.Set(tr("Enter a local folder for the new repository."))
+					message = tr("Enter a local folder for the new repository.")
 				case errors.Is(err, errProfessionalNewPathRemote):
-					home.newError.Set(tr("Remote addresses cannot be used for a new local repository."))
-				default:
-					home.newError.Set(safeError(err))
+					message = tr("Remote addresses cannot be used for a new local repository.")
+				case errors.As(err, &problem):
+					message = tr(string(problem))
 				}
 				if started {
-					home.newError.Set(safeError(err) + "\n" + tr("Git initialization started and cannot be automatically undone. Check the folder before retrying."))
+					message += "\n" + tr("Git initialization started and cannot be automatically undone. Check the folder before retrying.")
 				}
+				home.newError.Set(message)
 				a.state = stateEmpty
 				return
 			}
 			home.newOpen.Set(false)
 			if initialize || existing {
-				a.prepareProfessionalPendingOpenResolved(resolved, alias, group, false)
+				a.prepareProfessionalPendingOpenResolved(resolved, alias, group, false, description)
 				policy = openGitOnly
 			}
 			a.path = path

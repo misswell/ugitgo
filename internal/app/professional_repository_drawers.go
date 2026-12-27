@@ -1,0 +1,155 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// Keep common controls on the first line even in the narrow professional
+// drawer. The full-page panels retain their existing responsive toolbars.
+func (a *app) repositoryDrawerHeader(section int, title string, count func() int, actions []headerAction) {
+	ui.Row().Style(s.Width(s.Fill), s.Height(34), s.MinWidth(0), s.Align(s.Center), s.Gap(3), s.Padding(0, 6)).Children(func() {
+		ui.Text(live(func() string {
+			if count == nil {
+				return tr(title)
+			}
+			return fmt.Sprintf("%s (%d)", tr(title), count())
+		})).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(s.Bold)).Tooltip(tr(title))
+		if section == sectionTags {
+			actions[1].button()
+			actions[2].button()
+			actions[0].button()
+		} else {
+			actions[0].button()
+			flatIconButton("New submodule", "Add submodule", plusIcon, 14, 3, func() bool { return a.actionBusy }, func() { a.submoduleQuickAdd = true; a.showSubmoduleForm = true })
+		}
+		headerMoreButton(func(m *ui.Menu) {
+			if section == sectionSubmodules {
+				m.Item(tr("Search submodules")).OnClick(handler(func() {
+					a.submoduleDrawerSearch = !a.submoduleDrawerSearch
+					if !a.submoduleDrawerSearch {
+						a.submoduleFilter = ""
+						a.syncSubmoduleRow()
+					}
+				}))
+			}
+			for _, action := range actions[1:] {
+				if action.menu != nil && (action.show == nil || action.show()) {
+					item := action.menu(m)
+					if action.on != nil && action.on() {
+						item.Icon(headerMenuIcon(menuCheckIcon))
+					}
+				}
+			}
+			m.Separator()
+			m.Item(tr("Details")).OnClick(handler(func() { a.setWorkspaceTab(section) }))
+			m.Item(tr("Collapse list pane")).OnClick(handler(func() { a.professional.auxPanel = professionalAuxNone }))
+		})
+	})
+}
+
+func (a *app) repositoryListColumn(drawer bool) ui.Element {
+	pane := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+	if drawer {
+		return pane.Style(s.Gap(4), s.Padding(0, 4), s.Background(s.Palette.Surface))
+	}
+	return islandCard(pane.Style(s.Gap(8), s.Padding(12)))
+}
+
+func (a *app) submoduleDrawer() bool { return a.professionalAuxSectionForView() == sectionSubmodules }
+
+type submoduleBranchSession interface {
+	AddSubmoduleBranch(context.Context, string, string, string, string) error
+}
+
+func (a *app) submoduleLocation(relative string) string {
+	if a.location.IsRemote() || a.snapshot.Root == "" || relative == "" || !validProfessionalWorkspaceDir(relative) {
+		return ""
+	}
+	if checkCodeParentDirectories(a.snapshot.Root, relative+"/.git") != nil {
+		return ""
+	}
+	dir := filepath.Join(a.snapshot.Root, filepath.FromSlash(relative))
+	if _, err := lstatCodeFileOrDirectory(filepath.Join(dir, ".git")); err != nil {
+		return ""
+	}
+	return dir
+}
+
+func (a *app) submoduleNavigation(m *ui.Menu, sub repository.Submodule, at int) {
+	root := a.snapshot.Root
+	dir := a.submoduleLocation(sub.Path)
+	m.Item(tr("Open submodule")).Disabled(dir == "" || a.openTab == nil).OnClick(handler(func() {
+		if root == a.snapshot.Root && a.openTab != nil && dir != "" && dir == a.submoduleLocation(sub.Path) {
+			a.openTab(dir, openGitOnly)
+		}
+	}))
+	web := deriveRemoteWebURL(sub.URL)
+	services := currentServices()
+	m.Item(tr("Open in browser")).Disabled(web == "").OnClick(handler(func() {
+		if web != "" {
+			a.openWebPage(services, web)
+		}
+	}))
+	m.Item(tr("Details")).OnClick(handler(func() {
+		if current, ok := sourceRow(a.visibleSubmodules(), a.snapshot.Submodules, at); ok && current.Path == sub.Path {
+			a.selectSubmoduleRow(at)
+			a.setWorkspaceTab(sectionSubmodules)
+		}
+	}))
+	m.Separator()
+}
+
+func (a *app) professionalSubmoduleRow(sub repository.Submodule, row ui.ListRow) {
+	choose := func() { a.selectSubmoduleRow(row.Index()) }
+	menu := func(m *ui.Menu) { choose(); a.submoduleRowMenu(m, row.Index()); redraw() }
+	row.Element().PopoverMenu(safeEvent(menu))
+	row.Element().ObserveInput(a.rightClickChooses(handler(choose)))
+	ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Align(s.Center), s.Gap(5), s.Padding(0, 4)).Children(func() {
+		ui.Icon(submodulesIcon).Style(s.FontSize(14), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
+		ui.Text(sub.Path).Tooltip(sub.Name+" · "+sub.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		headerMoreButton(menu)
+	})
+}
+
+func (a *app) submoduleFormValues() (name, dir, url, branch string, ok bool) {
+	dir = strings.TrimSpace(a.submodulePath)
+	url = strings.TrimSpace(a.submoduleURL)
+	name = strings.TrimSpace(a.submoduleName)
+	if a.submoduleDrawer() {
+		if a.submoduleQuickAdd || name == "" {
+			name = dir
+		}
+		if _, available := a.session.(submoduleBranchSession); available {
+			branch = strings.TrimSpace(a.submoduleBranch)
+		}
+	}
+	ok = dir != "" && name != "" && url != "" && validProfessionalWorkspaceDir(dir) && refNameProblem(branch) == "" && !strings.HasPrefix(dir, "-")
+	return
+}
+
+func (a *app) workspaceSubmoduleAction(m *ui.Menu, dir string) {
+	if !a.sectionVisible(sectionSubmodules) {
+		return
+	}
+	root := a.snapshot.Root
+	m.Item(tr("Add submodule")).Disabled(a.actionBusy || !a.canMutateGitWorkspace()).OnClick(a.on(func() {
+		if a.snapshot.Root != root || !a.canMutateGitWorkspace() {
+			return
+		}
+		if !a.submoduleDrawer() {
+			a.toggleProfessionalAux(professionalAuxSubmodules)
+		}
+		if dir != "" && a.submodulePath == "" {
+			a.submodulePath = dir + "/"
+		}
+		a.submoduleQuickAdd = true
+		a.showSubmoduleForm = true
+	}))
+}

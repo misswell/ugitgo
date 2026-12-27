@@ -15,6 +15,38 @@ func (a *app) professionalBranchDrawer() bool {
 	return !a.settings.ClassicLayout && !a.jjMode() && a.professionalAuxSectionForView() == sectionBranches
 }
 
+func (a *app) professionalBranchDrawerHeader(refresh headerAction, extras []headerAction) {
+	disabled := func() bool { return a.actionBusy || !a.canMutateGitWorkspace() || a.session == nil }
+	// These four controls remain direct targets even at the minimum split
+	// width. The drawer header wraps them instead of moving them to overflow.
+	flatIconButton("New branch", "Create a branch from a local branch", plusIcon, 14, 4, disabled,
+		func() { a.openBranchForm("") })
+	refresh.button()
+	filterButton("Filter branches", "Filter branches by name, remote, author, last commit and state",
+		14, 13, 3, func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter)
+	settings := func(m *ui.Menu) {
+		if a.canMutateGitWorkspace() {
+			a.branchToolsMenu(m)
+			m.Separator()
+		}
+		m.Item(tr("Manage branches")).Disabled(!a.professionalShortcutBranchReady()).OnClick(handler(a.openProfessionalBranchManager))
+		for _, action := range extras {
+			if action.show == nil || action.show() {
+				item := action.menu(m)
+				if action.on != nil && action.on() {
+					item.Icon(headerMenuIcon(menuCheckIcon))
+				}
+			}
+		}
+		m.Separator()
+		m.Item(tr("Collapse list pane")).OnClick(handler(func() { a.workspacePaneCollapsed[sectionBranches] = true }))
+	}
+	button := quietButton(4).Label(tr("Branch tools")).Tooltip(tr("Update, clean up and arrange branches"))
+	button.Children(func() { ui.Icon(settingsIcon).Style(s.FontSize(14)) })
+	button.PopoverMenuButton(safeEvent(settings))
+	keepStopArrows(button)
+}
+
 // Drawer folds are separate from the optional grouping in the full branch page.
 func professionalBranchFolderKey(prefix string) string { return "\x00professional-drawer/" + prefix }
 
@@ -106,6 +138,7 @@ func (a *app) professionalBranchFolderRow(folder branchFolder, row ui.ListRow) {
 }
 
 func (a *app) activateProfessionalDrawerBranch(branch repository.Branch) {
+	a.cancelProfessionalBranchHistory()
 	// A virtual row may still receive a press while a new snapshot is arriving.
 	// Resolve its complete ref again before requesting a checkout.
 	current := repository.Branch{}

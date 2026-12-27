@@ -45,9 +45,8 @@ func TestProfessionalDrawerShortcutsWaitForCheckoutAndStillConfirm(t *testing.T)
 				t.Fatal(err)
 			}
 			h.refresh()
-			if err := h.tester.Click("feature"); err != nil {
-				t.Fatal(err)
-			}
+			h.app.professionalBranchSwitch.doubleClickSwitch = true
+			doubleClickAt(t, h.tester, "feature")
 			select {
 			case <-started:
 			case <-time.After(3 * time.Second):
@@ -88,9 +87,8 @@ func TestProfessionalDrawerCancelsConfirmationWhileCheckoutRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if err := h.tester.Click("feature"); err != nil {
-		t.Fatal(err)
-	}
+	h.app.professionalBranchSwitch.doubleClickSwitch = true
+	doubleClickAt(t, h.tester, "feature")
 	select {
 	case <-started:
 	case <-time.After(3 * time.Second):

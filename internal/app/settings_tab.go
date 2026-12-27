@@ -370,7 +370,9 @@ func (s *shell) rememberSettingsTab(t *tab) {
 	t.app.syncSettingsTabCategoryForPage(t.app.settingsUI.page)
 	memory := t.app.settingsTab.clone()
 	memory.searchQuery = t.app.settingsUI.searchQuery
-	memory.keybindingFilter = t.app.keybindingFilter
+	if !t.app.keyEdit.searchByKey {
+		memory.keybindingFilter = t.app.keybindingFilter
+	}
 	if t.app.settingsUI.page >= 0 {
 		category := t.app.settingsTab.category
 		switch category {
@@ -477,7 +479,7 @@ func (a *app) settingsTabChildOpen() bool {
 		a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen ||
 		a.settingsUI.customEditorFormOpen || a.settingsUI.themeEditorOpen ||
 		a.lsp.customForm.Open || a.ssh.profileFormOpen || a.showCommitPattern ||
-		a.identity.open || !a.keyEdit.idle()
+		a.identity.open || a.code.shortcutRecording != "" || !a.keyEdit.idle()
 }
 
 // settingsTabView is the professional Settings page. It stays a normal shell
@@ -500,23 +502,17 @@ func (a *app) settingsTabView(_ s.Attr) {
 	a.overlaySettingsTabShortcuts(root)
 	window := ui.Current()
 	selectedHost := a.professionalSettingsAccountSelection()
+	narrow := func() bool { return window.Size().Get().Width < professionalSettingsCompactWidth }
 	root.Children(func() {
-		ui.DynamicOn(live(func() [2]bool {
-			width := window.Size().Get().Width
-			return [2]bool{width < professionalSettingsCompactWidth, width < 700}
-		}), func(size [2]bool) {
-			narrow := size[0]
-			gap := settingsTabContentGap
-			if narrow {
-				gap = professionalSettingsNarrowGap
-			}
-			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Align(s.Start),
-				s.Padding(settingsTabContentTopPadding, 0, 0, 0), s.Gap(gap),
-				s.When(live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount }),
-					s.Padding(settingsAccountTopPadding, 0, 0, 0), s.Gap(0))).Children(func() {
-				a.professionalSettingsRailView(narrow)
-				a.professionalSettingsContentView(narrow, selectedHost)
-			})
+		// Rebuild only the responsive chrome. Recreating the entire body
+		// would discard unsaved template and file tool edits on resize.
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Align(s.Start),
+			s.Padding(settingsTabContentTopPadding, 0, 0, 0), s.Gap(settingsTabContentGap),
+			s.When(narrow, s.Gap(professionalSettingsNarrowGap)),
+			s.When(live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount }),
+				s.Padding(settingsAccountTopPadding, 0, 0, 0), s.Gap(0))).Children(func() {
+			ui.DynamicOn(narrow, a.professionalSettingsRailView)
+			a.professionalSettingsContentView(narrow, selectedHost)
 		})
 	})
 }
@@ -528,7 +524,14 @@ func (a *app) overlaySettingsTabShortcuts(root ui.Element) {
 		}
 	}
 	root.OverlayShortcut(0, ui.KeyEscape, handler(func() {
-		if a.keyEdit.idle() {
+		switch {
+		case a.code.shortcutRecording != "":
+			a.stopEditorShortcutRecording()
+		case a.keyEdit.recording != "":
+			a.stopKeyRecording()
+		case a.keyEdit.searchByKey:
+			a.keyEdit.searchByKey = false
+		default:
 			closeTab()
 		}
 	}))
@@ -639,6 +642,12 @@ func (a *app) settingsTabLinkedPage(items []settingsTabSubpage) {
 			if page == professionalSettingsPageFileTools {
 				a.professionalFileToolsPage()
 			} else {
+				if page == settingsPageAppearance {
+					a.professionalAppearanceShortcuts()
+				}
+				if page == settingsPageEditor || page == settingsPageCodeEditor {
+					ui.OnCleanup(a.stopEditorShortcutRecording)
+				}
 				a.settingsPage(page)
 			}
 		})
@@ -705,10 +714,36 @@ func (a *app) settingsTabCommitTemplatesPage() {
 }
 
 func (a *app) settingsTabKeyboardPage() {
+	tab := a.settingsTab
+	byKey := live(func() bool { return a.keyEdit.searchByKey })
+	ui.Watch(live(func() string { return a.keybindingFilter }), func(filter, previous string) {
+		if filter != previous && a.keyEdit.recording != "" {
+			a.stopKeyRecording()
+			a.changed()
+		}
+	})
+	// The shared list applies both filters. Only one input is visible here,
+	// so suspend the keyword while recording a chord and restore it on exit.
+	ui.Watch(byKey, func(active, previous bool) {
+		if active == previous {
+			return
+		}
+		a.stopKeyRecording()
+		a.keyEdit.searchChord, a.keyEdit.searchLabel = "", ""
+		if active {
+			tab.keybindingFilter, a.keybindingFilter = a.keybindingFilter, ""
+		} else {
+			a.keybindingFilter = tab.keybindingFilter
+		}
+		a.changed()
+	})
 	// Searching settings or navigating away removes the recorder. It must no
 	// longer own Escape or Cmd+W, even when the text filter is remembered.
 	ui.OnCleanup(func() {
 		if !a.keybindingsOpen {
+			if a.keyEdit.searchByKey {
+				a.keybindingFilter = tab.keybindingFilter
+			}
 			a.stopKeyRecording()
 			a.keyEdit.searchByKey, a.keyEdit.searchChord, a.keyEdit.searchLabel = false, "", ""
 		}
@@ -722,7 +757,15 @@ func (a *app) settingsTabKeyboardPage() {
 			})
 			a.keyEditToggle()
 		})
-		a.keybindingsFilterField()
+		// The shared bulk action selects by text only. Keep it on the text
+		// filter so a chord search cannot bulk-edit invisible commands.
+		ui.Show(byKey, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				a.keySearchRecorder()
+				flatToggleIconButton("Filter shortcuts", "Filter shortcuts", keyboardIcon, 16, 6,
+					byKey, func() { a.keyEdit.searchByKey = false })
+			})
+		}, a.keybindingsFilterField)
 		ui.Divider()
 		ui.ScrollView().Style(s.Height(460), s.MaxHeight(s.Percent(62)), s.MinHeight(180), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(2, 6, 8, 2)).Children(a.keybindingsBody)

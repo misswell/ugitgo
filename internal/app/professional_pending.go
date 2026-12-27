@@ -15,6 +15,8 @@ import (
 // the selection to the HEAD and branch it was made on, so an external commit
 // or checkout cannot silently reuse stale choices.
 type professionalPendingState struct {
+	groups       professionalChangeGroups
+	modeRevision uint64
 	// Both lists share their presentation order, including in index mode.
 	listOrder        professionalChangeOrder
 	paths            map[string]bool
@@ -75,6 +77,8 @@ func (a *app) professionalPendingEnterIndexMode() {
 		return
 	}
 	a.professionalPending.indexMode = true
+	a.professionalPending.modeRevision++
+	a.professionalPending.groups.open = false
 	a.professionalPending.rowsSynchronized = false
 	a.changeRowsMemo = changeRowsMemo{}
 	a.cancelChangeSelection(true)
@@ -90,6 +94,7 @@ func (a *app) professionalPendingLeaveIndexMode() {
 		return
 	}
 	a.professionalPending.indexMode = false
+	a.professionalPending.modeRevision++
 	a.professionalPending.rowsSynchronized = false
 	a.changeRowsMemo = changeRowsMemo{}
 	a.cancelChangeSelection(true)
@@ -114,6 +119,8 @@ func (a *app) professionalPendingSetBaseline() {
 // professionalPendingReset clears the selection and returns the page to its
 // default mode. Repository switches call this through resetProfessionalCommit.
 func (a *app) professionalPendingReset() {
+	a.professionalPending.groups = professionalChangeGroups{}
+	a.professionalPending.modeRevision++
 	a.professionalPending.paths = nil
 	a.professionalPending.indexMode = false
 	a.professionalPending.rowsSynchronized = false
@@ -151,14 +158,17 @@ func (a *app) professionalPendingPruneForFiles(files []repository.File) bool {
 		changed = true
 	}
 	if !a.professionalPendingBaselineCurrent() {
-		if len(a.professionalPending.paths) > 0 {
-			a.professionalPending.paths = nil
-			changed = true
+		if a.professionalPending.root != "" {
+			a.cancelChangeSelection(false)
+			a.cancelChangeSelection(true)
 		}
+		a.professionalPending.groups = professionalChangeGroups{}
+		a.professionalPending.modeRevision++
+		a.professionalPending.paths = nil
 		a.professionalPendingSetBaseline()
-		return changed
+		return true
 	}
-	if len(a.professionalPending.paths) == 0 {
+	if len(a.professionalPending.paths) == 0 && len(a.professionalPending.groups.byPath) == 0 {
 		a.professionalPendingSetBaseline()
 		return changed
 	}
@@ -166,6 +176,12 @@ func (a *app) professionalPendingPruneForFiles(files []repository.File) bool {
 	for _, file := range files {
 		if file.Staged || file.Unstaged || file.HasMergeConflicts || file.JJConflict || file.Resolved {
 			present[file.Path] = true
+		}
+	}
+	for path := range a.professionalPending.groups.byPath {
+		if !present[path] {
+			delete(a.professionalPending.groups.byPath, path)
+			changed = true
 		}
 	}
 	for path := range a.professionalPending.paths {
@@ -322,13 +338,28 @@ func (a *app) professionalPendingMovePaths(paths []string, pending bool) error {
 		redraw()
 	}
 	seen := make(map[string]bool, len(paths))
+	// A checked drag can cover thousands of rows. Resolve all paths from
+	// the same snapshot without rescanning it for each member of the batch.
+	var index map[string]int
+	if len(paths) > 1 {
+		index = make(map[string]int, len(a.snapshot.Files))
+		for i, f := range a.snapshot.Files {
+			index[f.Path] = i
+		}
+	}
 	validated := make([]repository.File, 0, len(paths))
 	for _, path := range paths {
 		if path == "" || seen[path] {
 			continue
 		}
 		seen[path] = true
-		file, ok := a.professionalSnapshotFile(path)
+		var file repository.File
+		var ok bool
+		if index == nil {
+			file, ok = a.professionalSnapshotFile(path)
+		} else if i, found := index[path]; found {
+			file, ok = a.snapshot.Files[i], true
+		}
 		if !ok {
 			return fmt.Errorf("%s", tr("This file is no longer changed. Refresh and choose again."))
 		}
@@ -358,6 +389,8 @@ func (a *app) professionalPendingMovePaths(paths []string, pending bool) error {
 			a.professionalPending.paths[file.Path] = true
 		} else {
 			delete(a.professionalPending.paths, file.Path)
+			groups := &a.professionalPending.groups
+			delete(groups.folds(a.fileSearch), groups.key(file.Path))
 		}
 	}
 	if len(a.professionalPending.paths) == 0 {
@@ -379,12 +412,14 @@ func (a *app) professionalPendingTogglePath(file repository.File, pending bool) 
 // pending set is in Pending.
 func (a *app) buildProfessionalPendingRows(files []repository.File) []changeRow {
 	rowsFiles := a.visibleReviewFiles(a.professionalPendingMappedFiles(files))
-	if a.fileTreeMode {
-		return buildChangeTreeRows(rowsFiles, a.fileSearch, a.ignoreUntracked, a.mergeExpanded, a.stagedExpanded,
-			a.changesExpanded, a.fileTreeCollapsed)
+	flat := buildChangeRows(rowsFiles, a.fileSearch, a.ignoreUntracked, a.mergeExpanded, a.stagedExpanded, a.changesExpanded)
+	if groups := &a.professionalPending.groups; a.changesExpanded && len(files) > 0 && len(groups.names) > 0 {
+		flat = groups.groupRows(flat, a.fileSearch, a.changesNarrowed())
 	}
-	return buildChangeRows(rowsFiles, a.fileSearch, a.ignoreUntracked, a.mergeExpanded, a.stagedExpanded,
-		a.changesExpanded)
+	if a.fileTreeMode {
+		return changeTreeFromFlat(flat, a.mergeExpanded, a.stagedExpanded, a.changesExpanded, a.fileTreeCollapsed)
+	}
+	return flat
 }
 
 func (a *app) professionalPendingCanCommit() bool {
