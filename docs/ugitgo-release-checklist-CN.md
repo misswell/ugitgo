@@ -115,3 +115,10 @@ v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项�
 - v0.1.3 对应提交 `38e69a4f` 的分支验证通过，标签验证 [52021832546](https://github.com/misswell/ugitgo/actions/runs/52021832546) 暴露时区测试写入全局 time.Local 和请求计数后台任务读取并发。保留原标签，不使用这批安装包发布。复测 TestShowRequestSelectsIt 和 TestHostingTimesKeepTheirMoment，检查请求回调已收尾、四个读取时区与三个来源时区的组合及默认显示，标签须重新通过竞态检查。
 - 复验中文定时任务表头八列、740 宽首页标签、GitHub 未登录和真实凭据失效的区分。选中文件提交遭钩子拒绝或 HEAD 另行前进时，保持原始索引逐字节不变，保留恢复快照。
 - 签名包隔离验收记录对应 38e69a4f。新装先进入 URL (Git)，添加 github.com 后看到登录提示，确认框取消可返回。实测 HTTPS 公开克隆、折叠与展开进度、成功进入工作区、⌘1 变更、⌘2 历史及 ⌘⇧O 恢复父目录。两端同为 main 和 93937cbf。此记录不覆盖完成 OAuth 或访问私有仓库。新版签名、公证、校验值及下载记录单独核验。
+
+## v0.1.5 GitHub 克隆回归
+
+- 已登录的 github.com 从同页选择仓库，核对默认分支、切换非默认分支、标签与路径、确认前禁用、进度及自动打开。比较 HEAD、跟踪关系、索引和工作区，见[实测记录](ugitgo-parity-CN.md#非默认分支实测)。
+- 同一 fork 比较本地用户与父仓库，运行 TestGitHubCloneDefaults 和 TestGitHubCloneDefaultsAreLocal。普通 URL 克隆不得带入 GitHub 身份。私有 HTTPS 的凭据通道、作用域和子模块隔离由 TestGitHubCloneAuth 系列覆盖。
+- 原问题为重复克隆到非空目录时经典 URL 弹窗覆盖 GitHub 页面。输入非空路径时提示并禁用，切换至新目录后恢复。失败重试仍保留仓库、检出引用和自定义目录。覆盖 TestProfessionalGitHubCheckoutStaysInline、TestProfessionalGitHubCheckoutCancellationAndPaging。
+- 使用默认分支为 main 的隔离配置执行测试，子模块初始化样例通过当前 HEAD 推送，避免依赖 master。测试入口为 TestSubmoduleSetURLAndDeinit 和 TestSubmoduleBulkUpdateAndSync。目录检查须受 TestPlatformCallbacksAreWrapped 覆盖。TestProfessionalHeaderDetachedTag 区分已检出分支、分离提交的单个标签和多个标签。

@@ -269,6 +269,10 @@ func (a *app) beginClone() {
 // The professional form supplies its own per-invocation submodule choice;
 // classic cloning keeps its existing defaults and workflow.
 func (a *app) beginCloneWithProfessionalOptions(professional, recurseSubmodules bool) {
+	a.beginCloneRequest(professional, recurseSubmodules, gitHubCloneRequest{})
+}
+
+func (a *app) beginCloneRequest(professional, recurseSubmodules bool, hosted gitHubCloneRequest) {
 	if !a.cloneOpen || a.state == stateCloning {
 		return
 	}
@@ -321,25 +325,32 @@ func (a *app) beginCloneWithProfessionalOptions(professional, recurseSubmodules 
 		defer cancel()
 		_, statErr := os.Lstat(options.Destination)
 		created := errors.Is(statErr, os.ErrNotExist)
-		err := cloner.Clone(ctx, options, func(progress repository.CloneProgress) {
-			a.updateChanged(func() bool {
-				if generation != a.cloneGeneration || repositoryGeneration != a.generation || a.state != stateCloning {
-					return false
-				}
-				progress.Detail = repository.RedactSecrets(progress.Detail)
-				if a.cloneProgress == progress {
-					return false
-				}
-				a.addCloneOutput(progress)
-				if progress.Phase == "" {
+		var err error
+		if hosted.prepare != nil {
+			err = hosted.prepare(ctx, &options)
+		}
+		if err == nil {
+			err = cloner.Clone(ctx, options, func(progress repository.CloneProgress) {
+				a.updateChanged(func() bool {
+					if generation != a.cloneGeneration || repositoryGeneration != a.generation || a.state != stateCloning {
+						return false
+					}
+					progress.Detail = repository.RedactSecrets(progress.Detail)
+					if a.cloneProgress == progress {
+						return false
+					}
+					a.addCloneOutput(progress)
+					if progress.Phase == "" {
+						return true
+					}
+					a.cloneProgress = progress
 					return true
-				}
-				a.cloneProgress = progress
-				return true
+				})
 			})
-		})
-		if err == nil && professional && ctx.Err() == nil {
-			saveProfessionalClonePreferences(preferencesDir, filepath.Dir(options.Destination))
+		}
+		cloned := err == nil || errors.Is(err, repository.ErrCloneSubmodules) || errors.Is(err, repository.ErrCloneJJ) || errors.Is(err, repository.ErrCloneSparseCheckout)
+		if cloned && professional && ctx.Err() == nil {
+			saveClonePreferences(preferencesDir, filepath.Dir(options.Destination), hosted.github)
 		}
 		var left os.FileInfo
 		if err != nil && created && ctx.Err() != nil {
@@ -355,6 +366,16 @@ func (a *app) beginCloneWithProfessionalOptions(professional, recurseSubmodules 
 				return false
 			}
 			a.cancelClone = nil
+			if hosted.github && cloned {
+				a.applyGitHubCloneMetadata(options.Destination, hosted.alias, hosted.group)
+			}
+			if errors.Is(err, repository.ErrCloneSubmodules) {
+				a.state = stateEmpty
+				a.path = options.Destination
+				a.beginOpen()
+				a.notify("warning", repository.ErrCloneSubmodules.Error(), "")
+				return true
+			}
 			if err != nil && errors.Is(err, repository.ErrCloneSparseCheckout) {
 				// The repository exists; open it and keep the reason visible
 				// rather than offering a retry that would hit a non-empty folder.
@@ -372,6 +393,11 @@ func (a *app) beginCloneWithProfessionalOptions(professional, recurseSubmodules 
 				return true
 			}
 			if err != nil {
+				// The overlay can be evaluated before the manager remounts.
+				// Route the retry before making the clone form visible.
+				if hosted.github {
+					a.professionalHomeManagerOpen = true
+				}
 				a.state = stateEmpty
 				a.cloneOpen = true
 				if professional && a.path == options.Destination {

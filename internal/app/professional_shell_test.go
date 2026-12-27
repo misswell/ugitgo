@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -279,5 +280,29 @@ func TestProfessionalHeaderDensityBreakpoints(t *testing.T) {
 		if got := professionalHeaderDensityForWidth(test.width); got != test.want {
 			t.Errorf("width %v density = %d, want %d", test.width, got, test.want)
 		}
+	}
+}
+
+func TestProfessionalHeaderDetachedTag(t *testing.T) {
+	h := menuTestApp(t)
+	h.tester.Resize(1280, 800)
+	s := &h.app.snapshot
+	s.Branch, s.Head, s.HeadHash = "", "abcdef0123456789", "abcdef0123456789"
+	s.Commits = []repository.Commit{
+		{Hash: "not-head", Marks: &repository.CommitMarks{Tags: []string{"not-this"}}},
+		{Hash: s.HeadHash, Marks: &repository.CommitMarks{Tags: []string{"v0.1.4"}}},
+	}
+	h.refresh()
+	if got := h.app.professionalHeaderCheckout(); got.checkedOutTag != "v0.1.4" || !h.tester.HasExactText(trf("On %s", "v0.1.4")) {
+		t.Fatalf("detached tag missing in header: %+v", got)
+	}
+	s.Commits[1].Marks = &repository.CommitMarks{Tags: []string{"v0.1.4", "another"}}
+	if h.app.professionalHeaderCheckout().checkedOutTag != "" {
+		t.Fatal("ambiguous tags should show the detached commit")
+	}
+	s.Commits[1].Marks = &repository.CommitMarks{Tags: []string{"v0.1.4"}}
+	s.Head, s.Branch = "", "topic"
+	if h.app.professionalHeaderCheckout().checkedOutTag != "" {
+		t.Fatal("attached branch shown as a tag")
 	}
 }

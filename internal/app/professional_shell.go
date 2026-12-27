@@ -345,8 +345,7 @@ func (a *app) professionalHeaderView(keyboardID string) {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 				ui.DynamicOn(func() headerCheckout {
 					trackUI()
-					h, _ := a.headerCheckout()
-					return h
+					return a.professionalHeaderCheckout()
 				}, func(h headerCheckout) {
 					a.professionalRepositoryButton(h, m)
 					if a.sectionVisible(sectionCode) {
@@ -496,12 +495,31 @@ func (a *app) professionalRepositoryButton(h headerCheckout, m professionalHeade
 	})
 }
 
+func (a *app) professionalHeaderCheckout() headerCheckout {
+	h, _ := a.headerCheckout()
+	if a.snapshot.Head == "" || h.jj || h.editorOnly {
+		return h
+	}
+	// A detached commit can have multiple tags. Only name a tag when it
+	// identifies this checkout unambiguously. Keep the hash in the tooltip.
+	if commit, ok := a.professionalHeadCommit(); ok && len(commit.Tags()) == 1 {
+		h.checkedOutTag = commit.Tags()[0]
+	}
+	return h
+}
+
 func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMetrics) {
 	name := h.branch
 	if name == "" {
 		name = tr("Branches")
 	}
 	tip := tr("Switch branch") + " · " + name
+	icon := branchIcon
+	if h.checkedOutTag != "" {
+		icon = tagsIcon
+		name = trf("On %s", h.checkedOutTag)
+		tip += " · " + name
+	}
 	if h.ahead != "" {
 		tip += " · ↑" + h.ahead
 	}
@@ -524,7 +542,7 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 		OnClick(handler(a.openProfessionalBranchSwitch))
 	keepStopArrows(button)
 	button.Children(func() {
-		ui.Icon(branchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 		if !m.narrow {
 			ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1),
 				s.MaxWidth(max(m.branchWidth-50, 24)))

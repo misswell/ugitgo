@@ -662,6 +662,7 @@ func (a *app) headerViewWithID(keyboardID string) {
 
 // headerCheckout is what the header says about the checkout.
 type headerCheckout struct {
+	checkedOutTag                                                string
 	root, owner, branch, branchTooltip, operation, ahead, behind string
 	warning                                                      string
 	editorOnly, linked, jj, jjGit                                bool

@@ -18,6 +18,7 @@ import (
 
 type professionalClonePreferences struct {
 	Parent string `json:"parent"`
+	GitHub bool   `json:"github,omitempty"`
 }
 
 func loadProfessionalClonePreferences(dir string) professionalClonePreferences {
@@ -41,13 +42,17 @@ func loadProfessionalClonePreferences(dir string) professionalClonePreferences {
 }
 
 func saveProfessionalClonePreferences(dir, parent string) {
+	saveClonePreferences(dir, parent, false)
+}
+
+func saveClonePreferences(dir, parent string, github bool) {
 	if dir == "" || !filepath.IsAbs(parent) {
 		return
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return
 	}
-	data, err := json.Marshal(professionalClonePreferences{Parent: parent})
+	data, err := json.Marshal(professionalClonePreferences{Parent: parent, GitHub: github})
 	if err != nil {
 		return
 	}
@@ -148,7 +153,7 @@ func (a *app) startProfessionalCloneManager(home *professionalHomeState) {
 				redraw()
 				return
 			}
-			if prefs.Parent != "" || !a.professionalGitHubEnabled() || a.clonePicker.source != a.professionalPublicGitHubSource() {
+			if (prefs.Parent != "" && !prefs.GitHub) || !a.professionalGitHubEnabled() || a.clonePicker.source != a.professionalPublicGitHubSource() {
 				a.clonePicker.stop()
 				a.clonePicker.source = ""
 				home.cloneTab.Set(professionalCloneGit)
@@ -214,6 +219,9 @@ func (a *app) browseProfessionalCloneParent() {
 }
 
 func (a *app) professionalPublicGitHubSource() string {
+	if remembered, ok := a.professionalGitHubSource(a.settings.HostingSource); ok {
+		return remembered.key
+	}
 	for _, source := range a.hostingSources() {
 		if isPublicGitHubAccount(source.account) {
 			return source.key
@@ -337,7 +345,7 @@ func (a *app) professionalGitHubCloneView(home *professionalHomeState) {
 		ui.Show(live(func() bool { return picker.loading && len(picker.items) == 0 }), func() {
 			ui.Spinner().Label(tr("Reading repositories…"))
 		})
-		ui.Show(live(func() bool { return !picker.loading && picker.err != "" }), func() {
+		ui.Show(live(func() bool { return !picker.loading && picker.err != "" && len(picker.items) == 0 }), func() {
 			signedOut := func() bool {
 				return picker.source == "cli/github" && professionalGitHubCLINeedsLogin(picker.err)
 			}
@@ -355,17 +363,14 @@ func (a *app) professionalGitHubCloneView(home *professionalHomeState) {
 				navButton(tr("Try again")).OnClick(handler(a.loadClonePicker))
 			})
 		})
-		ui.Show(live(func() bool { return picker.err == "" && (!picker.loading || len(picker.items) > 0) }), func() {
-			search := searchField(bind(&picker.query)).Placeholder(tr("Search by name or description"))
-			recordedField(search.Element).Label(tr("Search repositories")).Style(s.Width(s.Fill))
-			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(100)).Children(func() {
-				a.clonePickerListWithSelection(func(item forge.HostedRepository) {
-					a.chooseHostedRepository(item)
-					a.selectProfessionalCloneTab(home, professionalCloneGit)
-					redraw()
-				})
+		ui.Show(live(func() bool {
+			return picker.github != nil && (len(picker.items) > 0 || (!picker.loading && picker.err == ""))
+		}), func() {
+			ui.DynamicOn(live(func() *gitHubCloneDraft { return picker.github }), func(d *gitHubCloneDraft) {
+				if d != nil {
+					a.gitHubCheckoutPage(home, d)
+				}
 			})
-			ui.Text(live(picker.summary)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 	})
 }

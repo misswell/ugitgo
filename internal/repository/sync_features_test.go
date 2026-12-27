@@ -271,7 +271,7 @@ func TestSubmoduleBulkUpdateAndSync(t *testing.T) {
 	}
 	runGit(t, seed, "add", ".")
 	runGit(t, seed, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-m", "initial")
-	runGit(t, seed, "push", "origin", "master")
+	runGit(t, seed, "push", "origin", "HEAD")
 
 	dir, session := newHistoryEditingSession(t)
 	runGit(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", sub, "libs/one")
@@ -525,7 +525,7 @@ func TestSubmoduleSetURLAndDeinit(t *testing.T) {
 	}
 	runGit(t, seed, "add", ".")
 	runGit(t, seed, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-m", "initial")
-	runGit(t, seed, "push", "origin", "master")
+	runGit(t, seed, "push", "origin", "HEAD")
 
 	dir, session := newHistoryEditingSession(t)
 	runGit(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", sub, "libs/one")

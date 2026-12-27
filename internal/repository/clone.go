@@ -44,6 +44,9 @@ type CloneOptions struct {
 	SparsePaths []string
 	// ColocateJJ sets jj up beside Git in the new repository.
 	ColocateJJ bool
+	// Copies share one claim. No credential is a printable option.
+	gitHubAuth                  *gitHubCloneAuth
+	gitHubLogin, gitHubUpstream string
 }
 
 // CloneMode selects how much of the remote's history and objects Git fetches.
@@ -69,6 +72,15 @@ const maxCloneDepth = 1 << 20
 // the URL and destination.
 func cloneArguments(options CloneOptions) []string {
 	args := []string{"clone", "--progress"}
+	// These are clone-local keys only. Git installs them in the new repo,
+	// never in an existing destination or the user's global configuration.
+	if options.gitHubLogin != "" {
+		args = append(args, "--config", "user.name="+options.gitHubLogin)
+	}
+	if options.gitHubUpstream != "" {
+		args = append(args, "--config", "remote.upstream.url="+options.gitHubUpstream,
+			"--config", "remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*")
+	}
 	if options.RecurseSubmodules {
 		args = append(args, "--recurse-submodules")
 	}
@@ -161,6 +173,9 @@ type CloneProgress struct {
 var ErrCloneSparseCheckout = errors.New("the repository was cloned, but its sparse checkout folders could not be set")
 
 var ErrCloneCredentials = errors.New("repository URL contains credentials or a token; use a Git credential helper or SSH agent instead")
+
+// ErrCloneSubmodules leaves a complete, usable parent checkout.
+var ErrCloneSubmodules = errors.New("The main repository was cloned, but its submodules could not be initialized.")
 
 // NormalizeCloneOptions validates the remote and returns cleaned paths and
 // fields. HTTPS and SSH/scp-like Git remotes are the only accepted transports.
@@ -340,9 +355,18 @@ func CloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 }
 
 func cloneRepository(ctx context.Context, options CloneOptions, report func(CloneProgress), allowLocalTransport bool) error {
+	if options.gitHubAuth != nil {
+		if err := options.gitHubAuth.check(options); err != nil {
+			return err
+		}
+	}
 	options, err := normalizeCloneOptions(options, allowLocalTransport)
 	if err != nil {
 		return err
+	}
+	separateSubmodules := options.gitHubAuth != nil && options.RecurseSubmodules
+	if separateSubmodules {
+		options.RecurseSubmodules = false
 	}
 	args := append(cloneArguments(options), "--", options.URL, options.Destination)
 	if options.RecurseSubmodules {
@@ -356,16 +380,7 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 	if options.RecurseSubmodules {
 		// GIT_ALLOW_PROTOCOL takes precedence over protocol.*.allow. Preserve
 		// any existing allowlist while excluding the dangerous transports.
-		if allowed, ok := os.LookupEnv("GIT_ALLOW_PROTOCOL"); ok {
-			protocols := strings.Split(allowed, ":")
-			safe := make([]string, 0, len(protocols))
-			for _, protocol := range protocols {
-				if !strings.EqualFold(protocol, "file") && !strings.EqualFold(protocol, "ext") {
-					safe = append(safe, protocol)
-				}
-			}
-			command.Env = append(command.Env, "GIT_ALLOW_PROTOCOL="+strings.Join(safe, ":"))
-		}
+		command.Env = cloneSubmoduleEnvironment(command.Env)
 	}
 	if isWSLDir(options.Destination) {
 		command.Dir = filepath.VolumeName(options.Destination) + string(filepath.Separator)
@@ -381,11 +396,28 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 	progress := &cloneProgressWriter{report: report}
 	command.Stdout = diagnostics
 	command.Stderr = io.MultiWriter(diagnostics, progress)
-	err = command.Run()
+	if options.gitHubAuth != nil {
+		closeAuth, authErr := options.gitHubAuth.configure(ctx, command, options)
+		if authErr != nil {
+			return authErr
+		}
+		// A transport can echo arbitrary secrets. Only forward structured
+		// progress, never its diagnostic stream or the helper's stderr.
+		command.Stdout = io.Discard
+		command.Stderr = progress
+		progress.report = gitHubCloneProgress(report)
+		err = command.Run()
+		closeAuth()
+	} else {
+		err = command.Run()
+	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
 	if err != nil {
+		if options.gitHubAuth != nil {
+			return ErrGitHubCloneFailed
+		}
 		return cloneFailure("clone repository", err, diagnostics.String())
 	}
 	if len(options.SparsePaths) > 0 {
@@ -393,10 +425,28 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 			return err
 		}
 	}
+	if separateSubmodules {
+		if err := updateGitHubCloneSubmodules(ctx, options.Destination); err != nil {
+			return err
+		}
+	}
 	if options.ColocateJJ {
 		return colocateJJ(ctx, options.Destination)
 	}
 	return nil
+}
+
+func cloneSubmoduleEnvironment(env []string) []string {
+	if allowed, ok := os.LookupEnv("GIT_ALLOW_PROTOCOL"); ok {
+		var safe []string
+		for _, protocol := range strings.Split(allowed, ":") {
+			if !strings.EqualFold(protocol, "file") && !strings.EqualFold(protocol, "ext") {
+				safe = append(safe, protocol)
+			}
+		}
+		env = append(env, "GIT_ALLOW_PROTOCOL="+strings.Join(safe, ":"))
+	}
+	return env
 }
 
 // setSparseCheckout narrows a --sparse clone to the chosen directories. The

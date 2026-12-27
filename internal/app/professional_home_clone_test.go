@@ -74,11 +74,18 @@ func TestProfessionalGitHubListsAndChoosesHostedRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.cloneURL != "https://github.com/octo/rocket.git" || h.app.cloneDestination != filepath.Join(h.app.cloneParent, "rocket") {
-		t.Fatalf("selected URL=%q destination=%q", h.app.cloneURL, h.app.cloneDestination)
+	d := h.app.clonePicker.github
+	if d == nil || d.url() != "https://github.com/octo/rocket.git" || d.destination.Peek() != filepath.Join(h.app.cloneParent, "rocket") {
+		t.Fatal("the github.com form did not retain its selection and derived destination")
 	}
-	if _, ok := h.tester.Find("Remote repository URL"); !ok {
-		t.Fatal("selection did not open URL form")
+	h.waitFor(t, "ref lookup", func() bool { return !d.reading })
+	if _, ok := h.tester.Find("Remote repository URL"); ok {
+		t.Fatal("selection left the github.com form")
+	}
+	for _, label := range []string{"Search repositories", "Check out branch/tag", "Local or remote path", "Clone and open"} {
+		if _, ok := h.tester.Find(label); !ok {
+			t.Errorf("missing inline field %q", label)
+		}
 	}
 }
 

@@ -28,6 +28,10 @@ const (
 )
 
 func (a *app) professionalPickerPage(home *professionalHomeState, topInset float32) {
+	if resume := home.resumeGitHub; resume != nil {
+		home.resumeGitHub = nil
+		a.resumeGitHubCheckout(home, resume)
+	}
 	ui.Watch(live(func() bool { return a.professionalCloneURLRequested }), func(requested, _ bool) {
 		if !requested {
 			return
@@ -41,6 +45,9 @@ func (a *app) professionalPickerPage(home *professionalHomeState, topInset float
 		home.openBrowseSeq++
 		home.clonePrefsSeq++
 		if home.cloneTab.Peek() == professionalCloneGitHub {
+			if a.state == stateCloning && home.managerOpen.Peek() && home.managerSection.Peek() == professionalManagerClone {
+				home.resumeGitHub = a.clonePicker.github
+			}
 			a.clonePicker.stop()
 		}
 		if a.professionalHomeManagerOpen {

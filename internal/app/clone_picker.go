@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ const clonePickerRowHeight = float32(54)
 // clonePickerState is the dialog that lists an account's repositories, over the
 // clone form it fills in.
 type clonePickerState struct {
+	github  *gitHubCloneDraft
+	offset  int
 	open    bool
 	source  string
 	query   string
@@ -57,6 +60,10 @@ func (a *app) closeClonePicker() {
 
 // stop gives up the read under way, whose answers then no longer count.
 func (p *clonePickerState) stop() {
+	if p.github != nil {
+		p.github.stopRefs()
+		p.github = nil
+	}
 	p.serial++
 	p.loading = false
 	if p.cancel != nil {
@@ -67,9 +74,21 @@ func (p *clonePickerState) stop() {
 
 // loadClonePicker reads the chosen account from the start.
 func (a *app) loadClonePicker() {
+	a.readClonePicker(false)
+}
+
+func (a *app) readClonePicker(next bool) {
 	picker := &a.clonePicker
-	picker.stop()
-	picker.items, picker.err, picker.more, picker.loading = nil, "", false, true
+	if next {
+		if picker.github == nil || picker.loading || !picker.more {
+			return
+		}
+	} else {
+		picker.stop()
+		picker.items, picker.offset = nil, 0
+	}
+	picker.err, picker.more, picker.loading = "", false, true
+	offset := picker.offset
 	serial := picker.serial
 	source := a.hostingSource(picker.source)
 	// The URL form's account dialog must use the same saved GitHub
@@ -84,6 +103,13 @@ func (a *app) loadClonePicker() {
 			picker.err = tr("The selected GitHub account is no longer available.")
 			return
 		}
+	}
+	if professionalGitHub && !picker.open && !next {
+		picker.github = newGitHubCloneDraft(source, a.settings.CloneOverSSH)
+		picker.github.parent = a.cloneParent
+		picker.github.destination.Set(a.cloneParent)
+		a.cloneError = ""
+		a.resetCloneValidation()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostingReadLimit)
 	picker.cancel = cancel
@@ -112,12 +138,27 @@ func (a *app) loadClonePicker() {
 			})
 			return
 		}
-		more, err := host.List(ctx, func(found []forge.HostedRepository) {
+		receive := func(found []forge.HostedRepository) {
 			publish(func(picker *clonePickerState) {
 				// A new slice: the list on screen may still read the old one.
-				picker.items = append(picker.items[:len(picker.items):len(picker.items)], found...)
+				picker.offset += len(found)
+				if professionalGitHub && !picker.open {
+					picker.items = mergeGitHubPage(picker.items, found)
+				} else {
+					picker.items = append(picker.items[:len(picker.items):len(picker.items)], found...)
+				}
 			})
-		})
+		}
+		var more bool
+		if next {
+			if pager, ok := host.(gitHubClonePager); ok {
+				more, err = pager.GitHubListFrom(ctx, offset, receive)
+			} else {
+				err = errors.New(tr("Could not load GitHub repositories"))
+			}
+		} else {
+			more, err = host.List(ctx, receive)
+		}
 		publish(func(picker *clonePickerState) {
 			picker.loading, picker.more, picker.cancel = false, more, nil
 			if err != nil {

@@ -81,6 +81,7 @@ type professionalHomeState struct {
 	cloneAdvanced   *ui.Signal[bool]
 	cloneSubmodules *ui.Signal[bool]
 	clonePrefsSeq   uint64
+	resumeGitHub    *gitHubCloneDraft
 	openType        *ui.Signal[int]
 	openAlias       *ui.Signal[string]
 	openGroup       *ui.Signal[string]

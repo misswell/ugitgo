@@ -321,3 +321,25 @@ func TestCloneRepositoryRealPartialShallowAndSparseModes(t *testing.T) {
 		t.Fatalf("cone mode keeps top-level files: %v", err)
 	}
 }
+
+func TestGitHubCloneDefaultsAreLocal(t *testing.T) {
+	src := t.TempDir()
+	runGit(t, src, "init", "--initial-branch=main")
+	runGit(t, src, "-c", "user.name=author", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "first")
+	runGit(t, src, "branch", "feature/non-default")
+	o := CloneOptions{URL: "https://github.com/team/fork.git", Branch: "feature/non-default", Destination: filepath.Join(t.TempDir(), "fork")}
+	o.SetGitHubDefaults("team/fork", "viewer", "other/..", false)
+	if o.gitHubUpstream != "" {
+		t.Fatal("accepted invalid parent")
+	}
+	o.SetGitHubDefaults("team/fork", "viewer", "parent/repo", false)
+	o.URL = "file://" + filepath.ToSlash(src)
+	if err := cloneRepository(t.Context(), o, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{"user.name": "viewer", "remote.upstream.url": "https://github.com/parent/repo.git", "remote.upstream.fetch": "+refs/heads/*:refs/remotes/upstream/*", "branch.feature/non-default.remote": "origin", "branch.feature/non-default.merge": "refs/heads/feature/non-default"} {
+		if got := strings.TrimSpace(gitOutput(t, o.Destination, "config", "--local", "--get", key)); got != want {
+			t.Fatalf("%s=%q, want %q", key, got, want)
+		}
+	}
+}
