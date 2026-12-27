@@ -122,3 +122,12 @@ v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项�
 - 同一 fork 比较本地用户与父仓库，运行 TestGitHubCloneDefaults 和 TestGitHubCloneDefaultsAreLocal。普通 URL 克隆不得带入 GitHub 身份。私有 HTTPS 的凭据通道、作用域和子模块隔离由 TestGitHubCloneAuth 系列覆盖。
 - 原问题为重复克隆到非空目录时经典 URL 弹窗覆盖 GitHub 页面。输入非空路径时提示并禁用，切换至新目录后恢复。失败重试仍保留仓库、检出引用和自定义目录。覆盖 TestProfessionalGitHubCheckoutStaysInline、TestProfessionalGitHubCheckoutCancellationAndPaging。
 - 使用默认分支为 main 的隔离配置执行测试，子模块初始化样例通过当前 HEAD 推送，避免依赖 master。测试入口为 TestSubmoduleSetURLAndDeinit 和 TestSubmoduleBulkUpdateAndSync。目录检查须受 TestPlatformCallbacksAreWrapped 覆盖。TestProfessionalHeaderDetachedTag 区分已检出分支、分离提交的单个标签和多个标签。
+
+## v0.1.6 私有 HTTPS 与 SSH 回归
+
+| 触发条件 | 预期行为 | 回归入口 |
+| --- | --- | --- |
+| 私有 HTTPS 克隆需要代理，旧版隔离环境导致直连超时 | 仅读取匹配目标的全局 Git 代理或 HTTPS、ALL_PROXY 环境设置，保留 no_proxy。空代理可显式停用，拒绝含账号密码的代理地址。禁止继承 URL 重写、其他凭据助手、跟踪输出和钩子 | TestGitHubCloneAuthProxyScope、TestGitHubCloneAuthScopeAndOneUse、TestGitHubCloneAuthRecursive |
+| 已在同一页勾选 SSH 再刷新 | 加载中不可提交，重获相同登录身份和有效仓库后恢复路径、引用和勾选。切换账号、仓库消失、协议不可用或读取失败时不复用旧选择。新页按全局偏好初始化 | TestGitHubPickerRefreshRestoresConfirmedDraft、TestGitHubPickerRefreshRejectsUnconfirmedDraft |
+| HTTPS 失败返回，切换 SSH | 保留选中项和路径，清除旧错误。SSH 与浅克隆并排，子模块选项和单分支选项可操作 | TestGitHubPickerFailedCloneRestoresSelectedRow、TestProfessionalGitHubOptionsSSHChangeClearsCloneError、TestProfessionalGitHubOptionsGrid |
+| 原生应用实测 | 从 github.com 登录列表选择同一私有仓库，分别使用 HTTPS 和 SSH 克隆到独立空目录。核对 origin 协议、HEAD、跟踪分支、索引、状态及打开后的分支栏。保持私有仓库只读，不公开仓库名、内容、提交或凭据 | 本机 UGit 与 ugitgo 实测另行记录。重新授权、多密钥和私有子模块需独立验收 |

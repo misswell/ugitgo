@@ -44,8 +44,8 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	if config.Identifier != "dev.misswell.ugitgo" {
 		t.Errorf("bundle identifier = %q, want dev.misswell.ugitgo", config.Identifier)
 	}
-	if config.Version != "0.1.5" {
-		t.Errorf("version = %q, want 0.1.5", config.Version)
+	if config.Version != "0.1.6" {
+		t.Errorf("version = %q, want 0.1.6", config.Version)
 	}
 	if len(config.Updates) != 0 {
 		t.Errorf("updates = %s; automatic installation must stay disabled until an independent key is configured", config.Updates)
@@ -178,7 +178,7 @@ func TestCurrentAppVersionIsNeverEmpty(t *testing.T) {
 	if appVersionFallback == "" {
 		t.Fatal("the fallback version is empty")
 	}
-	if appVersionFallback != "0.1.5" {
-		t.Fatalf("fallback version = %q, want 0.1.5", appVersionFallback)
+	if appVersionFallback != "0.1.6" {
+		t.Fatalf("fallback version = %q, want 0.1.6", appVersionFallback)
 	}
 }

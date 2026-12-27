@@ -80,7 +80,7 @@ func (a *app) gitHubCheckoutPage(home *professionalHomeState, d *gitHubCloneDraf
 				ui.Box().Style(s.Height(30))
 				navPrimaryButton(tr("OK")).Label(tr("Clone and open")).Style(s.Width(120), s.Height(25)).
 					Disabled(liveBool(func() bool {
-						return occupied() || d.item.FullName == "" || strings.TrimSpace(d.destination.Get()) == "" ||
+						return picker.loading || occupied() || d.item.FullName == "" || strings.TrimSpace(d.destination.Get()) == "" ||
 							d.remote.Get() && d.profile.Get() == "" || !slices.Contains(picker.matching(), d.item) ||
 							!a.currentGitHubDraft(d) || a.state == stateCloning
 					})).OnClick(handler(submit))

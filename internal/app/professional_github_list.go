@@ -165,6 +165,7 @@ func professionalGitHubResults(picker *clonePickerState, field *ui.TextInputElem
 		})
 	})
 	list.RowHeight(professionalGitHubRowHeight)
+	list.RowLabel(func(key string) string { return data.Get().rows[key].title })
 	list.RowStyle(s.Padding(0))
 	list.Label(tr("Repositories")).Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(0), s.Padding(0), s.Gap(0))
 	list.Select(cursor)
@@ -174,6 +175,11 @@ func professionalGitHubResults(picker *clonePickerState, field *ui.TextInputElem
 		cursor.Set("")
 		list.ScrollTo(0, s.Start)
 	})
+	// Watch also runs on mount. Restore the selected row after the query
+	// watcher clears the keyboard cursor on a retry or a fresh list.
+	if selected != nil {
+		ui.Watch(live(selected), func(name, _ string) { cursor.Set(name) })
+	}
 	field.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		if event.Mods != 0 || event.Key != ui.KeyUp && event.Key != ui.KeyDown {
 			return false

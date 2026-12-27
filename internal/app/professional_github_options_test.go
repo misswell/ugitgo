@@ -192,3 +192,47 @@ func TestProfessionalGitHubCloneMetadataFollowsSuccessfulOpen(t *testing.T) {
 		t.Fatal("a superseded open leaked metadata into a later open")
 	}
 }
+
+// The picker keeps a stable two-column order as its width changes.
+func TestProfessionalGitHubOptionsGrid(t *testing.T) {
+	a := newApp(fakeOpener{})
+	f := newGitHubOptionsFixture(t, a, forge.HostedRepository{HTTPS: "https://example.invalid/o/r.git", SSH: "git@example.invalid:o/r.git"})
+	for _, width := range []float32{410, 320} {
+		f.tt.Resize(width, 900)
+		f.frame()
+		labels := []string{"Use SSH", "Fetch only the latest 50 commits", "Do not download submodules", "Fetch only the specified branch"}
+		var bounds [4]ui.Rect
+		for i, label := range labels {
+			node, ok := f.tt.AccessByRole(ui.RoleCheckBox, label)
+			if !ok || node.Offscreen || node.Bounds.W <= 0 || node.Bounds.H <= 0 {
+				t.Fatalf("width %.0f: %s missing or offscreen", width, label)
+			}
+			bounds[i] = node.Bounds
+			if node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > width+1 {
+				t.Fatalf("width %.0f: %s outside viewport: %+v", width, label, node.Bounds)
+			}
+		}
+		ssh, shallow, skip, single := bounds[0], bounds[1], bounds[2], bounds[3]
+		if ssh.Y != shallow.Y || shallow.X <= ssh.X || ssh.X+ssh.W > shallow.X+1 ||
+			skip.X != shallow.X || single.X != ssh.X || skip.Y <= shallow.Y || single.Y <= skip.Y {
+			t.Fatalf("width %.0f: unexpected grid positions: %+v", width, bounds)
+		}
+		if d := ssh.W - shallow.W; d < -1 || d > 1 {
+			t.Fatalf("width %.0f: columns are not equal: %+v", width, bounds)
+		}
+		if d := skip.Y - shallow.Y; d < 29 || d > 36 {
+			t.Fatalf("width %.0f: row spacing = %.1f", width, d)
+		}
+	}
+}
+
+func TestProfessionalGitHubOptionsSSHChangeClearsCloneError(t *testing.T) {
+	a := newApp(fakeOpener{})
+	f := newGitHubOptionsFixture(t, a, forge.HostedRepository{HTTPS: "https://example.invalid/o/r.git", SSH: "git@example.invalid:o/r.git"})
+	a.cloneError = "HTTPS private repository failed"
+	f.frame()
+	f.click(t, "Use SSH")
+	if !f.ssh.Peek() || a.cloneError != "" {
+		t.Fatalf("SSH = %v, clone error = %q", f.ssh.Peek(), a.cloneError)
+	}
+}

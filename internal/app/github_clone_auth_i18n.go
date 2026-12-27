@@ -21,12 +21,12 @@ func init() {
 			"Le clonage privé GitHub par HTTPS nécessite un clone local complet ou superficiel avec des sockets Unix. Utilisez SSH.",
 		},
 		repository.ErrGitHubCloneFailed.Error(): {
-			"克隆 GitHub 私有仓库失败。请检查所选账户和仓库权限，或改用 SSH。",
-			"無法複製 GitHub 私人儲存庫。請檢查所選帳戶與儲存庫權限，或改用 SSH。",
-			"GitHub のプライベートリポジトリをクローンできませんでした。選択したアカウントとアクセス権を確認するか、SSH をご利用ください。",
-			"비공개 GitHub 저장소를 복제하지 못했습니다. 선택한 계정과 저장소 권한을 확인하거나 SSH를 사용하세요.",
-			"No se pudo clonar el repositorio privado de GitHub. Comprueba la cuenta y el acceso al repositorio o usa SSH.",
-			"Échec du clonage du dépôt privé GitHub. Vérifiez le compte et les droits d’accès au dépôt ou utilisez SSH.",
+			"克隆 GitHub 私有仓库失败。请检查网络、代理和仓库权限，或改用 SSH。",
+			"無法複製 GitHub 私人儲存庫。請檢查網路、代理與儲存庫權限，或改用 SSH。",
+			"GitHub のプライベートリポジトリをクローンできませんでした。ネットワーク、プロキシ、アクセス権を確認するか、SSH をご利用ください。",
+			"비공개 GitHub 저장소를 복제하지 못했습니다. 네트워크, 프록시 및 저장소 권한을 확인하거나 SSH를 사용하세요.",
+			"No se pudo clonar el repositorio privado de GitHub. Comprueba la conexión, el proxy y los permisos o usa SSH.",
+			"Échec du clonage du dépôt privé GitHub. Vérifiez la connexion, le proxy et les droits d’accès au dépôt ou utilisez SSH.",
 		},
 		repository.ErrCloneSubmodules.Error(): {
 			"主仓库已克隆，但子模块初始化失败。", "主儲存庫已複製，但子模組初始化失敗。",

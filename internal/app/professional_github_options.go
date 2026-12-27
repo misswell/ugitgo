@@ -42,30 +42,13 @@ func (a *app) professionalGitHubOptions(home *professionalHomeState, item forge.
 				Label(tr("Repository group")).Style(s.Width(s.Fill), s.MinWidth(0))
 		}).Style(s.Width(s.Fill))
 
-		a.professionalGitHubCloneMode(item, ssh)
+		a.professionalGitHubCloneMode(home, item, ssh)
 
-		// The clone command only recurses on a full, non-sparse checkout.
-		// Show the effective value without losing the user's preference.
-		forced := func() bool { return a.cloneMode() != repository.CloneFull || strings.TrimSpace(a.cloneSparse) != "" }
-		skip := bindFunc(func() bool {
-			return forced() || !home.cloneSubmodules.Get()
-		}, func(skip bool) {
-			if !forced() {
-				home.cloneSubmodules.Set(!skip)
-			}
-		})
-		recordedInput(ui.Checkbox(skip, tr("Do not download submodules"))).Disabled(liveBool(forced))
-		single := ui.Checkbox(bind(&a.cloneSingleBranch), tr("Fetch only the specified branch"))
-		single.OnChange(handler(a.gitHubCloneOptionsChanged))
-		recordedInput(single).Tooltip(tr("Skips other branches and their history (--single-branch)"))
-
-		ui.Text(tr("Download exclusions")).Style(s.FontWeight(s.Bold))
-		ui.Text(tr("Blobless and treeless clones defer downloads. Sparse checkout limits the folders on disk.")).
-			Style(s.Width(s.Fill), smallText(1), s.TextColor(s.Palette.TextMuted))
 		ui.Field(tr("Sparse checkout folders (optional)"), func() {
 			input := textInput(bind(&a.cloneSparse)).Placeholder(tr("app, docs/api — empty checks out everything"))
 			input.OnChange(handler(a.gitHubCloneOptionsChanged))
-			recordedField(input.Element).Label(tr("Sparse checkout folders (optional)")).Style(s.Width(s.Fill), s.MinWidth(0))
+			recordedField(input.Element).Label(tr("Sparse checkout folders (optional)")).
+				Tooltip(tr("Blobless and treeless clones defer downloads. Sparse checkout limits the folders on disk.")).Style(s.Width(s.Fill), s.MinWidth(0))
 		}).Style(s.Width(s.Fill)).Error(live(func() string { return a.cloneSparseError }))
 		if !a.settings.DisableJJ {
 			jj := ui.Checkbox(bind(&a.cloneJJ), tr("Set up jj beside Git (requires Jujutsu)"))
@@ -85,7 +68,7 @@ func (a *app) gitHubCloneOptionsChanged() {
 	}
 }
 
-func (a *app) professionalGitHubCloneMode(item forge.HostedRepository, ssh *ui.Signal[bool]) {
+func (a *app) professionalGitHubCloneMode(home *professionalHomeState, item forge.HostedRepository, ssh *ui.Signal[bool]) {
 	// Git's partial and shallow modes are mutually exclusive in CloneOptions.
 	// A temporary shallow selection can return to the previous partial mode.
 	previous := repository.CloneFull
@@ -107,17 +90,9 @@ func (a *app) professionalGitHubCloneMode(item forge.HostedRepository, ssh *ui.S
 				setMode(repository.CloneMode(index))
 			}
 		})
-		recordedInput(selectField(choice, options)).Label(tr("Clone type")).Style(s.Width(s.Fill), s.MinWidth(0))
+		recordedInput(selectField(choice, options)).Label(tr("Clone type")).
+			Tooltip(live(func() string { return tr(cloneModeHints[a.cloneMode()]) })).Style(s.Width(s.Fill), s.MinWidth(0))
 	}).Style(s.Width(s.Fill))
-	ui.Text(live(func() string { return tr(cloneModeHints[a.cloneMode()]) })).
-		Style(s.Width(s.Fill), smallText(1), s.TextColor(s.Palette.TextMuted))
-
-	recordedInput(ui.Checkbox(ssh, tr("Use SSH"))).Disabled(func() bool {
-		if ssh.Get() {
-			return item.HTTPS == ""
-		}
-		return item.SSH == ""
-	})
 	isShallow := func() bool { return a.cloneMode() == repository.CloneShallow }
 	shallow := bindFunc(isShallow, func(on bool) {
 		if on {
@@ -126,7 +101,7 @@ func (a *app) professionalGitHubCloneMode(item forge.HostedRepository, ssh *ui.S
 			setMode(previous)
 		}
 	})
-	ui.DynamicOn(live(func() string {
+	shallowDescription := func() string {
 		depth := strings.TrimSpace(a.cloneDepth)
 		if depth == "" && !isShallow() {
 			return trf("Fetch only the latest %d commits", 50)
@@ -135,8 +110,56 @@ func (a *app) professionalGitHubCloneMode(item forge.HostedRepository, ssh *ui.S
 			return trf("Fetch only the latest %d commits", n)
 		}
 		return tr("Limit commit history")
-	}), func(label string) {
-		recordedInput(ui.Checkbox(shallow, label))
+	}
+	// Partial and sparse clones cannot recurse, but retain the user's preference.
+	forced := func() bool { return a.cloneMode() != repository.CloneFull || strings.TrimSpace(a.cloneSparse) != "" }
+	skip := bindFunc(func() bool { return forced() || !home.cloneSubmodules.Get() }, func(skip bool) {
+		if !forced() {
+			home.cloneSubmodules.Set(!skip)
+		}
+	})
+	cell := func(contents func()) {
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(30), s.Justify(s.Center)).Children(contents)
+	}
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+			cell(func() {
+				sshOption := ui.Checkbox(ssh, tr("Use SSH"))
+				sshOption.OnChange(handler(a.gitHubCloneOptionsChanged))
+				recordedInput(sshOption).Disabled(func() bool {
+					if ssh.Get() {
+						return item.HTTPS == ""
+					}
+					return item.SSH == ""
+				}).Style(s.Width(s.Fill), s.MinWidth(0))
+			})
+			cell(func() {
+				ui.DynamicOn(live(shallowDescription), func(label string) {
+					caption := tr("Shallow clone")
+					if currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant" {
+						caption = label
+					}
+					recordedInput(ui.Checkbox(shallow, caption)).
+						Label(label).Tooltip(label).Style(s.Width(s.Fill), s.MinWidth(0))
+				})
+			})
+		})
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+			cell(func() {})
+			cell(func() {
+				recordedInput(ui.Checkbox(skip, tr("Skip submodules"))).Label(tr("Do not download submodules")).
+					Tooltip(tr("Do not download submodules")).Disabled(liveBool(forced)).Style(s.Width(s.Fill), s.MinWidth(0))
+			})
+		})
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+			cell(func() {
+				single := ui.Checkbox(bind(&a.cloneSingleBranch), tr("Single branch"))
+				single.OnChange(handler(a.gitHubCloneOptionsChanged))
+				recordedInput(single).Label(tr("Fetch only the specified branch")).
+					Tooltip(tr("Skips other branches and their history (--single-branch)")).Style(s.Width(s.Fill), s.MinWidth(0))
+			})
+			cell(func() {})
+		})
 	})
 	ui.Show(liveBool(isShallow), func() {
 		ui.Field(tr("Commits to fetch"), func() {

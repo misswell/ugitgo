@@ -56,6 +56,7 @@ type gitHubCloneRequest struct {
 // must not replace a URL or branch typed in the Git URL tab.
 type gitHubCloneDraft struct {
 	source                                  hostingSource
+	identity                                string
 	item                                    forge.HostedRepository
 	destination, ref, alias, group, profile *ui.Signal[string]
 	ssh, remote, expanded                   *ui.Signal[bool]
@@ -100,6 +101,41 @@ func (d *gitHubCloneDraft) url() string {
 	return d.item.HTTPS
 }
 
+// Restore only after a complete successful refresh confirms the selection.
+// The current source and repository metadata always come from the new read.
+func (a *app) restoreGitHubDraft(previous *gitHubCloneDraft) bool {
+	d := a.clonePicker.github
+	if previous == nil || !a.currentGitHubDraft(d) || d.item.FullName != "" ||
+		previous.source.key != d.source.key || !reflect.DeepEqual(previous.source.account, d.source.account) || previous.item.FullName == "" ||
+		previous.identity == "" || !strings.EqualFold(previous.identity, d.identity) {
+		return false
+	}
+	for _, item := range a.clonePicker.items {
+		if !strings.EqualFold(item.FullName, previous.item.FullName) {
+			continue
+		}
+		target := item.HTTPS
+		if previous.ssh.Peek() {
+			target = item.SSH
+		}
+		if !repository.GitHubCloneTarget(item.FullName, target, previous.ssh.Peek()) {
+			return false
+		}
+		d.item = item
+		d.destination.Set(previous.destination.Peek())
+		d.ref.Set(previous.ref.Peek())
+		d.alias.Set(previous.alias.Peek())
+		d.group.Set(previous.group.Peek())
+		d.profile.Set(previous.profile.Peek())
+		d.ssh.Set(previous.ssh.Peek())
+		d.remote.Set(previous.remote.Peek())
+		d.expanded.Set(previous.expanded.Peek())
+		d.parent, d.remoteParent = previous.parent, previous.remoteParent
+		return true
+	}
+	return false
+}
+
 func (d *gitHubCloneDraft) rememberParent() {
 	val := strings.TrimSpace(d.destination.Peek())
 	if val == "" {
@@ -135,7 +171,7 @@ func (d *gitHubCloneDraft) updatePath() {
 }
 
 func (a *app) selectGitHubRepo(d *gitHubCloneDraft, item forge.HostedRepository) {
-	if !a.currentGitHubDraft(d) || !slices.Contains(a.clonePicker.items, item) || item.FullName == "" || d.item.FullName == item.FullName {
+	if !a.currentGitHubDraft(d) || a.clonePicker.loading || !slices.Contains(a.clonePicker.items, item) || item.FullName == "" || d.item.FullName == item.FullName {
 		return
 	}
 	d.rememberParent()
@@ -213,7 +249,7 @@ func (a *app) browseGitHubDestination(d *gitHubCloneDraft) {
 }
 
 func (a *app) submitGitHubClone(home *professionalHomeState, d *gitHubCloneDraft) {
-	if !a.currentGitHubDraft(d) || !a.cloneOpen || a.state == stateCloning || d.item.FullName == "" ||
+	if !a.currentGitHubDraft(d) || a.clonePicker.loading || !a.cloneOpen || a.state == stateCloning || d.item.FullName == "" ||
 		!slices.Contains(a.clonePicker.matching(), d.item) || strings.TrimSpace(d.destination.Peek()) == "" {
 		return
 	}
@@ -241,7 +277,7 @@ func (a *app) submitGitHubClone(home *professionalHomeState, d *gitHubCloneDraft
 		a.beginGitHubRemoteClone(d.profile.Peek(), home.cloneSubmodules.Peek())
 		return
 	}
-	source, item, ssh := d.source, d.item, d.ssh.Peek()
+	source, item, ssh, viewer := d.source, d.item, d.ssh.Peek(), d.identity
 	auth, err := a.gitHubCloneAuth(source, item, ssh)
 	if err != nil {
 		a.cloneError = safeError(err)
@@ -255,12 +291,16 @@ func (a *app) submitGitHubClone(home *professionalHomeState, d *gitHubCloneDraft
 		}
 		lookup, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
+		var login, parent string
 		if host, err := a.professionalGitHubRepositories(source); err == nil {
 			if reader, ok := host.(gitHubDefaultsReader); ok {
-				login, parent := reader.GitHubCloneDefaults(lookup, item.FullName, item.Fork)
-				opts.SetGitHubDefaults(item.FullName, login, parent, ssh)
+				login, parent = reader.GitHubCloneDefaults(lookup, item.FullName, item.Fork)
 			}
 		}
+		if auth != nil && viewer != "" && !strings.EqualFold(login, viewer) {
+			return repository.ErrGitHubCloneFailed
+		}
+		opts.SetGitHubDefaults(item.FullName, login, parent, ssh)
 		if auth != nil {
 			return auth(ctx, opts)
 		}

@@ -70,6 +70,11 @@ func TestGitHubCloneAuthScopeAndOneUse(t *testing.T) {
 		t.Fatal("prepared credential retargeted")
 	}
 	cmd := exec.CommandContext(ctx, "git", "clone")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("https_proxy", "http://127.0.0.1:8080")
+	t.Setenv("no_proxy", "localhost")
+	t.Setenv("GIT_SSL_NO_VERIFY", "true")
+	t.Setenv("GIT_TRACE_CURL", "1")
 	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")
 	if _, err := opts.gitHubAuth.configure(ctx, cmd, opts); !errors.Is(err, ErrGitHubCloneFailed) {
 		t.Fatal("ignored protocol restrictions")
@@ -80,6 +85,11 @@ func TestGitHubCloneAuthScopeAndOneUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeAuth()
+	env := "\n" + strings.Join(cmd.Env, "\n") + "\n"
+	if !strings.Contains(env, "\nhttps_proxy=http://127.0.0.1:8080\n") || !strings.Contains(env, "\nno_proxy=localhost\n") ||
+		strings.Contains(env, "GIT_SSL_NO_VERIFY=") || strings.Contains(env, "GIT_TRACE_CURL=") {
+		t.Fatal("private transport lost proxy settings or inherited unsafe configuration")
+	}
 	if strings.Contains(fmt.Sprint(cmd.Args, cmd.Env), "fake-local-credential") {
 		t.Fatal("secret in command line or environment")
 	}
@@ -154,9 +164,15 @@ func TestGitHubCloneAuthRecursive(t *testing.T) {
 set -eu
 realgit='` + strings.ReplaceAll(git, "'", "'\\''") + `'
 if test "$1" = credential-cache; then exec "$realgit" "$@"; fi
+if test "$1" = config; then
+	test "$*" = 'config --global --includes --get-urlmatch http.proxy https://github.com/org/demo.git' || exit 18
+	echo 'socks5h://localhost:1080'
+	exit 0
+fi
 test -z "${GH_TOKEN-}${GITHUB_TOKEN-}"
 test "$GIT_TERMINAL_PROMPT" = 0
 if test -n "${UGITGO_CLONE_SOCKET-}"; then
+	test "$https_proxy" = socks5h://localhost:1080
 	test -S "$UGITGO_CLONE_SOCKET"
 	test "$GIT_ALLOW_PROTOCOL" = https
 	test "$GIT_CONFIG_NOSYSTEM" = 1 && test "$GIT_CONFIG_GLOBAL" = /dev/null

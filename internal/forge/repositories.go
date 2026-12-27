@@ -258,18 +258,27 @@ func validGitHubFullName(fullName string) bool {
 	return ok && githubFullName.MatchString(fullName) && !strings.Contains(owner, "--") && repo != "." && repo != ".."
 }
 
+// GitHubViewer returns the login of this host's active account only.
+func (h RepositoryHost) GitHubViewer(ctx context.Context) string {
+	if h.requireGitHub(ctx) != nil {
+		return ""
+	}
+	var user struct{ Login string }
+	if h.c.run(ctx, "gh", []string{"api", "user", "--hostname", "github.com"}, &user) == nil && validGitHubFullName(user.Login+"/repo") {
+		return user.Login
+	}
+	return ""
+}
+
 // GitHubCloneDefaults reads the signed-in login (not the repository owner)
 // and the immediate parent of a fork. Both are optional. A missing field or
 // denied endpoint must not cause a fallback to another identity.
 func (h RepositoryHost) GitHubCloneDefaults(ctx context.Context, fullName string, fork bool) (login, parent string) {
-	if !validGitHubFullName(fullName) || h.requireGitHub(ctx) != nil {
+	if !validGitHubFullName(fullName) {
 		return "", ""
 	}
-	var user struct{ Login string }
-	if h.c.run(ctx, "gh", []string{"api", "user", "--hostname", "github.com"}, &user) == nil && validGitHubFullName(user.Login+"/repo") {
-		login = user.Login
-	}
-	if fork && ctx.Err() == nil {
+	login = h.GitHubViewer(ctx)
+	if fork && h.requireGitHub(ctx) == nil {
 		var detail struct {
 			FullName string `json:"full_name"`
 			Parent   githubRepository

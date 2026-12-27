@@ -20,7 +20,7 @@ import (
 var (
 	ErrGitHubCloneTarget = errors.New("The clone URL does not match the selected github.com repository.")
 	ErrGitHubCloneScope  = errors.New("Private GitHub HTTPS cloning requires a local full or shallow clone with Unix socket support. Use SSH instead.")
-	ErrGitHubCloneFailed = errors.New("Private GitHub clone failed. Check the selected account and repository access, or use SSH.")
+	ErrGitHubCloneFailed = errors.New("Private GitHub clone failed. Check your connection, proxy and repository access, or use SSH.")
 	gitHubCloneName      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 )
 
@@ -170,6 +170,10 @@ func (a *gitHubCloneAuth) configure(ctx context.Context, cmd *exec.Cmd, o CloneO
 	if allowed, ok := os.LookupEnv("GIT_ALLOW_PROTOCOL"); ok && !slices.Contains(strings.Split(allowed, ":"), "https") {
 		return nil, ErrGitHubCloneFailed
 	}
+	proxy, err := gitHubHTTPSProxy(ctx, cmd.Path, a.target)
+	if err != nil {
+		return nil, err
+	}
 	reply := a.take()
 	if len(reply) == 0 {
 		return nil, ErrGitHubCloneFailed
@@ -190,6 +194,9 @@ func (a *gitHubCloneAuth) configure(ctx context.Context, cmd *exec.Cmd, o CloneO
 	// or shell tokens. The private directory contains only the socket.
 	cmd.Dir = dir
 	cmd.Env = gitHubCloneEnvironment(dir, socket)
+	if proxy != "" {
+		cmd.Env = append(cmd.Env, "https_proxy="+proxy)
+	}
 	cmd.Args = slices.Insert(cmd.Args, 1, "-c", "credential.helper=", "-c", "credential.useHttpPath=true",
 		"-c", "credential.helper="+gitHubCloneHelper, "-c", "http.followRedirects=false",
 		"-c", "http.sslVerify=true", "-c", "core.hooksPath="+os.DevNull)
@@ -243,7 +250,7 @@ func gitHubCloneEnvironment(dir, socket string) []string {
 	for _, line := range os.Environ() {
 		key, _, _ := strings.Cut(line, "=")
 		switch key {
-		case "PATH", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH":
+		case "PATH", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "NO_PROXY", "no_proxy":
 			env = append(env, line)
 		}
 	}

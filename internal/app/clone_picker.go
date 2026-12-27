@@ -79,11 +79,15 @@ func (a *app) loadClonePicker() {
 
 func (a *app) readClonePicker(next bool) {
 	picker := &a.clonePicker
+	var previous *gitHubCloneDraft
 	if next {
 		if picker.github == nil || picker.loading || !picker.more {
 			return
 		}
 	} else {
+		if !picker.open && a.currentGitHubDraft(picker.github) {
+			previous = picker.github
+		}
 		picker.stop()
 		picker.items, picker.offset = nil, 0
 	}
@@ -111,6 +115,7 @@ func (a *app) readClonePicker(next bool) {
 		a.cloneError = ""
 		a.resetCloneValidation()
 	}
+	inlineGitHub := professionalGitHub && !picker.open
 	ctx, cancel := context.WithTimeout(context.Background(), hostingReadLimit)
 	picker.cancel = cancel
 	go func() {
@@ -159,10 +164,22 @@ func (a *app) readClonePicker(next bool) {
 		} else {
 			more, err = host.List(ctx, receive)
 		}
+		identity := ""
+		if inlineGitHub && !next && err == nil {
+			// Only restore a draft when the signed-in viewer is still the same.
+			if reader, ok := host.(interface{ GitHubViewer(context.Context) string }); ok {
+				identity = reader.GitHubViewer(ctx)
+			}
+		}
 		publish(func(picker *clonePickerState) {
 			picker.loading, picker.more, picker.cancel = false, more, nil
+			if !next && picker.github != nil {
+				picker.github.identity = identity
+			}
 			if err != nil {
 				picker.err = safeError(err)
+			} else if !next && previous != nil && a.restoreGitHubDraft(previous) {
+				a.fetchGitHubRefs(picker.github)
 			}
 		})
 	}()
