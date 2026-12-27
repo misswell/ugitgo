@@ -65,16 +65,18 @@ func settingsSwitchControl(label, tooltip string, value *ui.Signal[bool]) {
 	if tooltip == "" {
 		tooltip = label
 	}
-	revealSetting(recordedInput(ui.Switch(value, "")).Label(tr(label)).Tooltip(tr(tooltip)), label)
-	ui.Text(tr(label)).Style(s.SingleLine(true), smallText(1)).OnClick(handler(func() {
-		value.Set(!value.Peek())
-	}))
+	ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(12), s.NoWrap(true)).Children(func() {
+		revealSetting(recordedInput(ui.Switch(value, "")).Label(tr(label)).Tooltip(tr(tooltip)).Style(s.NoShrink(true)), label)
+		ui.Text(tr(label)).Tooltip(tr(label)).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), smallText(1)).OnClick(handler(func() {
+			value.Set(!value.Peek())
+		}))
+	})
 }
 
 // settingsSwitch keeps every boolean preference in the same compact form: the
 // switch itself first, then its readable label.
 func settingsSwitch(label, tooltip string, value *ui.Signal[bool]) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center)).Children(func() {
 		settingsSwitchControl(label, tooltip, value)
 	})
 }

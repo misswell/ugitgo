@@ -56,20 +56,20 @@ func TestWorkflowEntryScreenshots(t *testing.T) {
 		s, tt := makeShell(true, defaultTheme, 1280, 800)
 		s.openCommandPalette()
 		s.palette.query = "push"
-		saveScreenshot(t, dir, "command-palette-dark", tt)
+		saveDialogScreenshot(t, dir, "command-palette-dark", tt, "Command Palette")
 	})
 	t.Run("command-palette-disabled-narrow-light", func(t *testing.T) {
-		s, tt := makeShell(false, defaultTheme, 720, 800)
+		s, tt := makeShell(false, "GitHub Light", 720, 800)
 		s.openCommandPalette()
 		s.palette.query = "Continue the interrupted"
-		saveScreenshot(t, dir, "command-palette-disabled-narrow-light", tt)
+		saveDialogScreenshot(t, dir, "command-palette-disabled-narrow-light", tt, "Command Palette")
 	})
 	t.Run("overview-dirty-dark", func(t *testing.T) {
 		_, tt := makeShell(true, defaultTheme, 1280, 800)
 		saveScreenshot(t, dir, "overview-dirty-dark", tt)
 	})
 	t.Run("overview-operation-narrow-light", func(t *testing.T) {
-		s, tt := makeShell(false, defaultTheme, 720, 800)
+		s, tt := makeShell(false, "GitHub Light", 720, 800)
 		a := s.activeApp()
 		populateActivity(a)
 		a.snapshot.Operation = "merge"

@@ -268,7 +268,10 @@ func (a *app) commandLogHistory(revealed *uint64) {
 	list := appList(&a.commandLogList, rows, func(r commandLogRow) commandLogRowKey {
 		return commandLogRowKey{r.id, string(commandLogEntryStatus(r.entry)), len(r.entry.Output), r.expanded, r.revealed}
 	}, func(r commandLogRow, _ ui.ListRow) {
-		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		// The virtual list draws its scrollbar over the row's right edge.
+		ui.Column().Style(s.Width(s.Fill), themed(func(t *ui.Theme) s.Attr {
+			return s.Padding(0, scrollbarGutter(t), 0, 0)
+		})).Children(func() {
 			a.commandLogEntry(r.entry, r.revealed)
 			ui.Divider()
 		})

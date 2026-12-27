@@ -154,7 +154,7 @@ func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 		domain := selected.Peek()
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(tr("Git hosting settings")).Style(s.FontWeight(s.Bold), s.MinWidth(0))
+				revealSetting(ui.Text(tr("Git hosting settings")).Style(s.FontWeight(s.Bold), s.MinWidth(0)), "Git hosting settings")
 				iconButton("Git hosting settings", "Git hosting settings", settingsIcon, nil, a.openHostingAccess)
 			})
 			ui.Text(domain).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))

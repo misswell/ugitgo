@@ -564,18 +564,18 @@ const (
 	maxAvatarSize        = 30
 )
 
-// defaultSettings starts on the Nord palette, the appearance the app
-// ships with; the settings modal tunes the theme and its metrics from there.
+// Start with UGit Dark and square outlined controls. Keep a nonzero radius
+// underneath so switching off square corners restores rounding in one step.
 func defaultSettings() appSettings {
 	// The metrics start from a modern palette: a classic one squares its own
 	// corners, which is not the radius a user has set.
 	base := themeChoices["Nord"].build()
 	return appSettings{
 		FlitIndexingDefaultOn:         true,
-		SquareCorners:                 "off",
+		SquareCorners:                 "on",
 		Bevel:                         "on",
-		ButtonBorders:                 "off",
-		Shadows:                       "off",
+		ButtonBorders:                 "on",
+		Shadows:                       "on",
 		Theme:                         defaultTheme,
 		Accent:                        "",
 		FontSize:                      float64(base.FontSize),

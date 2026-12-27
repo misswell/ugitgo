@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -20,6 +21,7 @@ type historyGraphLayoutCache struct {
 	filter          repository.CommitFilter
 	length          int
 	first, last     string
+	source          weak.Pointer[repository.Commit]
 	layout          *graphLayoutData
 	lanes           int
 }
@@ -31,12 +33,16 @@ func (a *app) historyGraphLayoutFor(commits []repository.Commit) (*graphLayoutDa
 	applied := query.applied
 	narrows := query.narrows()
 	first, last := "", ""
+	var source *repository.Commit
 	if len(commits) > 0 {
+		source = &commits[0]
 		first, last = commits[0].Hash, commits[len(commits)-1].Hash
 	}
+	// The old page may still be painted under the new query token. A sort
+	// can replace only the middle rows. Do not retain a trimmed page.
 	cached := &query.historyGraph
 	if cached.set && cached.snapshot == a.snapshotSeq && cached.token == query.token &&
-		cached.narrows == narrows && cached.filter == applied &&
+		cached.narrows == narrows && cached.filter == applied && cached.source.Value() == source &&
 		cached.length == len(commits) && cached.first == first && cached.last == last {
 		return cached.layout, cached.lanes
 	}
@@ -47,7 +53,7 @@ func (a *app) historyGraphLayoutFor(commits []repository.Commit) (*graphLayoutDa
 	*cached = historyGraphLayoutCache{
 		set: true, snapshot: a.snapshotSeq, token: query.token, narrows: narrows,
 		filter: applied, length: len(commits), first: first, last: last,
-		layout: layout, lanes: layout.lanes,
+		source: weak.Make(source), layout: layout, lanes: layout.lanes,
 	}
 	return layout, layout.lanes
 }
@@ -281,7 +287,22 @@ func (a *app) setHistoryBranchScope(branch string) {
 
 func (a *app) historyQuickSearchField() {
 	query := &a.historyFilter
-	input := searchField(bind(&query.draft.Query)).Placeholder(tr("Search messages or commit hashes"))
+	input := searchField(bind(&query.draft.Query))
+	size := input.Element.Size()
+	hint := tr("Search messages or commit hashes")
+	input.Placeholder(func() string {
+		switch width := size.Get().Width; {
+		case width >= 270:
+			return hint
+		case width >= 160:
+			return tr("Search commits")
+		case width >= 90:
+			return tr("Search")
+		default:
+			return ""
+		}
+	})
+	input.Element.Tooltip(hint)
 	input.OnSubmit(handler(a.applyHistoryQuickFilter))
 	recordedField(input.Element).Label(tr("Search commits")).Style(s.Grow(1), s.MinWidth(40))
 	ui.Show(live(func() bool { return strings.TrimSpace(query.draft.Query) != "" }), func() {

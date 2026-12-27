@@ -13,6 +13,21 @@ type professionalRemoteBranchRow struct {
 	folder bool
 	closed bool
 	count  int
+	flat   bool
+}
+
+func (row professionalRemoteBranchRow) key() string {
+	if row.folder {
+		return "folder:" + row.ref + ":" + strconv.FormatBool(row.closed) + ":" + strconv.Itoa(row.count)
+	}
+	return "branch:" + strconv.FormatBool(row.flat) + ":" + row.ref
+}
+
+func (row professionalRemoteBranchRow) indent() float32 {
+	if row.flat {
+		return 0
+	}
+	return float32(12 * strings.Count(row.ref, "/"))
 }
 
 func professionalRemoteFolderKey(prefix string) string { return "\x00professional-remote/" + prefix }
@@ -39,7 +54,7 @@ func (a *app) buildProfessionalRemoteBranchRows(entries []remoteBranchEntry) []p
 	rows := make([]professionalRemoteBranchRow, 0, len(refs))
 	if strings.TrimSpace(a.branchSearch) != "" || a.branchListFilterApplied.active() {
 		for _, ref := range refs {
-			rows = append(rows, professionalRemoteBranchRow{ref: ref})
+			rows = append(rows, professionalRemoteBranchRow{ref: ref, flat: true})
 		}
 		return rows
 	}
@@ -116,6 +131,7 @@ func (a *app) professionalRemoteBranchGroup(folded bool) {
 			if item.folder {
 				a.selectedBranch, a.selectedBranchRow = -1, -1
 				a.selectedRemoteRef = ""
+				a.showRenameForm = false
 				return
 			}
 			if _, index, ok := a.professionalRemoteBranchEntry(item.ref); ok {
@@ -131,10 +147,7 @@ func (a *app) professionalRemoteBranchGroup(folded bool) {
 			}
 		}
 		list := a.keyboardList(state, rows, func(item professionalRemoteBranchRow) string {
-			if item.folder {
-				return "folder:" + item.ref + ":" + strconv.FormatBool(item.closed) + ":" + strconv.Itoa(item.count)
-			}
-			return "branch:" + item.ref
+			return item.key()
 		}, func(item professionalRemoteBranchRow, row ui.ListRow) {
 			services := currentServices()
 			label := item.ref
@@ -142,7 +155,7 @@ func (a *app) professionalRemoteBranchGroup(folded bool) {
 				label += "/"
 			}
 			element := ui.Row().Label(label).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
-				s.Padding(3, float32(6+12*strings.Count(item.ref, "/"))))
+				s.Padding(3, 6, 3, 6+item.indent()))
 			element.Children(func() {
 				if item.folder {
 					arrow := chevronDownIcon
@@ -155,10 +168,10 @@ func (a *app) professionalRemoteBranchGroup(folded bool) {
 					ui.Icon(remotesIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 				}
 				name := item.ref
-				if strings.TrimSpace(a.branchSearch) == "" && !a.branchListFilterApplied.active() {
+				if !item.flat {
 					name = name[strings.LastIndex(name, "/")+1:]
 				}
-				ui.Text(name).Style(s.Grow(1), s.SingleLine(true)).Tooltip(item.ref)
+				ui.Text(name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(item.ref)
 				if item.folder {
 					ui.Text(strconv.Itoa(item.count)).Style(s.TextColor(s.Palette.TextMuted))
 				}

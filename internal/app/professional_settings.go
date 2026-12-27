@@ -165,6 +165,9 @@ func (a *app) professionalSettingsSubpagePage(items []settingsTabSubpage, body f
 						return a.settingsUI.page == page
 					})
 					button.Style(s.Height(32), s.Padding(0, 12), s.NoShrink(true))
+					if page == professionalSettingsPageKeyboard {
+						revealSetting(button, "Keyboard shortcuts")
+					}
 					button.OnClick(handler(func() { a.selectSettingsTabPage(page) }))
 				}
 			})

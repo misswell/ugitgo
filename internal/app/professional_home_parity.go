@@ -18,7 +18,8 @@ const (
 	professionalHomeActionHeight    float32 = 36
 	professionalHomeActionGap       float32 = 20
 	professionalHomeRowHeight       float32 = 31
-	professionalHomeListHeight      float32 = 322
+	professionalHomePageRows                = 10
+	professionalHomeListHeight      float32 = professionalHomePageRows * professionalHomeRowHeight
 	professionalManagerHeaderHeight float32 = 50
 	professionalManagerSidebarWidth float32 = 140
 	professionalManagerButtonWidth  float32 = 100
@@ -376,16 +377,25 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 				})
 			})
 
-			ui.Text(live(func() string {
-				a.syncRecent()
-				a.syncProfessionalRecent(home)
-				count := len(a.professionalRecentOrder(home))
-				label := "%d folders"
-				if count == 1 {
-					label = "%d folder"
-				}
-				return trf(label, count)
-			})).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+			// Keep the entire list scrollable and reachable by arrow keys.
+			count := ui.NewMemo(live(func() int { return len(a.professionalRecentOrder(home)) }))
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(func() string {
+					if count.Get() == 1 {
+						return trf("%d folder", 1)
+					}
+					return trf("%d folders", count.Get())
+				}).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+				ui.Show(func() bool { return count.Get() > professionalHomePageRows }, func() {
+					navButton(tr("More")).Tooltip(tr("Repository manager")).OnClick(handler(func() {
+						favorites := home.recentView.Peek() == professionalRecentFavorites
+						a.openProfessionalManager(home, professionalManagerOpen)
+						if favorites {
+							a.selectProfessionalOpenView(home, professionalOpenFavorites)
+						}
+					}))
+				})
+			})
 		})
 
 		if wide {
@@ -407,16 +417,16 @@ func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip st
 				return s.Of(s.TextColor(t.TextMuted), s.Hover(s.TextColor(t.Text)))
 			}))
 	button.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
-			ui.Text(tr(label)).Style(s.Width(s.Fill), s.MinWidth(0), s.TextAlign(s.Center),
-				s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"))
-			ui.Box().Style(s.Width(s.Fill), s.Height(2), restyled(func(t *ui.Theme) s.Attr {
+		ui.Text(tr(label)).Style(s.Width(s.Fill), s.MinWidth(0), s.TextAlign(s.Center),
+			s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"))
+		// Keep the selection indicator out of the label's centering calculation.
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(2), s.Right(2), s.Bottom(0),
+			s.Height(2), restyled(func(t *ui.Theme) s.Attr {
 				if active() {
 					return s.Background(t.Accent)
 				}
 				return s.Background(s.Transparent)
 			}))
-		})
 	})
 	button.OnClick(handler(func() {
 		home.recentView.Set(view)

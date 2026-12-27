@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/ugitgo/releases"><img alt="ugitgo v0.1.6 预览版" src="https://img.shields.io/badge/ugitgo-v0.1.6%20preview-2f81f7"></a>
+  <a href="https://github.com/misswell/ugitgo/releases"><img alt="ugitgo v0.1.7 预览版" src="https://img.shields.io/badge/ugitgo-v0.1.7%20preview-2f81f7"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
   <img alt="预览平台：macOS" src="https://img.shields.io/badge/platform-macOS%20preview-8957e5">
   <img alt="Go" src="https://img.shields.io/badge/built%20with-Go-00add8">
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/ugitgo/releases"><b>ugitgo v0.1.6 预览版</b></a> ·
+  <a href="https://github.com/misswell/ugitgo/releases"><b>ugitgo v0.1.7 预览版</b></a> ·
   <a href="#安装">安装</a> ·
   <a href="#ugitgo-与-lazygit">与 Lazygit 的关系</a> ·
   <a href="#功能">功能</a> ·
@@ -41,10 +41,11 @@ ugitgo 是 Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌�
 
 提交图、按行暂存、在差异旁解决冲突、评审 PR，代码编辑器和终端都在同一个窗口里。
 
-## ugitgo v0.1.6 预览版
+## ugitgo v0.1.7 预览版
 
-`misswell/ugitgo` fork 的 v0.1.6 为 macOS 预览版。测试结果和安装包请查看对应的 GitHub Actions 和 Releases。专业布局以本机可用的 UGit 5.56.0 Community 工作流为对照，经典布局和原有高级工具继续保留。
+`misswell/ugitgo` fork 的 v0.1.7 为 macOS 预览版。测试结果和安装包请查看对应的 GitHub Actions 和 Releases。专业布局以本机可用的 UGit 5.56.0 Community 工作流为对照，经典布局和原有高级工具继续保留。
 
+- **本版改进**。新配置默认使用深色直角控件和细边框，升级保留已保存的外观。对齐标签栏图标和目录树文件名。变更面板缩窄后仍可使用搜索、筛选和提交选项。手动编辑冲突标记后，行内操作与冲突计数同步更新。 目录树可直接搜索折叠目录中的文件。分支比较支持拖动分隔条，零变更时保留过滤入口。[查看逐页对照](docs/ugitgo-review-CN.md)
 - **GitHub 克隆**。添加 github.com 并登录后，在仓库管理页搜索并单击仓库，核对分支或标签与目标目录，点击确定。更多选项中可设置 SSH、浅克隆、单分支、别名和分组。HTTPS 私有仓库克隆可读取 Git 或环境中不含凭据的代理地址。SSH 使用本机 SSH 配置。
 - **预览范围**。支持打开本地、SSH、容器与 jj 工作区，使用编辑器、终端和钩子，查看变更与历史，在经典或专业布局中分块暂存并提交，处理冲突，比较分支以及 CSV、TSV、XLSX 表格，并显式启用运行期定时任务。
 - **合并安全**。仅本地 Git 普通合并且恰好剩余一个冲突时，可由用户为当前合并主动勾选自动本地提交，默认关闭；钩子与安全检查仍生效，不自动推送。无法确认条件或安全性时，检查暂存内容并手动提交。
@@ -74,7 +75,7 @@ Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 
 ## 功能
 
-下方表格与工作流继承自上游 lazygitGo，描述共享代码库；本次 v0.1.6 预览范围以上文为准。
+下方表格与工作流继承自上游 lazygitGo，描述共享代码库；本次 v0.1.7 预览范围以上文为准。
 
 | 范围 | 你可以做什么 |
 | --- | --- |
@@ -211,13 +212,13 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 ## 安装
 
-请从本项目的 [Releases](https://github.com/misswell/ugitgo/releases) 手动下载 v0.1.6 macOS 预览版，并核对对应附件和校验信息。[Latest](https://github.com/misswell/ugitgo/releases/latest) 指向稳定版，预览版可能出现在 Releases。应用不会自动下载或安装更新。
+请从本项目的 [Releases](https://github.com/misswell/ugitgo/releases) 手动下载 v0.1.7 macOS 预览版，并核对对应附件和校验信息。[Latest](https://github.com/misswell/ugitgo/releases/latest) 指向稳定版，预览版可能出现在 Releases。应用不会自动下载或安装更新。
 
 使用前请安装 [Git](https://git-scm.com/)。要使用 Jujutsu 仓库，还需安装 [jj](https://github.com/jj-vcs/jj)。如需自行编译，见[从源码构建](#从源码构建)。
 
 然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，点击 **打开容器** 操作 Docker 或 Podman 里的仓库（[详情（英文）](docs/guide.md#repositories-in-containers)），或在首页点击 **克隆**。在终端里用 `ugitgo .` 可以在已运行的窗口中打开目录；应用会在权限允许时安装该命令（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
 
-> **兼容性。** [版本与能力验证范围](docs/verification.md#version-and-capability-evidence)来自上游且属于历史记录，只适用于日志中记录的 Git 和 SSH 版本；**Git 2.32 目前尚未验证。** 其他平台不属于本次 v0.1.6 macOS 预览范围。
+> **兼容性。** [版本与能力验证范围](docs/verification.md#version-and-capability-evidence)来自上游且属于历史记录，只适用于日志中记录的 Git 和 SSH 版本；**Git 2.32 目前尚未验证。** 其他平台不属于本次 v0.1.7 macOS 预览范围。
 
 ## 键盘优先
 
@@ -244,7 +245,7 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 ## 文档
 
-以下内容与本次 v0.1.6 预览分开保存，属于上游或历史参考。
+以下内容与本次 v0.1.7 预览分开保存，属于上游或历史参考。
 
 | | |
 | --- | --- |
@@ -256,7 +257,7 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 ## 从源码构建
 
-以下跨平台命令继承自上游；v0.1.6 的交付目标是 macOS 预览版。
+以下跨平台命令继承自上游；v0.1.7 的交付目标是 macOS 预览版。
 
 需要 Go **1.27.3** 和 Git。Linux 安装包依赖 GTK 3 与 AppIndicator。
 

@@ -53,9 +53,8 @@ func (a *app) professionalFileToolsPage() {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	settingsNote(tr(fileToolScope), 1)
-	for _, merge := range []bool{false, true} {
-		a.fileToolTable(merge, busy)
-	}
+	a.fileToolTable(true, busy)
+	a.fileToolTable(false, busy)
 	ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
 		navPrimaryButton(tr("Open")).Label(tr("Open selected change")).Tooltip(tr("Open selected change")).
 			Disabled(func() bool { return busy.Get() || merged.Get() != nil }).OnClick(handler(func() {

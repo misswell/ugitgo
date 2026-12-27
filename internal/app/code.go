@@ -738,7 +738,7 @@ func (a *app) requestCodeFiles() {
 			a.code.filesTruncated = filesTruncated
 			if err != nil {
 				a.code.filesError = safeError(err)
-				return a.workspaceTab == sectionCode
+				return a.workspaceTab == sectionCode || (a.professionalWorkspace.treeOpen && a.professionalWorkspace.tree.search.query != "")
 			}
 			if remote && plain {
 				a.code.extraDirectories = nil
@@ -781,7 +781,7 @@ func (a *app) requestCodeFiles() {
 				a.code.searchAfterFiles = false
 				a.beginCodeSearch()
 			}
-			return a.workspaceTab == sectionCode
+			return a.workspaceTab == sectionCode || (a.professionalWorkspace.treeOpen && a.professionalWorkspace.tree.search.query != "")
 		})
 	}()
 }

@@ -70,12 +70,23 @@ func (a *app) professionalChangesToolbar() {
 		s.Background(s.Palette.Background))
 	size := toolbar.Size()
 	wide := func() bool { return size.Get().Width >= 980 }
+	// Keep the search field mounted while dragging the divider. On narrow
+	// panes the trailing actions move below it, leaving room for both arrows.
+	stacked := func() bool { return size.Get().Width < 260 }
+	compact := live(func() bool {
+		width := size.Get().Width
+		return width < 320 || width < 360 && strings.TrimSpace(a.fileSearch) != ""
+	})
+	toolbar.Style(s.When(compact, s.Gap(3), s.Padding(0, 4)),
+		s.When(stacked, s.Height(2*professionalChangesToolbarHeight), s.Padding(0, 4, professionalChangesToolbarHeight, 4)))
 	toolbar.Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true), s.When(wide, s.Width(s.Percent(47)))).Children(func() {
 			ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-			ui.Text(tr("Changes")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+			ui.Show(func() bool { return size.Get().Width >= 320 }, func() {
+				ui.Text(tr("Changes")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+			})
 			ui.Show(live(func() bool {
-				return len(a.snapshot.Files) > 0 && (size.Get().Width >= 400 || strings.TrimSpace(a.fileSearch) == "")
+				return len(a.snapshot.Files) > 0 && (size.Get().Width >= 400 || size.Get().Width >= 180 && strings.TrimSpace(a.fileSearch) == "")
 			}), func() {
 				count := func() int { return len(a.snapshot.Files) }
 				pillBadge(live(func() string {
@@ -102,10 +113,16 @@ func (a *app) professionalChangesToolbar() {
 		field := searchField(bind(&a.fileSearch))
 		field.Placeholder(tr("Search files"))
 		a.sectionSearch[sectionChanges] = recordedField(field.Element).Label(tr("Search files")).
-			Style(s.Width(190), s.MinWidth(80), s.Shrink(1))
+			Style(s.Width(190), s.MinWidth(80), s.Shrink(1), s.When(stacked, s.MinWidth(72), s.Grow(1)))
 		a.searchNavigationButtons(live(func() bool { return strings.TrimSpace(a.fileSearch) != "" }))
-		a.changesFilterPopover()
-		a.changesHeaderActions(busy, func() bool { return !wide() })
+		ui.Row().Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(6),
+			s.MinWidth(3*iconButtonWidth+iconButtonGap+6),
+			s.When(compact, s.Gap(3)),
+			s.When(stacked, s.Position(s.Absolute), s.Left(4), s.Right(4), s.Bottom(0), s.Height(professionalChangesToolbarHeight)),
+		).Children(func() {
+			a.changesFilterPopover()
+			a.changesHeaderActions(busy, func() bool { return !wide() })
+		})
 	})
 }
 
@@ -288,8 +305,16 @@ func (a *app) professionalChangesBody(window *ui.Context) {
 	}), func(state layout) {
 		switch {
 		case state.empty:
-			a.changesEmptyPane(ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
-				ui.Text(tr("Working tree clean")).Style(s.TextColor(s.Palette.TextMuted))
+			// Keep the keyboard pane and the timed undo hint even when both
+			// sections are folded. Other workflows keep their own empty state.
+			empty := a.changesEmptyPane(ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center)))
+			empty.Children(func() {
+				if state.pendingIndependent {
+					a.professionalChangeSectionsBody(a.changeSectionsOf(a.changeRows), window)
+				}
+				if !state.pendingIndependent || !state.workOpen {
+					ui.Text(tr("Working tree clean")).Style(s.TextColor(s.Palette.TextMuted))
+				}
 				if record, ok := a.latestUndoableRecord(); ok && record.FinishedAt != 0 {
 					remaining := undoHintWindow - time.Since(time.Unix(record.FinishedAt, 0))
 					if remaining > 0 {
@@ -325,6 +350,18 @@ func (a *app) professionalChangeSectionsBody(sections changeSections, window *ui
 	host := ui.Column().Label(tr("Changes sections")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(8))
 	host.Children(func() {
 		pendingTitle := a.professionalPendingSectionTitle()
+		work := func() {
+			if len(a.snapshot.Files) == 0 {
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+					a.changeHeaderRow("Changes", nil, func() int { return 0 }, true, changeSectionChanges)
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Text(tr("Working tree clean")).Style(s.TextColor(s.Palette.TextMuted))
+					})
+				})
+				return
+			}
+			a.changeSectionView("Changes", nil, &a.fileList, true, changeSectionChanges, true, &professionalChangeSelection)
+		}
 		switch {
 		case !a.changesExpanded && !a.stagedExpanded:
 			a.changeSectionView("Changes", nil, &a.fileList, false, changeSectionChanges, false, &professionalChangeSelection)
@@ -333,10 +370,10 @@ func (a *app) professionalChangeSectionsBody(sections changeSections, window *ui
 			a.changeSectionView("Changes", nil, &a.fileList, false, changeSectionChanges, false, &professionalChangeSelection)
 			a.changeSectionView(pendingTitle, nil, &a.stagedList, true, changeSectionStaged, true, &professionalChangeSelection)
 		case !a.stagedExpanded:
-			a.changeSectionView("Changes", nil, &a.fileList, true, changeSectionChanges, true, &professionalChangeSelection)
+			work()
 			a.changeSectionView(pendingTitle, nil, &a.stagedList, false, changeSectionStaged, false, &professionalChangeSelection)
 		default:
-			a.professionalChangesSplit(window)
+			a.professionalChangesSplit(window, work)
 		}
 	})
 }
@@ -379,7 +416,7 @@ func (a *app) professionalPendingMoveButton(fromPending bool, count func() int) 
 	})
 }
 
-func (a *app) professionalChangesSplit(window *ui.Context) {
+func (a *app) professionalChangesSplit(window *ui.Context, work func()) {
 	host := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 	size := host.Size()
 	host.Children(func() {
@@ -406,14 +443,14 @@ func (a *app) professionalChangesSplit(window *ui.Context) {
 			next := a.changesTopHeight
 			if a.changesTopAuto {
 				next = now.height / 2
-				if now.changes > 0 {
+				if now.changes > 0 || a.professionalPendingIndependent() {
 					// UGit's Default group occupies a row above the top list.
 					// Splitting the content equally gives that placeholder half
 					// its height back to the upper pane.
 					next += professionalDefaultGroupHeight / 2
 				}
 			}
-			if limit, known := changeTopLimit(theme, now.height, now.changes, row); known {
+			if limit, known := changeTopLimit(theme, now.height, now.staged, row); known {
 				limit = max(limit, topMin)
 				next = min(max(next, topMin), limit)
 			}
@@ -423,10 +460,7 @@ func (a *app) professionalChangesSplit(window *ui.Context) {
 				redraw()
 			}
 		})
-		paneSplitVerticalInCardLined(&a.changesTopHeight,
-			func() {
-				a.changeSectionView("Changes", nil, &a.fileList, true, changeSectionChanges, true, &professionalChangeSelection)
-			},
+		paneSplitVerticalInCardLined(&a.changesTopHeight, work,
 			func() {
 				a.changeSectionView(a.professionalPendingSectionTitle(), nil, &a.stagedList, true, changeSectionStaged, true, &professionalChangeSelection)
 			}).Style(s.Grow(1), s.MinHeight(0))
@@ -434,7 +468,12 @@ func (a *app) professionalChangesSplit(window *ui.Context) {
 }
 
 func (a *app) professionalStashEntry() {
-	navButtonBase().Label(tr("Stashed Changes")).Tooltip(tr("Open stashed changes")).
+	navButtonBase().Label(tr("Stashed Changes")).Tooltip(live(func() string {
+		if a.professionalChangesStashOpen {
+			return tr("Return to diff")
+		}
+		return tr("Open stashed changes")
+	})).
 		Style(s.Width(s.Fill), s.Height(professionalStashEntryHeight), s.NoShrink(true), s.Align(s.Center), s.Gap(8),
 			s.Padding(0, 8), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		OnClick(handler(a.toggleProfessionalChangesStash)).Children(func() {

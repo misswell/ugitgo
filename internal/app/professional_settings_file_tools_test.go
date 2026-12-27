@@ -24,6 +24,9 @@ func TestProfessionalSettingsFileToolsNavigationAndCancel(t *testing.T) {
 			t.Errorf("missing %q", label)
 		}
 	}
+	if professionalButtonBounds(t, tester, "Add merge tool").Y >= professionalButtonBounds(t, tester, "Add diff tool").Y {
+		t.Fatal("merge tools must appear before diff tools")
+	}
 	for _, label := range []string{"Add diff tool", "Add merge tool"} {
 		clickProfessionalButton(t, tester, label)
 		finishFrames(tester)

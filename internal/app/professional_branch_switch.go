@@ -22,6 +22,7 @@ type professionalBranchSwitchState struct {
 type professionalBranchSwitchItem struct {
 	Branch       repository.Branch
 	TipUnix      int64
+	Current      bool
 	Elsewhere    bool
 	WorktreePath string
 }
@@ -40,6 +41,7 @@ func (a *app) professionalBranchSwitchHead() string {
 
 func (a *app) professionalBranchSwitchItems() []professionalBranchSwitchItem {
 	query := strings.ToLower(strings.TrimSpace(a.professionalBranchSwitch.query))
+	head := a.professionalBranchSwitchHead()
 	items := make([]professionalBranchSwitchItem, 0, len(a.snapshot.Branches))
 	for _, branch := range a.snapshot.Branches {
 		if branch.Name == "" || branch.DetachedHead {
@@ -50,6 +52,7 @@ func (a *app) professionalBranchSwitchItems() []professionalBranchSwitchItem {
 		}
 		item := professionalBranchSwitchItem{
 			Branch:    branch,
+			Current:   branch.Name == head,
 			Elsewhere: a.professionalBranchCheckedOutElsewhere(branch.Name),
 		}
 		if tip, ok := a.branchTips[branch.Name]; ok && a.branchTipsSeq == a.snapshotSeq {
@@ -57,9 +60,12 @@ func (a *app) professionalBranchSwitchItems() []professionalBranchSwitchItem {
 		}
 		// A filtered history need not start at HEAD. Only use a commit
 		// already in memory when its identity is known.
-		if item.TipUnix == 0 && branch.Head && a.snapshot.HeadHash != "" && len(a.snapshot.Commits) > 0 {
-			if commit := a.snapshot.Commits[0]; commit.Hash == a.snapshot.HeadHash {
-				item.TipUnix = commit.UnixTimestamp
+		if item.TipUnix <= 0 && branch.Name == head && a.snapshot.HeadHash != "" {
+			for _, commit := range a.snapshot.Commits {
+				if commit.Hash == a.snapshot.HeadHash {
+					item.TipUnix = commit.UnixTimestamp
+					break
+				}
 			}
 		}
 		if item.Elsewhere {
@@ -345,8 +351,16 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 				Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Column().Role(ui.RoleListBox).Label(tr("Local branches")).
 					Style(s.Width(s.Fill), s.Gap(4), s.NoShrink(true)).Children(func() {
-					ui.For(items, func(item professionalBranchSwitchItem) string {
-						return item.Branch.Name
+					// Tip reads can finish after the popover opens. Rebuild the
+					// affected row when its timestamp or checkout state changes.
+					type rowKey struct {
+						name, worktree string
+						tip            int64
+						current, away  bool
+					}
+					ui.For(items, func(item professionalBranchSwitchItem) rowKey {
+						return rowKey{item.Branch.Name, item.WorktreePath, item.TipUnix,
+							item.Current, item.Elsewhere}
 					}, a.professionalBranchSwitchRow)
 				})
 			})
@@ -390,8 +404,7 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 	branch := item.Branch
 	display := branchDisplay(branch)
-	head := a.professionalBranchSwitchHead()
-	current := head != "" && branch.Name == head
+	current := item.Current
 	selected := liveBool(func() bool { return a.professionalBranchSwitch.selected == branch.Name })
 	unavailable := current || item.Elsewhere
 	tip := trf("Switch to %s", display)

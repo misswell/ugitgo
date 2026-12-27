@@ -411,8 +411,11 @@ func TestParityCompareRefsModesFilesCommitsTreeAndOptions(t *testing.T) {
 	waitParityCompareWindow(t, window, child, "the exact comparison", func() bool {
 		return !host.state.filesLoading && host.state.mode == compareModeExact &&
 			len(host.state.files) == 2 && host.state.commits.loaded &&
-			host.state.commits.diffState != nil && !host.state.commits.diffLoading
+			host.state.diffState != nil && !host.state.diffLoading
 	})
+	if host.effectiveTab() != compareTabFiles || calls.has("commit-files:side1234567") {
+		t.Fatal("the first comparison should show files before reading individual commits")
+	}
 	if !calls.has("compare-commits:main:feature:"+strconv.Itoa(repository.CompareCommitsLimit)) ||
 		!calls.has("compare-files:main:feature:false:3") {
 		t.Fatal("Exact difference did not read main to feature")
@@ -420,6 +423,12 @@ func TestParityCompareRefsModesFilesCommitsTreeAndOptions(t *testing.T) {
 
 	if err := child.Click("Branch changes"); err != nil {
 		t.Fatalf("click Branch changes: %v", err)
+	}
+	waitParityCompareWindow(t, window, child, "branch file results", func() bool {
+		return !host.state.filesLoading && host.state.diffState != nil && host.state.commits.loaded
+	})
+	if err := child.Click("Only in feature · 1"); err != nil {
+		t.Fatalf("switch from files to commits: %v", err)
 	}
 	waitParityCompareWindow(t, window, child, "the branch comparison", func() bool {
 		return !host.state.filesLoading && host.state.mode == compareModeBranch &&
@@ -461,7 +470,9 @@ func TestParityCompareRefsModesFilesCommitsTreeAndOptions(t *testing.T) {
 		t.Fatal("expanding the commit directory did not restore its child")
 	}
 
-	host.tabSig.Set(int(compareTabFiles))
+	if err := child.Click("Files · 2"); err != nil {
+		t.Fatalf("return to comparison files: %v", err)
+	}
 	waitParityCompareWindow(t, window, child, "the file comparison", func() bool {
 		return host.effectiveTab() == compareTabFiles && len(host.state.files) == 2 &&
 			host.state.diffState != nil && !host.state.diffLoading

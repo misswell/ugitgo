@@ -122,3 +122,67 @@ func TestOverviewWorkingTreeCardKeepsItsHeight(t *testing.T) {
 		}
 	}
 }
+
+// The overview page can scroll, but its working-tree chart cannot. Every bar
+// must therefore fit in the card itself, even in the equal-height grid.
+func TestOverviewWorkingTreeBarsFitInsideCard(t *testing.T) {
+	for _, test := range []struct {
+		width, height int
+		fontSize      float64
+		conflicts     bool
+	}{{940, 600, 0, false}, {1280, 800, 0, false}, {940, 600, 18, true}, {1280, 720, 18, true}} {
+		t.Run(fmt.Sprintf("%dx%d font %g conflicts %t", test.width, test.height, test.fontSize, test.conflicts), func(t *testing.T) {
+			h, _ := menuTestAppWithCalls(t)
+			h.app.setWorkspaceTab(sectionOverview)
+			h.app.cockpit.workPie = false
+			if test.fontSize > 0 {
+				h.app.settings.FontSize = test.fontSize
+			}
+			if test.conflicts {
+				h.app.snapshot.Files = append(h.app.snapshot.Files, repository.File{Path: "conflict.txt", HasMergeConflicts: true})
+			}
+			h.tester.Resize(float32(test.width), float32(test.height))
+			for range 4 {
+				h.refresh()
+			}
+			var card ui.Rect
+			for range 80 {
+				for _, node := range h.tester.AccessAll() {
+					if node.Role == ui.RoleGroup && node.Name == tr("Working tree") {
+						card = node.Bounds
+						break
+					}
+				}
+				if card.W > 0 && card.Y >= 0 && card.Y+card.H <= float32(test.height)-25 {
+					break
+				}
+				h.tester.Scroll(ui.Point{X: float32(test.width) / 2, Y: float32(test.height) / 2}, 0, 25)
+				h.refresh()
+			}
+			if card.W <= 0 || card.Y < 0 || card.Y+card.H > float32(test.height)-25 {
+				t.Fatalf("could not scroll the card fully into view: %+v", card)
+			}
+			labels := []string{"Staged", "Untracked", "Modified"}
+			if test.conflicts {
+				labels = append(labels, "Conflicts")
+			}
+			for _, label := range labels {
+				found := false
+				for _, node := range h.tester.AccessAll() {
+					b := node.Bounds
+					if node.Role != ui.RoleText || node.Name != tr(label) || b.X < card.X || b.X >= card.X+card.W || b.Y < card.Y {
+						continue
+					}
+					found = true
+					if node.Offscreen || b.H <= 0 || b.Y+b.H > card.Y+card.H-1 {
+						t.Errorf("%s clipped by working-tree card: card=%+v label=%+v", label, card, b)
+					}
+					break
+				}
+				if !found {
+					t.Errorf("missing %s in working-tree card %+v", label, card)
+				}
+			}
+		})
+	}
+}

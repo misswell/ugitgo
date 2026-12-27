@@ -542,8 +542,9 @@ func (s *tableComparePageState) statusView() {
 		ui.Column().Style(style.Width(style.Fill), style.Padding(10, 12), style.Background(style.Palette.Danger.Alpha(0.1)),
 			style.BorderWidth(1), style.BorderColor(style.Palette.Danger.Alpha(0.4)),
 			themed(func(t *ui.Theme) style.Attr { return style.Radius(t.Radius) })).Children(func() {
-			ui.Text(live(func() string { return tableCompareProblemText(s.problem.Get()) })).
+			message := ui.Text(live(func() string { return tableCompareProblemText(s.problem.Get()) })).
 				Selectable().Style(style.TextColor(style.Palette.Danger))
+			message.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		})
 	})
 	ui.Show(liveBool(func() bool { return s.exportProblem.Get().Kind != tableCompareProblemNone }), func() {
@@ -616,6 +617,8 @@ func (s *tableComparePageState) resultView(report *tableCompareReport, showUncha
 		columns := tableCompareTableColumns(report)
 		ui.Table(rows, func(row tableCompareRow) int { return row.Index }, columns, func(row tableCompareRow, column int) {
 			tableCompareCellView(report, row, column)
+		}).HeaderCell(func(cell ui.Element, column int) {
+			cell.Tooltip(columns[column].Title)
 		}).Style(style.Width(style.Fill), style.Height(420), style.NoShrink(true))
 	})
 }
@@ -635,9 +638,9 @@ func tableCompareVisibleRows(report *tableCompareReport, showUnchanged bool) []t
 
 func tableCompareTableColumns(report *tableCompareReport) []ui.TableColumn {
 	columns := []ui.TableColumn{
-		{Title: tr("Source row"), ID: "source-row", Width: 78},
-		{Title: tr("Target row"), ID: "target-row", Width: 78},
-		{Title: tr("Difference"), ID: "change", Width: 118},
+		{Title: tr("Source row"), ID: "source-row", Width: 110},
+		{Title: tr("Target row"), ID: "target-row", Width: 110},
+		{Title: tr("Difference"), ID: "change", Width: 140},
 	}
 	for _, column := range report.Columns {
 		index := strconv.Itoa(column.Index)
@@ -698,7 +701,7 @@ func tableCompareCellView(report *tableCompareReport, row tableCompareRow, colum
 	if tooltip := tableCompareTooltipText(value); tooltip != "" {
 		text.Tooltip(tooltip)
 	}
-	attrs := []style.Attr{style.SingleLine(true)}
+	attrs := []style.Attr{style.MinWidth(0), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…")}
 	if color, highlight := tableCompareCellHighlight(row, dataColumn, target); highlight {
 		attrs = append(attrs, style.Background(color.Alpha(0.14)))
 	}

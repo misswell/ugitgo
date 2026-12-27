@@ -346,6 +346,8 @@ type compareWindowHost struct {
 	closed        bool
 	commitDiffSeq uint64
 
+	listWidth, listHeightPercent *ui.Signal[float32]
+
 	uiRev               *ui.Signal[int]
 	resultsRev          *ui.Signal[int]
 	listRev             *ui.Signal[int]
@@ -560,6 +562,8 @@ func (a *app) newCompareWindowHost(parentWidth, parentHeight int) (*compareWindo
 	}
 	h.setThemeSettings()
 	h.resetCommitState()
+	h.listWidth = ui.NewSignal(compareWindowFileListWidth)
+	h.listHeightPercent = ui.NewSignal(float32(34))
 	h.fromSig = ui.NewSignal(h.state.from)
 	h.toSig = ui.NewSignal(h.state.to)
 	h.searchSig = ui.NewSignal(h.state.fileSearch)
@@ -931,6 +935,8 @@ func (h *compareWindowHost) resetControls() {
 	h.cancelWork()
 	h.state.token++
 	h.state.from, h.state.to = h.defaultFrom, h.defaultTo
+	h.state.tab = compareTabFiles
+	h.state.listCollapsed, h.state.maxDiff = false, false
 	h.state.context = "3"
 	h.state.options = repository.DiffOptions{ContextLines: 3}
 	h.state.appliedFrom, h.state.appliedTo, h.state.appliedBase = "", "", ""
@@ -1045,6 +1051,9 @@ func (h *compareWindowHost) begin() {
 				h.setCompareCommits(comparison)
 			}
 			h.rebuildFileRows()
+			if h.state.selected < 0 || (h.effectiveTab() != compareTabFiles && len(h.shownCommits()) == 0) {
+				h.state.listCollapsed, h.state.maxDiff = false, false
+			}
 			h.syncDraftSignals()
 			h.publishResults()
 			if h.effectiveTab() == compareTabFiles {
@@ -1142,6 +1151,7 @@ func (h *compareWindowHost) setMode(mode compareMode) {
 		return
 	}
 	h.state.mode = mode
+	h.state.listCollapsed, h.state.maxDiff = false, false
 	h.handoffArmed = false
 	if h.state.appliedFrom != "" || h.state.filesLoading {
 		if h.state.filesLoading {
@@ -1182,7 +1192,6 @@ func (h *compareWindowHost) setFileSearch(query string) {
 	changed := h.rebuildFileRows()
 	h.publishList()
 	if changed {
-		h.clearFileDiff()
 		h.publishDiff()
 	}
 	if h.state.selected >= 0 && h.state.diffKey == "" && !h.state.diffLoading {
@@ -1537,8 +1546,7 @@ func (h *compareWindowHost) toggleMaximizeDiff() {
 }
 
 func (h *compareWindowHost) commitsAvailable() bool {
-	state := &h.state.commits
-	return state.loaded && len(state.comparison.Ahead)+len(state.comparison.Behind) > 0
+	return h.state.commits.loaded
 }
 
 func (h *compareWindowHost) shownCommits() []repository.Commit {
@@ -1569,17 +1577,9 @@ func (h *compareWindowHost) setCompareCommits(comparison repository.CommitCompar
 	state := &h.state.commits
 	state.loaded = true
 	state.comparison = comparison
-	switch {
-	case len(comparison.Ahead) > 0:
-		h.state.tab = compareTabAhead
-	case len(comparison.Behind) > 0:
-		h.state.tab = compareTabBehind
-	default:
-		h.state.tab = compareTabFiles
-	}
-	if h.state.tab != compareTabFiles {
-		state.selected = 0
-	}
+	// Keep the file tab on first load and the user's choice on refresh.
+	// A commit comparison with zero results is still a valid tab.
+	state.selected = 0
 }
 
 func (h *compareWindowHost) selectTab(tab compareTab) {
@@ -1587,6 +1587,7 @@ func (h *compareWindowHost) selectTab(tab compareTab) {
 		return
 	}
 	h.state.tab = tab
+	h.state.listCollapsed, h.state.maxDiff = false, false
 	h.state.commits.selected = 0
 	h.clearFileDiff()
 	h.resetCommitDiff()
@@ -1725,7 +1726,8 @@ func (h *compareWindowHost) requestCommitFiles(commit repository.Commit) {
 			}
 			h.rebuildCommitFileRows()
 			h.publishDiff()
-			if current.selectedFile >= 0 && current.selectedFile < len(files) {
+			if selected, ok := h.selectedCommit(); ok && selected.Hash == commit.Hash &&
+				current.selectedFile >= 0 && current.selectedFile < len(files) {
 				h.requestCommitFileDiff(commit, files[current.selectedFile])
 			}
 		})

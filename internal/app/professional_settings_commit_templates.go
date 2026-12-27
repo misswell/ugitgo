@@ -31,7 +31,7 @@ func (a *app) professionalCommitTemplateSettings() {
 	a.professionalCommitTemplateEditor("Personal template", "", a.settings.PersonalCommitTemplate)
 	ui.DynamicOn(live(func() string { return a.remoteWebRepositoryKey() }), func(root string) {
 		if root == "" {
-			settingsNote(tr("Open a Git repository to edit its template."), 1)
+			revealSetting(settingsNote(tr("Open a Git repository to edit its template."), 1), "Repository template")
 			return
 		}
 		a.professionalCommitTemplateEditor("Repository template", root, a.settings.RepositoryCommitTemplates[hostingBindingKey(root)])
@@ -44,7 +44,7 @@ func (a *app) professionalCommitTemplateEditor(label, root, initial string) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
 		field := textArea(draft)
-		recordedField(field.Element).Label(tr(label)).Style(s.Width(s.Fill), s.MinHeight(100), s.MaxHeight(180))
+		revealSetting(recordedField(field.Element).Label(tr(label)).Style(s.Width(s.Fill), s.MinHeight(100), s.MaxHeight(180)), label)
 		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
 			navButton(tr("Save")).Label(tr("Save") + " · " + tr(label)).OnClick(handler(func() {
 				value := draft.Peek()

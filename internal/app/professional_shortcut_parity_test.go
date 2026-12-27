@@ -232,3 +232,27 @@ func TestProfessionalMacBranchChooserWorksInNarrowWindow(t *testing.T) {
 		t.Fatal("Escape did not cancel the chooser")
 	}
 }
+
+func TestProfessionalMergeFilterClearsHiddenTarget(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.app.professionalShortcutChooseBranch(false)
+	h.refresh()
+	if !h.tester.Focused(tr("Search branches")) {
+		t.Fatal("expected branch filter focus")
+	}
+	h.tester.Type("FEAT")
+	h.refresh()
+	h.clickAndSettle(t, tr("Branch"))
+	h.tester.Key(0, ui.KeyDown)
+	h.tester.Key(0, ui.KeyEnter)
+	h.refresh()
+	if h.app.confirm == nil || h.app.confirm.disabled {
+		t.Fatal("matching branch was not selectable")
+	}
+	h.clickAndSettle(t, tr("Search branches"))
+	h.tester.Type("xyz")
+	h.refresh()
+	if h.app.confirm == nil || !h.app.confirm.disabled || calls.has("merge:feature") {
+		t.Fatal("hidden branch remained actionable")
+	}
+}

@@ -131,3 +131,20 @@ v0.1.0 预发布对应提交 `b1aed273`。该版本本地全量检查有六项�
 | 已在同一页勾选 SSH 再刷新 | 加载中不可提交，重获相同登录身份和有效仓库后恢复路径、引用和勾选。切换账号、仓库消失、协议不可用或读取失败时不复用旧选择。新页按全局偏好初始化 | TestGitHubPickerRefreshRestoresConfirmedDraft、TestGitHubPickerRefreshRejectsUnconfirmedDraft |
 | HTTPS 失败返回，切换 SSH | 保留选中项和路径，清除旧错误。SSH 与浅克隆并排，子模块选项和单分支选项可操作 | TestGitHubPickerFailedCloneRestoresSelectedRow、TestProfessionalGitHubOptionsSSHChangeClearsCloneError、TestProfessionalGitHubOptionsGrid |
 | 原生应用实测 | 从 github.com 登录列表选择同一私有仓库，分别使用 HTTPS 和 SSH 克隆到独立空目录。核对 origin 协议、HEAD、跟踪分支、索引、状态及打开后的分支栏。保持私有仓库只读，不公开仓库名、内容、提交或凭据 | 本机 UGit 与 ugitgo 实测另行记录。重新授权、多密钥和私有子模块需独立验收 |
+
+## v0.1.7 操作与布局回归
+
+沿用以上克隆、凭据隔离、冲突恢复及签名门禁。参照[分组验收记录](ugitgo-review-CN.md)，发布时区分原生观察、自动化测试和仍需实机复核的项目。
+
+| 触发条件 | 预期行为 | 回归入口 |
+| --- | --- | --- |
+| 最近列表超过十条，折叠恢复分组 | 更多保留筛选范围，折叠不清空选择 | TestProfessionalHomeMoreKeepsFilteredFavorites、TestProfessionalRestoreGroupsKeepSelectionAcrossLateLoad |
+| 从未展开的目录搜索，点结果后退出 | 按文件名匹配，定位父目录和文件，忽略版本库内部路径。直接取消不改变原目录展开状态 | TestProfessionalTreeSearchNestedFileAndEscape、TestProfessionalTreeSearchFiltersMetadataAndFolds、TestProfessionalWorkspaceRejectsNestedGitDirectories |
+| 列表和网格收到 Git 刷新，深目录挤占文件名 | 保留选中并更新状态，缩进有上限，同层名称对齐 | TestProfessionalWorkspaceSnapshotUpdatesListAndGrid、TestProfessionalWorkspaceTreeIndentFitsAvailableWidth、TestProfessionalWorkspaceAlignsSiblingNames |
+| 分支基点过滤、选择新工作树、合并目标被隐藏 | 不静默选中，不误改提交或完整引用，目标无效禁止继续 | TestProfessionalBranchCreateFilterAndWorktree、TestProfessionalBranchWorktreePreservesCommitBase、TestProfessionalMergeFilterClearsHiddenTarget |
+| 在历史页标签抽屉右键操作 | 以所点标签为目标，可打开远端表单，推送及删除仍需确认 | TestProfessionalTagDrawerActions、TestTagToolbarAndMenuConfirmActions |
+| 变更清空、缩窄或拖分隔条，手动编辑冲突 | 保留分组、搜索和提交操作。冲突行操作跟随标记更新 | TestProfessionalChangesCleanKeepsPendingHeaders、TestChangesToolbarAfterDividerDrag、TestProfessionalControlAlignment、TestConflict 系列 |
+| 历史排序、顶部插入提交、预览选项改变 | 泳道重算，按哈希保持预览，刷新所选文件差异 | TestProfessionalHistorySortReplacesMiddleLanes、TestProfessionalHistoryPreviewRestoresHashAfterPrepend、TestProfessionalHistoryPreviewReloadsOptionsForPinnedFile |
+| 分支比较无变更、交换方向、过滤与拖动 | 文件优先，空态不丢操作区，列表可缩放 | TestCompareWindowZeroFilesKeepsControlsAndSwap、TestCompareWindowFilterTreeAndResizableList |
+| 搜索特殊设置，表格路径缺失，定时任务修正输入 | 定位真实分组，显示校验错误，编辑后旧错误清除 | TestProfessionalSettingsSearchRevealsSpecialPages、TestProfessionalTableCompareMissingPathsScrollIntoView、TestProfessionalScheduleValidationFollowsDraft |
+| 全新用户目录启动，或从已有圆角配置升级 | 新配置采用 UGit Dark 直角和按钮边框，已有明确选项不被覆盖 | TestFreshProfessionalStyleAndSavedRoundedOverride、TestShellSurfaceIsSquareWithSquareCorners、TestShellSurfaceClipsAllWindowCorners |

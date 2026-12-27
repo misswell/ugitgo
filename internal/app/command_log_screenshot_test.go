@@ -114,13 +114,13 @@ func TestCommandLogScreenshots(t *testing.T) {
 		a, tester := newCommandLogVisualHarness(t, true, 1120, 780)
 		recordCommandLogVisualCommands(a)
 		a.openCommandLog()
-		saveScreenshot(t, dir, "command-log-wide-dark", tester)
+		saveDialogScreenshot(t, dir, "command-log-wide-dark", tester, "Command log")
 	})
 	t.Run("narrow-light", func(t *testing.T) {
 		a, tester := newCommandLogVisualHarness(t, false, 720, 780)
 		recordCommandLogVisualCommands(a)
 		a.openCommandLog()
-		saveScreenshot(t, dir, "command-log-narrow-light", tester)
+		saveDialogScreenshot(t, dir, "command-log-narrow-light", tester, "Command log")
 	})
 	t.Run("failed-light", func(t *testing.T) {
 		a, tester := newCommandLogVisualHarness(t, false, 1024, 760)
@@ -132,7 +132,7 @@ func TestCommandLogScreenshots(t *testing.T) {
 		redraw()
 		tester.Frame()
 		commandLogFilterChoice(t, tester, "Status filter", "Failed")
-		saveScreenshot(t, dir, "command-log-failed-light", tester)
+		saveDialogScreenshot(t, dir, "command-log-failed-light", tester, "Command log")
 	})
 	t.Run("second-page-dark", func(t *testing.T) {
 		a, tester := newCommandLogVisualHarness(t, true, 1120, 780)
@@ -152,6 +152,6 @@ func TestCommandLogScreenshots(t *testing.T) {
 		if a.commandLogLimit != 40 {
 			t.Fatalf("user scroll loaded %d records, want 40", a.commandLogLimit)
 		}
-		saveScreenshot(t, dir, "command-log-second-page-dark", tester)
+		saveDialogScreenshot(t, dir, "command-log-second-page-dark", tester, "Command log")
 	})
 }

@@ -165,7 +165,28 @@ func (a *app) professionalShortcutChooseBranch(rebase bool) {
 					redraw()
 				}
 			})
-			recordedInput(selectField(selection, names)).Label(tr("Branch"))
+			filter := ui.NewSignal("")
+			input := searchField(filter).Placeholder(tr("Filter branches"))
+			recordedField(input.Element).Label(tr("Search branches")).AutoFocus()
+			ui.Watch(filter.Get, func(value, previous string) {
+				if value != previous && !containsFold(selection.Peek(), strings.TrimSpace(value)) {
+					selection.Set(placeholder)
+				}
+			})
+			options := func() []string {
+				needle := strings.TrimSpace(filter.Get())
+				if needle == "" {
+					return names
+				}
+				filtered := []string{placeholder}
+				for _, name := range names[1:] {
+					if containsFold(name, needle) {
+						filtered = append(filtered, name)
+					}
+				}
+				return filtered
+			}
+			recordedInput(selectField(selection, options)).Label(tr("Branch"))
 		},
 		run: func() {
 			if !a.professionalShortcutBranchReady() || strings.TrimSpace(chosen) == "" || chosen == placeholder {

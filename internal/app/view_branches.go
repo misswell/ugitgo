@@ -73,17 +73,26 @@ func (a *app) branchFormModal() {
 	a.actionDialog(func() bool { return a.confirm == nil && a.showBranchForm }, 500, "Create Branch", closeForm, func(_, _ ui.Element) {
 		a.dialogHeader(branchIcon, tr("Create Branch"), func() string { return tr("Start a new branch from a local branch.") },
 			"Close branch form", closeForm)
+		professional := a.professionalShellActive()
+		newWorktree := false
+		baseFilter := ""
 		valid := func() bool {
-			return strings.TrimSpace(a.newBranchName) != "" && refNameProblem(a.newBranchName) == ""
+			return strings.TrimSpace(baseFilter) == "" && strings.TrimSpace(a.newBranchName) != "" && refNameProblem(a.newBranchName) == ""
+		}
+		create := func() {
+			if !valid() || a.actionBusy {
+				return
+			}
+			if newWorktree {
+				a.prepareProfessionalBranchWorktree()
+				return
+			}
+			a.beginCreateBranch()
 		}
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			mutedNote(tr("Branch name"))
 			input := textInput(bind(&a.newBranchName)).Placeholder(tr("feature/my-branch"))
-			input.OnSubmit(handler(func() {
-				if valid() {
-					a.beginCreateBranch()
-				}
-			}))
+			input.OnSubmit(handler(create))
 			recordedField(input.Element).Label(tr("Branch name")).AutoFocus()
 			fieldProblem(func() string { return refNameProblem(a.newBranchName) })
 			ui.Row().Style(s.Gap(6)).Children(func() {
@@ -102,12 +111,23 @@ func (a *app) branchFormModal() {
 				names = append([]string{a.newBranchBase}, names...)
 			}
 			recordedInput(selectField(bind(&a.newBranchBase), names)).Label(tr("Base branch")).Style(s.Grow(1))
+			if professional {
+				a.professionalBranchBaseFilter(&baseFilter)
+			}
 		})
+		if professional {
+			_, available := a.session.(repository.WorktreeSession)
+			recordedInput(ui.Checkbox(bind(&newWorktree), tr("New worktree"))).Disabled(!available)
+		}
 		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-			mutedNote(tr("The new branch starts at this branch and is checked out.")).Style(s.Grow(1), s.Shrink(1))
+			ui.Show(liveBool(func() bool { return newWorktree }), func() {
+				mutedNote(tr("Check out another branch beside this repository.")).Style(s.Grow(1), s.Shrink(1))
+			}, func() {
+				mutedNote(tr("The new branch starts at this branch and is checked out.")).Style(s.Grow(1), s.Shrink(1))
+			})
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
 			navPrimaryButton(tr("Create")).Label(tr("Create branch")).Disabled(liveBool(func() bool { return a.actionBusy || !valid() })).
-				OnClick(handler(a.beginCreateBranch))
+				OnClick(handler(create))
 		})
 	})
 }

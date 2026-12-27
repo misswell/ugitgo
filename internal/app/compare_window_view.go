@@ -434,18 +434,17 @@ func (h *compareWindowHost) resultsView() {
 
 func (h *compareWindowHost) fileResultsView() {
 	type shown struct {
-		loading, unread, commits, filesLoading bool
-		err                                    string
+		loading, unread, commits bool
+		err                      string
 	}
 	center := s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))
 	muted := s.TextColor(s.Palette.TextMuted)
 	ui.DynamicOn(compareLive(h, func() shown {
 		return shown{
-			loading:      h.state.filesLoading,
-			unread:       h.state.appliedFrom == "" && !h.state.filesLoading && h.state.filesError == "",
-			commits:      h.commitsAvailable(),
-			filesLoading: len(h.state.files) == 0,
-			err:          h.state.filesError,
+			loading: h.state.filesLoading,
+			unread:  h.state.appliedFrom == "" && !h.state.filesLoading && h.state.filesError == "",
+			commits: h.commitsAvailable(),
+			err:     h.state.filesError,
 		}
 	}), func(now shown) {
 		switch {
@@ -462,17 +461,20 @@ func (h *compareWindowHost) fileResultsView() {
 				h.actionTextButton("Try again", false, nil, h.begin)
 			})
 		case now.unread:
-			ui.Column().Style(center, s.Gap(6)).Children(func() {
-				ui.Text(h.liveText("Choose two refs, then Compare.")).Style(s.FontWeight(s.Bold))
-				help := "Use branch names, tags, commit hashes, or revisions such as HEAD~3."
-				if h.jj {
-					help = "Use bookmark names, change IDs, commit hashes, or revsets such as @--."
-				}
-				ui.Text(h.liveText(help)).Style(muted, s.TextAlign(s.Center))
-			})
-		case !now.commits && now.filesLoading:
-			ui.Column().Style(center).Children(func() {
-				ui.Text(h.liveText("No changes between these refs.")).Style(muted)
+			// Keep the list, filter and divider available before the first
+			// comparison. The hint lives in the empty detail pane.
+			window := ui.Current()
+			ui.DynamicOn(func() bool { return window.Size().Get().Width < compareWindowCompactWidth }, func(compact bool) {
+				h.splitResults(compact, h.fileListPane, func() {
+					ui.Column().Style(center, s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+						ui.Text(h.liveText("Choose two refs, then Compare.")).Style(s.FontWeight(s.Bold))
+						help := "Use branch names, tags, commit hashes, or revisions such as HEAD~3."
+						if h.jj {
+							help = "Use bookmark names, change IDs, commit hashes, or revsets such as @--."
+						}
+						ui.Text(h.liveText(help)).Style(muted, s.TextAlign(s.Center))
+					})
+				})
 			})
 		default:
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(8),
@@ -486,22 +488,11 @@ func (h *compareWindowHost) fileResultsView() {
 				} else {
 					h.summaryView()
 				}
-				type body struct {
-					tab     compareTab
-					noFiles bool
-				}
-				ui.DynamicOn(compareLive(h, func() body {
-					return body{tab: h.effectiveTab(), noFiles: len(h.state.files) == 0}
-				}), func(now body) {
-					switch {
-					case now.tab != compareTabFiles:
-						h.commitsView(ui.Current())
-					case now.noFiles:
-						ui.Column().Style(center).Children(func() {
-							ui.Text(h.liveText("No changes between these refs.")).Style(muted)
-						})
-					default:
+				ui.DynamicOn(compareLive(h, h.effectiveTab), func(tab compareTab) {
+					if tab == compareTabFiles {
 						h.filesLayout(ui.Current())
+					} else {
+						h.commitsView(ui.Current())
 					}
 				})
 			})
@@ -610,6 +601,20 @@ type compareWindowPaneFlags struct {
 	maximized, listCollapsed bool
 }
 
+// The child owns both divider positions. Rebuilding a result tab or
+// crossing the compact breakpoint must not reset the user's split.
+func (h *compareWindowHost) splitResults(compact bool, list, detail func()) {
+	var split *ui.SplitElement
+	if compact {
+		split = ui.SplitVerticalPercent(h.listHeightPercent, list, detail).Reset(34)
+		split.Limits(ui.SplitLimits{FirstMin: 110, SecondMin: 120})
+	} else {
+		split = ui.Split(h.listWidth, list, detail).Reset(compareWindowFileListWidth)
+		split.Limits(ui.SplitLimits{FirstMin: 210, SecondMin: 300})
+	}
+	split.Handle(8).Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
+}
+
 func (h *compareWindowHost) filesLayout(window *ui.Context) {
 	compact := func() bool {
 		return window.Size().Get().Width < compareWindowCompactWidth
@@ -618,35 +623,17 @@ func (h *compareWindowHost) filesLayout(window *ui.Context) {
 		ui.DynamicOn(compareLive(h, func() compareWindowPaneFlags {
 			return compareWindowPaneFlags{maximized: h.state.maxDiff, listCollapsed: h.state.listCollapsed}
 		}), func(pane compareWindowPaneFlags) {
-			switch {
-			case pane.maximized || pane.listCollapsed:
+			if pane.maximized || pane.listCollapsed {
 				h.fileDiffPane(compact)
-			case compact:
-				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(8),
-					s.Overflow(s.Clip)).Children(func() {
-					h.fileListPane(true)
-					ui.Divider().Style(s.Width(s.Fill))
-					h.fileDiffPane(true)
-				})
-			default:
-				ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(8),
-					s.Overflow(s.Clip)).Children(func() {
-					h.fileListPane(false)
-					ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border), s.NoShrink(true))
-					h.fileDiffPane(false)
-				})
+				return
 			}
+			h.splitResults(compact, h.fileListPane, func() { h.fileDiffPane(compact) })
 		})
 	})
 }
 
-func (h *compareWindowHost) fileListPane(compact bool) {
-	style := s.Of(s.Width(compareWindowFileListWidth), s.MinWidth(compareWindowFileListWidth),
-		s.MaxWidth(compareWindowFileListWidth), s.Height(s.Fill), s.MinHeight(0), s.Gap(7))
-	if compact {
-		style = s.Of(s.Width(s.Fill), s.Height(s.Percent(34)), s.MinHeight(110), s.MaxHeight(220),
-			s.MinWidth(0), s.Gap(7))
-	}
+func (h *compareWindowHost) fileListPane() {
+	style := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(7))
 	ui.Column().Style(style).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(5), s.MinWidth(0)).Children(func() {
 			ui.DynamicOn(compareLive(h, func() string { return h.text("Changed files") }), func(title string) {
@@ -656,7 +643,8 @@ func (h *compareWindowHost) fileListPane(compact bool) {
 			ui.Text(compareLive(h, func() string { return strconv.Itoa(len(h.state.files)) })).
 				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 			h.fileTreeToggleButton()
-			h.iconActionButton("Collapse list pane", "Collapse list pane", narrowIcon, nil, nil, h.toggleListCollapsed)
+			h.iconActionButton("Collapse list pane", "Collapse list pane", narrowIcon, nil,
+				func() bool { return h.selectedFileName() == "" }, h.toggleListCollapsed)
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
 			search := searchField(h.searchSig)
@@ -669,7 +657,12 @@ func (h *compareWindowHost) fileListPane(compact bool) {
 		})
 		ui.Show(compareLive(h, func() bool { return len(h.state.fileRows) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(h.liveText("No files match this filter")).Style(s.TextColor(s.Palette.TextMuted))
+				ui.Text(compareLive(h, func() string {
+					if len(h.state.files) == 0 {
+						return h.text("No changes between these refs.")
+					}
+					return h.text("No files match this filter")
+				})).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 			})
 		}, func() {
 			h.fileListView()
@@ -699,7 +692,15 @@ func (h *compareWindowHost) fileTreeToggleButton() ui.Element {
 			}
 			return s.Of(s.Background(s.Palette.Surface), s.TextColor(s.Palette.TextMuted))
 		}))
-	button.Children(func() { ui.Icon(folderIcon).Style(s.FontSize(13)) })
+	button.Children(func() {
+		ui.DynamicOn(compareLive(h, func() bool { return h.state.fileTree }), func(tree bool) {
+			icon := folderIcon
+			if tree {
+				icon = diffUnifiedIcon
+			}
+			ui.Icon(icon).Style(s.FontSize(13))
+		})
+	})
 	button.OnClick(handler(func() {
 		if !h.closed {
 			h.toggleFileTree()
@@ -824,6 +825,9 @@ func (h *compareWindowHost) fileDiffPane(compact bool) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	ui.DynamicOn(compareLive(h, h.selectedFileName), func(path string) {
 		if path == "" {
+			if len(h.state.fileRows) == 0 {
+				return
+			}
 			ui.Column().Style(center).Children(func() {
 				ui.Text(h.liveText("Select a file to see its diff.")).Style(muted)
 			})
@@ -837,6 +841,9 @@ func (h *compareWindowHost) fileDiffPane(compact bool) {
 			h.conflictControlsView()
 			if compact {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.MinWidth(0)).Children(func() {
+					if h.state.listCollapsed && !h.state.maxDiff {
+						h.iconActionButton("Expand list pane", "Expand list pane", widenIcon, nil, nil, h.toggleListCollapsed)
+					}
 					h.diffPathView(path, compact)
 					h.diffOptionsView()
 				})
@@ -1079,13 +1086,8 @@ func (h *compareWindowHost) commitHash(commit repository.Commit) string {
 	return commit.Hash[:min(len(commit.Hash), 7)]
 }
 
-func (h *compareWindowHost) commitListPane(compact bool) {
-	style := s.Of(s.Width(compareWindowFileListWidth), s.MinWidth(compareWindowFileListWidth),
-		s.MaxWidth(compareWindowFileListWidth), s.Height(s.Fill), s.MinHeight(0), s.Gap(7))
-	if compact {
-		style = s.Of(s.Width(s.Fill), s.Height(s.Percent(30)), s.MinHeight(100), s.MaxHeight(200),
-			s.MinWidth(0), s.Gap(7))
-	}
+func (h *compareWindowHost) commitListPane() {
+	style := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(7))
 	ui.Column().Style(style).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(5), s.MinWidth(0)).Children(func() {
 			ui.DynamicOn(compareLive(h, func() string { return h.text("Commits") }), func(title string) {
@@ -1094,7 +1096,8 @@ func (h *compareWindowHost) commitListPane(compact bool) {
 			ui.Spacer()
 			ui.Text(compareLive(h, func() string { return strconv.Itoa(len(h.shownCommits())) })).
 				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-			h.iconActionButton("Collapse list pane", "Collapse list pane", narrowIcon, nil, nil, h.toggleListCollapsed)
+			h.iconActionButton("Collapse list pane", "Collapse list pane", narrowIcon, nil,
+				func() bool { return len(h.shownCommits()) == 0 }, h.toggleListCollapsed)
 		})
 		items := compareLive(h, func() []repository.Commit {
 			if h.effectiveTab() == compareTabFiles {
@@ -1166,21 +1169,7 @@ func (h *compareWindowHost) commitsView(window *ui.Context) {
 				h.commitDetailPane(compact, false)
 				return
 			}
-			if compact {
-				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(8),
-					s.Overflow(s.Clip)).Children(func() {
-					h.commitListPane(true)
-					ui.Divider().Style(s.Width(s.Fill))
-					h.commitDetailPane(true, false)
-				})
-				return
-			}
-			ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(8),
-				s.Overflow(s.Clip)).Children(func() {
-				h.commitListPane(false)
-				ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border), s.NoShrink(true))
-				h.commitDetailPane(false, false)
-			})
+			h.splitResults(compact, h.commitListPane, func() { h.commitDetailPane(compact, false) })
 		})
 	})
 }
@@ -1423,6 +1412,9 @@ func (h *compareWindowHost) commitDiffPane(compact, maximized bool) {
 		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(7)).Children(func() {
 			if compact {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.MinWidth(0)).Children(func() {
+					if h.state.listCollapsed && !h.state.maxDiff {
+						h.iconActionButton("Expand list pane", "Expand list pane", widenIcon, nil, nil, h.toggleListCollapsed)
+					}
 					h.diffPathView(path, true)
 					h.diffOptionsView()
 				})

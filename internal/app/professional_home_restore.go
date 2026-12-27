@@ -43,33 +43,27 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 		a.dialogHeader(folderOpenIcon, tr("Restore repositories"), func() string {
 			return tr("Select known repositories to reopen. Git history and files are not changed.")
 		}, "Close restore repositories", closeDialog)
+		// A late saved-session read must not reopen a group the user collapsed.
+		savedExpanded, recentExpanded := ui.NewSignal(true), ui.NewSignal(true)
 		ui.DynamicOn(live(func() int { return home.restoreRevision }), func(_ int) {
-			saved := home.restoreSaved
+			var saved, recent []string
 			seen := make(map[string]bool)
+			for _, tab := range home.restoreSaved {
+				seen[cleanRecentPath(tab.Path)] = true
+				saved = append(saved, tab.Path)
+			}
+			for _, repo := range a.recentRepositories {
+				key := cleanRecentPath(repo.Path)
+				if repo.EditorOnly || seen[key] {
+					continue
+				}
+				seen[key] = true
+				recent = append(recent, repo.Path)
+			}
 			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(340), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text(tr("Previously open repositories")).Style(s.FontWeight(s.Bold))
-					for _, tab := range saved {
-						path := tab.Path
-						seen[cleanRecentPath(path)] = true
-						a.professionalRestoreChoice(home, path)
-					}
-					if len(saved) == 0 {
-						ui.Text(tr("No saved open repositories")).Style(s.TextColor(s.Palette.TextMuted))
-					}
-					ui.Text(tr("Recent repositories")).Style(s.FontWeight(s.Bold))
-					count := 0
-					for _, repo := range a.recentRepositories {
-						if repo.EditorOnly || seen[cleanRecentPath(repo.Path)] {
-							continue
-						}
-						seen[cleanRecentPath(repo.Path)] = true
-						count++
-						a.professionalRestoreChoice(home, repo.Path)
-					}
-					if count == 0 {
-						ui.Text(tr("No other recent repositories")).Style(s.TextColor(s.Palette.TextMuted))
-					}
+					a.professionalRestoreGroup(home, savedExpanded, tr("Previously open repositories"), tr("No saved open repositories"), saved)
+					a.professionalRestoreGroup(home, recentExpanded, tr("Recent repositories"), tr("No other recent repositories"), recent)
 				})
 			})
 		})
@@ -88,6 +82,44 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 				}
 			}))
 		})
+	})
+}
+
+func (a *app) professionalRestoreGroup(home *professionalHomeState, expanded *ui.Signal[bool], title, empty string, paths []string) {
+	button := navButtonBase().Label(title).Checked(expanded.Get).
+		Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Gap(8), s.Align(s.Center),
+			s.Justify(s.Start), s.BorderWidth(0), classicBevel(false), homeButtonHover(s.Palette.SurfaceHover))
+	button.Children(func() {
+		ui.DynamicOn(expanded.Get, func(open bool) {
+			icon := chevronRightIcon
+			if open {
+				icon = chevronDownIcon
+			}
+			ui.Icon(icon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		})
+		ui.Text(title).Style(s.FontWeight(s.Bold))
+		// Keep pending selections visible even when the checkboxes are folded.
+		ui.Text(live(func() string {
+			n := 0
+			for _, path := range paths {
+				if home.restoreSelected[path] {
+					n++
+				}
+			}
+			if n == 0 {
+				return ""
+			}
+			return trf("%d selected", n)
+		})).Style(s.TextColor(s.Palette.TextMuted))
+	})
+	button.OnClick(handler(func() { expanded.Set(!expanded.Peek()) }))
+	ui.Show(expanded.Get, func() {
+		if len(paths) == 0 {
+			ui.Text(empty).Style(s.TextColor(s.Palette.TextMuted))
+		}
+		for _, path := range paths {
+			a.professionalRestoreChoice(home, path)
+		}
 	})
 }
 

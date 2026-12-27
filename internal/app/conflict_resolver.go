@@ -11,7 +11,7 @@ import (
 // The conflict resolver is the merge tool's view of a conflicted file: the
 // version chosen with Base / Current / Incoming on the left, the working-tree
 // Result with its markers on the right, joined by connector bands, and a
-// Keep / Take / Both button on every <<<<<<< line. Every resolution is an edit
+// Keep / Take / Both controls on every <<<<<<< line. Every resolution is an edit
 // of the Result's own buffer, so typing, the buttons and the toolbar share one
 // undo history (Ctrl/Cmd+Z), and the file is written by the same
 // syncConflictEdits that saves typed text.
@@ -139,16 +139,22 @@ func (a *app) conflictResolverPane() {
 	a.conflictSaveStatus()
 	state, title := a.conflictResolverState(a.conflictState.path, a.conflictView.Buffer, true)
 	buffer := state.New
+	// The editor reuses line widgets by key. Edits can change the available
+	// choices and total count without moving the opening marker.
+	type actionKey struct {
+		index, count int
+		hasBase      bool
+	}
 	updateLines := func() {
 		regions := conflictResolverRegions(buffer, a.conflictState.markerSize)
 		state.LineActions = state.LineActions[:0]
 		for index, region := range regions {
 			state.LineActions = append(state.LineActions, editor.DiffLineAction{
-				Side: editor.DiffNew, Line: region.start, Key: index,
+				Side: editor.DiffNew, Line: region.start, Key: actionKey{index, len(regions), region.hasBase()},
 			})
 		}
 		state.RenderLineActions = func(bar ui.Element, action editor.DiffLineAction) {
-			a.conflictResolverActions(bar, action.Key.(int), regions)
+			a.conflictResolverActions(bar, action.Key.(actionKey).index, regions)
 		}
 	}
 	updateLines()
@@ -167,42 +173,88 @@ func (a *app) conflictResolverPane() {
 	a.conflictResolverColumns(state, title, "conflict-editor")
 }
 
-// conflictResolverActions builds the pills on a conflict's <<<<<<< line.
+// conflictResolverActions keeps each line's actions reachable even when the
+// result column is too narrow for several translated buttons side by side.
 func (a *app) conflictResolverActions(bar ui.Element, index int, regions []conflictRegion) {
-	bar.Style(themed(func(theme *ui.Theme) s.Attr { return s.Gap(theme.Space(1)) }))
 	type pick struct {
 		label string
 		side  conflictSide
+		icon  *ui.SVG
 	}
-	picks := []pick{{"Keep HEAD", conflictCurrent}}
+	picks := []pick{{"Keep HEAD", conflictCurrent, useCurrentIcon}}
 	if index < len(regions) && regions[index].hasBase() {
-		picks = append(picks, pick{"Keep Base", conflictBase})
+		picks = append(picks, pick{"Keep Base", conflictBase, historyIcon})
 	}
-	picks = append(picks, pick{"Take Incoming", conflictIncoming}, pick{"Both", conflictBoth})
-	bar.Children(func() {
-		pillBadge(trf("Hunk %d / %d", index+1, len(regions))).Label(trf("Conflict %d of %d", index+1, len(regions))).
-			Style(s.Dynamic(func() s.Attr {
-				trackUI()
-				if a.conflictState != nil && index == a.conflictState.selected {
-					return s.Of(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
-				}
-				return s.Attr{}
-			}))
-		for _, choice := range picks {
-			label := tr(choice.label)
-			navButtonBase().Key(fmt.Sprint("resolve ", index, " ", choice.side)).Label(label).Tooltip(label).
-				Disabled(live(func() bool { return a.actionBusy })).
-				Style(cornerRadius(999), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
-					s.Cursor(s.CursorPointer), themed(func(t *ui.Theme) s.Attr { return s.Padding(0, t.Space(1.5)) })).
-				OnClick(handler(func() {
-					if a.conflictState != nil && a.resolveRegionInBuffer(index, choice.side) {
-						a.conflictResolver.Focus()
-					}
-				})).Children(func() {
-				ui.Text(label).Style(s.TextColor(s.Palette.Accent), s.SingleLine(true),
-					themed(func(t *ui.Theme) s.Attr { return s.FontSize(max(11, t.FontSize-3)) }))
-			})
+	picks = append(picks, pick{"Take Incoming", conflictIncoming, useIncomingIcon}, pick{"Both", conflictBoth, diffSplitIcon})
+	// The editor measures this element within the actual result column. Reserve
+	// room for its scrollbar and let pointer events through unused space.
+	bar.PassThrough(true).Style(s.Width(s.Percent(90)), s.Justify(s.End), s.Align(s.Center), s.Gap(2))
+	size := bar.Size()
+	selected := s.Dynamic(func() s.Attr {
+		trackUI()
+		if a.conflictState != nil && index == a.conflictState.selected {
+			return s.Of(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 		}
+		return s.Attr{}
+	})
+	resolve := func(side conflictSide) {
+		if a.conflictState != nil && a.resolveRegionInBuffer(index, side) {
+			a.conflictResolver.Focus()
+		}
+	}
+	bar.Children(func() {
+		ui.DynamicOn(func() int {
+			width := size.Get().Width
+			if width >= 520 {
+				return 2
+			}
+			if width >= 160 {
+				return 1
+			}
+			return 0
+		}, func(mode int) {
+			if mode == 0 {
+				button := navButtonBase().Key(fmt.Sprint("resolve menu ", index)).
+					Label(trf("Conflict %d of %d", index+1, len(regions))).Tooltip(tr("More conflict actions")).
+					Disabled(live(func() bool { return a.actionBusy })).
+					Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 4), cornerRadius(999), s.Background(s.Palette.Surface), selected)
+				button.PopoverMenuButton(safeEvent(func(menu *ui.Menu) {
+					for _, choice := range picks {
+						menu.Item(tr(choice.label)).Disabled(a.actionBusy).OnClick(handler(func() { resolve(choice.side) }))
+					}
+				}))
+				button.Children(func() {
+					ui.Text(fmt.Sprintf("%d / %d", index+1, len(regions))).Style(s.FontSize(11), s.SingleLine(true))
+					ui.Icon(moreIcon).Style(s.FontSize(11))
+				})
+				return
+			}
+			counter := trf("Hunk %d / %d", index+1, len(regions))
+			if mode == 1 {
+				counter = fmt.Sprintf("%d/%d", index+1, len(regions))
+			}
+			pillBadge(counter).Label(trf("Conflict %d of %d", index+1, len(regions))).Style(selected, s.NoShrink(true))
+			for _, choice := range picks {
+				label := tr(choice.label)
+				button := navButtonBase().Key(fmt.Sprint("resolve ", index, " ", choice.side)).Label(label).Tooltip(label).
+					Disabled(live(func() bool { return a.actionBusy })).
+					Style(cornerRadius(999), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Cursor(s.CursorPointer)).
+					OnClick(handler(func() { resolve(choice.side) }))
+				if mode == 1 {
+					button.Style(s.Width(24), s.Height(18), s.Padding(0), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
+				} else {
+					button.Style(themed(func(t *ui.Theme) s.Attr { return s.Padding(0, t.Space(1.5)) }))
+				}
+				button.Children(func() {
+					if mode == 1 {
+						ui.Icon(choice.icon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
+					} else {
+						ui.Text(label).Style(s.TextColor(s.Palette.Accent), s.SingleLine(true),
+							themed(func(t *ui.Theme) s.Attr { return s.FontSize(max(11, t.FontSize-3)) }))
+					}
+				})
+			}
+		})
 	})
 }
 

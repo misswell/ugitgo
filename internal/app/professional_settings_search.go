@@ -225,5 +225,14 @@ func (a *app) chooseProfessionalSettingsSearchResult(option professionalSettings
 		}
 	}
 	a.settingsUI.revealShortcuts = false
-	seekSetting(option.option.label)
+	// These search entries describe a group or action. Reveal the heading
+	// that exists even when no repository or external tool is configured.
+	label := option.option.label
+	switch label {
+	case "Commit format check":
+		label = "Commit message format"
+	case "Diff and merge tools":
+		label = "Merge tools"
+	}
+	seekSetting(label)
 }

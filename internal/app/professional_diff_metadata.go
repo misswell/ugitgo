@@ -239,24 +239,33 @@ func professionalDiffMetadataEncoding(result *ui.Signal[professionalDiffMetadata
 	})
 }
 
-func (a *app) professionalDiffMetadataSides(result *ui.Signal[professionalDiffMetadata], staged bool) {
+// The comparison identifies the two sides even when a partial patch cannot
+// establish the encoding or line endings. Keep each heading over its own pane.
+func (a *app) professionalDiffMetadataSides(result *ui.Signal[professionalDiffMetadata], change changeRow) {
+	key := change.file.Path + "\x00" + change.sideKey()
 	ui.Show(live(func() bool {
-		metadata := result.Get()
-		return a.diffSplit && (metadata.old.encoding != "" || metadata.new.encoding != "")
+		return a.diffSplit && a.diffState != nil && a.diffKey == key && !a.diffLoading &&
+			a.diffError == "" && !a.blameLoading && a.blameState == nil
 	}), func() {
-		ui.DynamicOn(result.Get, func(metadata professionalDiffMetadata) {
-			ending := func(value string) string {
-				if value == "" {
-					return "—"
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Children(func() {
+			heading := func(text func() string) {
+				ui.Text(text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextColor(s.Palette.TextMuted),
+					s.SingleLine(true), s.Ellipsis("…")).Tooltip(text)
+			}
+			withEnding := func(label, ending string) string {
+				if ending == "" {
+					return label
 				}
-				return tr(value)
+				return label + " " + tr(ending)
 			}
-			ui.Text(tr("Base version")+" "+ending(metadata.old.ending)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			label := "Local changes"
-			if a.professionalDiffUsesIndex(staged) {
-				label = "Staged changes"
-			}
-			ui.Text(tr(label)+" "+ending(metadata.new.ending)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			heading(func() string { return withEnding(tr("Base version"), result.Get().old.ending) })
+			heading(live(func() string {
+				label := tr("Local changes")
+				if a.professionalDiffUsesIndex(change.staged) {
+					label = tr("Staged changes")
+				}
+				return withEnding(label, result.Get().new.ending)
+			}))
 		})
 	})
 }
@@ -264,5 +273,5 @@ func (a *app) professionalDiffMetadataSides(result *ui.Signal[professionalDiffMe
 func (a *app) professionalDiffMetadataView(change changeRow) {
 	result := a.professionalDiffMetadataState(change)
 	professionalDiffMetadataEncoding(result)
-	a.professionalDiffMetadataSides(result, change.staged)
+	a.professionalDiffMetadataSides(result, change)
 }

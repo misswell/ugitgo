@@ -39,7 +39,7 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				a.diffTabStripWith(nil)
 				ui.Show(live(func() bool { return !a.diffTabsVisible() }), func() {
-					ui.Text(file.Path).Style(s.SingleLine(true)).Tooltip(file.Path)
+					ui.Text(file.Path).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(file.Path)
 				})
 			})
 			professionalDiffMetadataEncoding(metadata)
@@ -97,17 +97,9 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 				a.fileActionsMenu(file)
 			})
 		})
-		// The side labels belong to the split diff, not to an encoding-only row.
-		ui.Show(live(func() bool {
-			value := metadata.Get()
-			return a.diffSplit && (value.old.encoding != "" || value.new.encoding != "")
-		}), func() {
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapX(10), s.GapY(4), s.Wrap(true)).Children(func() {
-				a.professionalDiffMetadataSides(metadata, change.staged)
-			})
-		})
+		a.professionalDiffMetadataSides(metadata, change)
 		if file.PreviousPath != "" {
-			ui.Text(trf("Renamed from %s", file.PreviousPath)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Text(trf("Renamed from %s", file.PreviousPath)).Style(s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(file.PreviousPath)
 		}
 	})
 }

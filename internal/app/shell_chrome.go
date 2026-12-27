@@ -92,10 +92,16 @@ func shellTitleBarColor(t *ui.Theme) st.Color {
 	return page.Mix(st.RGB(0, 0, 0), 0.06)
 }
 
+// The pills sit against the bottom of the title bar. Align both the glyph
+// and its hit area with that strip, including on taller native title bars.
+func tabStripControl(height float32) st.Attr {
+	return st.Of(st.Height(height), st.AlignSelf(st.End), st.Margin(0, 0, (tabPillHeight-height)/2, 0))
+}
+
 // repositoryPickerView is the folder entry at the left of the title bar. It
 // opens the repository picker, which is also the window's Home page.
 func (s *shell) repositoryPickerView() {
-	button := chromeButton().Style(st.Width(26), st.Height(26), st.Padding(0), st.AlignSelf(st.Center),
+	button := chromeButton().Style(st.Width(26), tabStripControl(26), st.Padding(0),
 		themed(func(t *ui.Theme) st.Attr {
 			return st.Of(st.Radius(chromeRadius(t.Radius)), st.Background(st.Transparent),
 				st.Hover(st.Background(t.SurfaceHover)))
@@ -109,7 +115,7 @@ func (s *shell) repositoryPickerView() {
 // tabListView is the title bar's right-hand dropdown: every open tab is one
 // entry, so a crowded strip still reaches the pages that do not fit.
 func (s *shell) tabListView() {
-	button := chromeButton().Style(st.Width(26), st.Height(26), st.Padding(0), st.AlignSelf(st.Center),
+	button := chromeButton().Style(st.Width(26), tabStripControl(26), st.Padding(0),
 		themed(func(t *ui.Theme) st.Attr {
 			return st.Of(st.Radius(chromeRadius(t.Radius)), st.Background(st.Transparent),
 				st.Hover(st.Background(t.SurfaceHover)))
@@ -145,7 +151,7 @@ func chromeButton() ui.Element {
 // the updater's release notes and install flow.
 func (s *shell) updaterView() {
 	version := func() string { trackUI(); return strings.TrimSpace(s.availableUpdate) }
-	button := chromeButton().Style(st.Width(28), st.Height(28), st.Padding(5), st.AlignSelf(st.Center), restyled(func(t *ui.Theme) st.Attr {
+	button := chromeButton().Style(st.Width(28), tabStripControl(28), st.Padding(5), restyled(func(t *ui.Theme) st.Attr {
 		if version() != "" {
 			return st.Background(t.Accent.Alpha(0.14))
 		}
@@ -162,7 +168,7 @@ func (s *shell) updaterView() {
 		return tr("Check for updates")
 	}).OnClick(handler(func() { s.checkForUpdates() }))
 	button.Children(func() {
-		ui.Box().Style(st.Width(18), st.Height(18)).Children(func() {
+		ui.Box().Style(st.Width(18), st.Height(18), st.Align(st.Center), st.Justify(st.Center)).Children(func() {
 			ui.Icon(updateIcon).Style(st.FontSize(15), restyled(func(t *ui.Theme) st.Attr {
 				if version() != "" {
 					return st.TextColor(t.Accent)
@@ -180,10 +186,10 @@ func (s *shell) updaterView() {
 func (s *shell) plusView() {
 	ui.Show(liveBool(func() bool { return !s.hasHome() && s.repositoryCount() >= maxRepositoryTabs }), func() {
 		dropStop(flatIconButton("New tab", "New tab — up to 10 repositories", plusIcon,
-			15, 6, func() bool { return true }, nil).Style(st.AlignSelf(st.Center)))
+			15, 6, func() bool { return true }, nil).Style(tabStripControl(iconButtonHeight)))
 	}, func() {
 		dropStop(flatIconButton("New tab", "New tab (Ctrl+T) — choose a repository", plusIcon,
-			15, 6, nil, func() { s.request(s.showHome) }).Style(st.AlignSelf(st.Center)))
+			15, 6, nil, func() { s.request(s.showHome) }).Style(tabStripControl(iconButtonHeight)))
 	})
 }
 
@@ -276,7 +282,7 @@ func (s *shell) tabView(t *tab, width func() float32) {
 		Label(func() string { trackUI(); return t.title() }).
 		Tooltip(func() string { trackUI(); return t.tooltip() }).
 		OnHover(safeEvent(hovered.Set))
-	pill.Style(st.Height(tabPillHeight), st.Align(st.Center), st.NoShrink(true), st.BorderWidth(0),
+	pill.Style(st.Height(tabPillHeight), st.Align(st.Center), st.Justify(st.Center), st.NoShrink(true), st.BorderWidth(0),
 		st.Dynamic(func() st.Attr {
 			w := width()
 			gap, pad := float32(7), float32(8)

@@ -396,6 +396,10 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 		gap = 4
 		badgeMin, badgePadding = 16, 4
 	}
+	// Give longer labels room for the count without shifting adjacent tabs.
+	if badge != nil && showText && len([]rune(tr(label))) > 4 {
+		gap, badgeMin, badgePadding = 3, 16, 3
+	}
 	button.Style(s.Width(m.navWidth), s.Height(height), s.NoShrink(true), s.Gap(gap),
 		s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
 		themed(func(t *ui.Theme) s.Attr {

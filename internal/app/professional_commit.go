@@ -77,14 +77,18 @@ func (a *app) professionalCommitBox() {
 		s.MinWidth(0), s.MinHeight(professionalCommitBoxMaxHeight),
 		s.MaxHeight(professionalCommitBoxMaxHeight), s.NoShrink(true),
 		s.Background(s.Palette.Background)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(professionalCommitOptionsHeight),
-			s.MinHeight(professionalCommitOptionsHeight), s.MaxHeight(professionalCommitOptionsHeight),
-			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(0, 12)).Children(func() {
+		// Keep each checkbox with its label. When the pane is too narrow
+		// for both, take the extra line from the editor, not the file list.
+		options := ui.Row().Style(s.Width(s.Fill), s.MinHeight(professionalCommitOptionsHeight),
+			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Wrap(true), s.GapX(12), s.GapY(5), s.Padding(5, 12))
+		optionsSize := options.Size()
+		options.Style(s.When(func() bool { return optionsSize.Get().Width < 180 }, s.Padding(5, 6)))
+		options.Children(func() {
 			push := ui.Checkbox(bindFunc(
 				func() bool { return a.professionalPush && a.professionalPushAvailable() },
 				func(on bool) { a.professionalPush = on && a.professionalPushAvailable() },
 			), tr("Push to the remote"))
-			recordedInput(push).Disabled(liveBool(func() bool {
+			recordedInput(push).Style(s.MaxWidth(s.Percent(100))).Disabled(liveBool(func() bool {
 				return !a.professionalPushAvailable() || a.professionalCommitLocked() || a.commitBlockedByOperation()
 			})).Tooltip(live(func() string { return a.professionalPushTooltip() }))
 
@@ -100,22 +104,25 @@ func (a *app) professionalCommitBox() {
 					}
 				},
 			), tr("Amend commit"))
-			recordedInput(amend).Disabled(liveBool(func() bool {
+			recordedInput(amend).Style(s.MaxWidth(s.Percent(100))).Disabled(liveBool(func() bool {
 				return !a.professionalAmendAvailable() || a.professionalCommitLocked() || a.commitBlockedByOperation()
 			})).Tooltip(tr("Amend the latest commit"))
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Height(professionalCommitMessageHeight),
-			s.MinHeight(professionalCommitMessageHeight), s.MaxHeight(professionalCommitMessageHeight),
-			s.NoShrink(true), s.MinWidth(0), s.Padding(0, 12)).Children(func() {
-			ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Height(professionalCommitMessageHeight),
-				s.MinHeight(professionalCommitMessageHeight), s.MaxHeight(professionalCommitMessageHeight)).Children(func() {
-				field := textArea(message).Placeholder(tr("Commit message"))
+		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MaxHeight(professionalCommitMessageHeight),
+			s.MinHeight(0), s.MinWidth(0), s.Padding(0, 12)).Children(func() {
+			ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
+				field := textArea(message)
+				fieldSize := field.Element.Size()
+				field.Placeholder(func() string {
+					if fieldSize.Get().Width < 170 {
+						return tr("Commit")
+					}
+					return tr("Commit message")
+				})
 				field.Disabled(busy)
 				recordedField(field.Element).Label(tr("Commit message")).Tooltip(live(func() string {
 					return trf("Commits on '%s'", a.professionalBranchLabel())
-				})).Style(s.Width(s.Fill), s.Height(professionalCommitMessageHeight),
-					s.MinHeight(professionalCommitMessageHeight), s.MaxHeight(professionalCommitMessageHeight),
-					s.Padding(6, 36, 6, 10))
+				})).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(6, 36, 6, 10))
 				expand := flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 4,
 					a.professionalCommitLocked, a.openProfessionalCommitForm)
 				expand.Style(s.Position(s.Absolute), s.Top(6), s.Right(6), s.Width(26), s.Height(26),
@@ -139,21 +146,29 @@ func (a *app) professionalCommitBox() {
 			commit := navPrimaryButton("")
 			// Label names the button for assistive technology; Button("") holds
 			// no text, so the child below is what paints the visible branch label.
+			window, size := ui.Current(), commit.Size()
+			const horizontalPadding = 14
 			commit.Label(live(commitText)).Tooltip(live(func() string {
+				hint := tr("Commit the staged changes")
 				if a.commitBlockedByOperation() {
-					return trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)
+					hint = trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)
+				} else if a.professionalPendingIndependent() {
+					hint = tr("Commit pending files only")
 				}
-				if a.professionalPendingIndependent() {
-					return tr("Commit pending files only")
+				if width := size.Get().Width - 2*horizontalPadding; width > 0 {
+					label := commitText()
+					if window.ShapeText(label, s.SingleLine(true), width).Truncated {
+						return label + "\n" + hint
+					}
 				}
-				return tr("Commit the staged changes")
+				return hint
 			})).Disabled(liveBool(func() bool { return !a.professionalCanCommit() })).
 				OnClick(handler(a.submitProfessionalCommit))
 			commit.Style(s.Grow(1), s.MinWidth(0), s.Height(professionalCommitActionHeight),
 				s.MinHeight(professionalCommitActionHeight), s.MaxHeight(professionalCommitActionHeight),
-				s.Padding(4, 14), s.Align(s.Center), s.Justify(s.Center))
+				s.Padding(4, horizontalPadding), s.Align(s.Center), s.Justify(s.Center))
 			commit.Children(func() {
-				ui.Text(live(commitText)).Style(s.SingleLine(true))
+				ui.Text(live(commitText)).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextAlign(s.Center))
 			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Height(professionalCommitLastHeight),

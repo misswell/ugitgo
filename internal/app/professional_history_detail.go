@@ -79,10 +79,16 @@ func (a *app) requestHistoryDetailReads(commit repository.Commit, state commitDe
 	}
 	if !commit.IsInternalRecoveryMetadata() {
 		state.requestDetails(commit)
+		// Diff options invalidate the patch without changing the preview key.
+		// The finder may have selected a different row in the meantime.
+		preview := a.historyFilter.filePreview
+		if preview.open && preview.commit.Hash == commit.Hash && a.commitDiffHash == "" {
+			state.requestDiff(commit, preview.file)
+		}
 		if files := *state.files; files != nil && *state.filesHash == commit.Hash {
 			*state.fileRows = a.syncProfessionalHistoryFileRows(state, files, fileType)
 			normalizeFileTreeRow(*state.fileRows, state.selectedFileRow, state.selectedFile)
-			if at := *state.selectedFile; !a.historyFilter.filePreview.open &&
+			if at := *state.selectedFile; !preview.open &&
 				at >= 0 && at < len(files) &&
 				!*state.filesLoading && *state.filesError == "" {
 				state.requestDiff(commit, files[at])
@@ -99,6 +105,10 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 		// detail pane rather than showing a card title.
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(2)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
+				editable := a.canMutateGitWorkspace() && a.commitHistoryEditable(commit) && !a.jjMode()
+				if editable {
+					ui.Box().Style(s.Width(iconButtonWidth), s.NoShrink(true))
+				}
 				type titleState struct {
 					subject, raw string
 					plain        bool
@@ -120,7 +130,7 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 						}
 					}))
 				})
-				if a.canMutateGitWorkspace() && a.commitHistoryEditable(commit) && !a.jjMode() {
+				if editable {
 					flatIconButton("Edit commit message", "Edit this commit message", editIcon, 13, 3,
 						func() bool {
 							return a.session == nil || a.actionBusy || a.snapshot.Operation != "" || a.snapshot.Branch == "" || !a.commitHistoryEditable(commit)
@@ -227,16 +237,26 @@ func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetail
 		}
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		if branches := historyBranchRefNames(commit); branches != "" {
-			ui.Show(liveBool(func() bool { return options.showBranches }), func() {
-				ui.Text(tr("Branches")+": "+branches).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true),
-					s.MinWidth(0), s.Shrink(1)).Tooltip(branches)
-			})
-		}
-		if tags := commit.Tags(); len(tags) > 0 {
-			ui.Text(trf("Tags: %s", strings.Join(tags, ", "))).
-				Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		}
+		// Ref updates replace the immutable marks even when the SHA stays
+		// selected. Rebuild only the labels, leaving the file finder mounted.
+		ui.DynamicOn(live(func() *repository.CommitMarks {
+			if current, ok := a.selectedVisibleCommit(); ok && current.Hash == commit.Hash {
+				return current.Marks
+			}
+			return nil
+		}), func(marks *repository.CommitMarks) {
+			current := repository.Commit{Marks: marks}
+			if branches := historyBranchRefNames(current); branches != "" {
+				ui.Show(liveBool(func() bool { return options.showBranches }), func() {
+					ui.Text(tr("Branches")+": "+branches).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true),
+						s.MinWidth(0), s.Shrink(1)).Tooltip(branches)
+				})
+			}
+			if tags := current.Tags(); len(tags) > 0 {
+				ui.Text(trf("Tags: %s", strings.Join(tags, ", "))).
+					Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			}
+		})
 		ui.DynamicOn(live(func() string {
 			if state.filesHash == nil || state.filesLoading == nil || state.filesError == nil || state.files == nil {
 				return ""
@@ -337,11 +357,21 @@ func (a *app) closeHistoryFilePreview() {
 		return
 	}
 	savedCommit, savedFirst := preview.savedCommit, preview.savedFirst
+	// A refresh can prepend commits while the list is unmounted. Keep the
+	// same SHA at the same offset, or leave the new selection alone if gone.
+	commits, hash := a.visibleCommits(), preview.commit.Hash
 	*preview = historyFilePreview{}
-	if savedCommit >= 0 && savedCommit < len(a.visibleCommits()) {
-		a.selectedCommit = savedCommit
-		a.commitList.Choose(savedCommit)
+	if commitHashAt(commits, savedCommit) != hash {
+		index := selectedCommitIndex(commits, hash)
+		if commitHashAt(commits, index) != hash {
+			redraw()
+			return
+		}
+		savedFirst += index - savedCommit
+		savedCommit = index
 	}
+	a.selectedCommit = savedCommit
+	a.commitList.Choose(savedCommit)
 	a.commitList.ScrollTo(max(savedFirst, 0), s.Start)
 	redraw()
 }

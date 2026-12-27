@@ -877,8 +877,13 @@ func (a *app) cockpitCards(key cockpitPageKey, width func() float32) {
 	}
 	a.cockpit.tileInRow = key.wide
 	if key.wide {
+		// Only the chart row needs a fixed minimum. Let the next row take
+		// the remaining space so its controls stay above the status bar.
 		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(2), s.NoShrink(true),
-			s.Columns(s.Repeat(1, s.Fr(1))), s.Rows(s.Repeat(2, s.Fr(1)))).Children(func() {
+			s.Columns(s.Repeat(1, s.Fr(1))), themed(func(t *ui.Theme) s.Attr {
+				chartHeight := cockpitWorkPieMinSize + max(float32(28), t.FontSize+6) + 4 + 14 + 2 + cardGap()
+				return s.Rows(s.Tracks(s.Fr(1).Min(chartHeight), s.Fr(1)))
+			})).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
 				a.cockpitWorkingTreeCard()
 				a.cockpitCommitHistoryCard()

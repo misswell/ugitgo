@@ -73,21 +73,31 @@ func (a *app) arrangeProfessionalDrawerBranches(cache *branchGroups) {
 }
 
 func (a *app) toggleProfessionalBranchFolder(folder branchFolder) {
-	a.setBranchFolderClosed(professionalBranchFolderKey(folder.name), !folder.closed)
+	// Only descendants move. The full-page rearrangeBranches fallback would
+	// replace the focused folder with the first actionable branch.
+	selected, ok := a.branchFolderAt(a.selectedBranchRow)
+	if !ok || selected.name != folder.name {
+		return
+	}
+	if a.branchTools.closed == nil {
+		a.branchTools.closed = map[string]bool{}
+	}
+	a.branchTools.closed[professionalBranchFolderKey(folder.name)] = !selected.closed
+	a.branchRowsVersion++
 }
 
 func (a *app) professionalBranchFolderRow(folder branchFolder, row ui.ListRow) {
-	element := ui.Row().Label(folder.name+"/").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
+	element := ui.Row().Label(folder.name+"/").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
+		s.Padding(3, 6, 3, float32(6+12*strings.Count(folder.name, "/"))))
 	element.Children(func() {
 		arrow := chevronDownIcon
 		if folder.closed {
 			arrow = chevronRightIcon
 		}
 		ui.Icon(arrow).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		ui.Text(folder.name[strings.LastIndex(folder.name, "/")+1:]).Style(s.Grow(1), s.SingleLine(true), s.FontWeight(s.Bold))
+		ui.Text(folder.name[strings.LastIndex(folder.name, "/")+1:]).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(s.Bold)).Tooltip(folder.name)
 		ui.Text(strconv.Itoa(folder.count)).Style(s.TextColor(s.Palette.TextMuted))
 	})
-	element.Style(s.Padding(3, float32(6+12*strings.Count(folder.name, "/"))))
 	element.OnClick(handler(func() {
 		a.branchList.chooseRow(row.Index())
 		a.branchList.Focus()
@@ -106,7 +116,8 @@ func (a *app) activateProfessionalDrawerBranch(branch repository.Branch) {
 		}
 	}
 	branch = current
-	if branch.Name == "" || branch.Head || branch.DetachedHead || a.actionBusy || !a.canMutateGitWorkspace() ||
+	if branch.Name == "" || branch.Head || branch.DetachedHead || branch.Name == a.professionalBranchSwitchHead() ||
+		a.actionBusy || !a.canMutateGitWorkspace() ||
 		a.professionalBranchCheckedOutElsewhere(branch.Name) {
 		return
 	}

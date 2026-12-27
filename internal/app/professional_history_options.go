@@ -139,9 +139,11 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 		toolbar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapX(4), s.GapY(6), s.Wrap(true))
 		size := toolbar.Size()
 		a.keyboardBar("files", toolbar, func() {
-			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-			ui.Text(tr("Commit files")).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.FontWeight(s.Bold))
-			pillBadge(live(func() string { return fmt.Sprintf("%d", len(files())) }))
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
+				ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+				ui.Text(tr("Commit files")).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.FontWeight(s.Bold))
+				pillBadge(live(func() string { return fmt.Sprintf("%d", len(files())) }))
+			})
 			type counted struct {
 				hash    string
 				state   *largeCommitState

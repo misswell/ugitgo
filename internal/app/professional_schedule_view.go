@@ -190,7 +190,7 @@ func professionalScheduleHeaderCell(label string, width float32) ui.Element {
 func (s *professionalSchedulePageState) taskRow(task professionalScheduleTask) {
 	ui.Column().Style(st.Width(st.Fill), st.Gap(6), st.Padding(8, 4),
 		st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border.Alpha(0.55))).Children(func() {
-		ui.Row().Style(st.Width(st.Fill), st.Gap(12), st.NoWrap(true), st.Align(st.Start)).Children(func() {
+		ui.Row().Style(st.Width(st.Fill), st.Gap(12), st.NoWrap(true), st.Align(st.Center)).Children(func() {
 			ui.Column().Style(st.Width(120), st.NoShrink(true), st.Gap(2)).Children(func() {
 				ui.Text(task.Name).Style(st.Width(st.Fill), st.MinWidth(0), st.FontWeight(st.Bold), st.SingleLine(true), st.Ellipsis("…")).Tooltip(task.Name)
 				ui.Text(trf("Type: %s", professionalScheduleKindText(task.Kind))).
@@ -371,7 +371,19 @@ func (s *professionalSchedulePageState) formView() {
 			}).Label(tr("Update strategy")).Style(st.Width(st.Fill), st.MaxWidth(860), st.Gap(8))
 		}).Description(tr("Only Sync data only and Normal update are supported. The other strategies are disabled."))
 
-		fieldProblem(func() string { return s.formProblem.Get() })
+		// A validation error belongs to the submitted draft. Editing it
+		// should not leave an obsolete error beside Save.
+		ui.Watch(func() [5]string {
+			return [5]string{s.kind.Get(), s.name.Get(), s.repository.Get(), s.triggers.Get(), s.strategy.Get()}
+		}, func(current, previous [5]string) {
+			if current != previous {
+				s.formProblem.Set("")
+			}
+		})
+		ui.Show(func() bool { return s.formProblem.Get() != "" }, func() {
+			message := ui.Text(s.formProblem.Get).Style(st.TextColor(st.Palette.Danger), smallText(1))
+			message.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		})
 
 		ui.Row().Style(st.Width(st.Fill), st.Gap(8), st.Align(st.Center), st.Wrap(true)).Children(func() {
 			save := navPrimaryButton(tr("Save")).Label(tr("Save")).Tooltip(tr("Save this task as disabled. Nothing runs until you choose Start."))

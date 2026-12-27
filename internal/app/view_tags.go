@@ -160,6 +160,10 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 		m.Item(tr("Create branch from tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
 			a.openTagAction(tag, tagActionCreateBranch)
 		}))
+		m.Item(tr("Create tag")).Disabled(detailsDisabled || !a.canFetchAndTag()).OnClick(handler(func() {
+			a.openTagForm()
+			a.tagRef = "refs/tags/" + tag.Name
+		}))
 		m.Item(tr("Checkout tag")).Disabled(detailsDisabled || !a.canMutateGitWorkspace()).OnClick(handler(func() {
 			a.openTagAction(tag, tagActionCheckout)
 		}))
@@ -173,6 +177,7 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 			a.tagRemote = a.snapshot.Remotes[0].Name
 		}
+		a.showTagRemoteDeleteForm = false
 		a.showTagPushForm = true
 	}))
 	m.Separator()
@@ -192,7 +197,51 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 	}))
 }
 
+// The professional drawer has no detail pane, so its remote actions
+// need a dialog. Both layouts share validation and confirmation.
+func (a *app) tagRemoteForms(drawer bool) {
+	busy := func() bool { return a.actionBusy || !a.canFetchAndTag() }
+	remoteForm := func(shown *bool, cancel, confirm, name string, run func()) {
+		render := func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+				input := textInput(bind(&a.tagRemote))
+				input.AutoFocus()
+				input.OnSubmit(handler(func() {
+					if !a.actionBusy && strings.TrimSpace(a.tagRemote) != "" {
+						run()
+					}
+				}))
+				recordedField(input.Element).Label(tr("Remote name")).Style(s.Grow(1))
+				navButton(tr(cancel)).Disabled(liveBool(busy)).OnClick(handler(func() { *shown = false }))
+				// The button says the short verb; assistive technology and the
+				// tests name it for what it does to the selected tag.
+				confirmOrDanger(tr(confirm), strings.HasPrefix(confirm, "Delete")).Label(tr(name)).Disabled(liveBool(func() bool {
+					return a.actionBusy || strings.TrimSpace(a.tagRemote) == ""
+				})).OnClick(handler(run))
+			})
+		}
+		if drawer {
+			a.repositoryFormModalUnder(shown, func() bool { return a.confirm != nil }, 516, name, "", tagsIcon, func() {
+				ui.Text(live(func() string {
+					if i := a.selectedTag; i >= 0 && i < len(a.snapshot.Tags) {
+						return a.snapshot.Tags[i].Name
+					}
+					return ""
+				})).Style(s.SingleLine(true), s.Ellipsis("…"))
+				render()
+			}, nil)
+		} else {
+			ui.Show(live(func() bool { return *shown }), render)
+		}
+	}
+	remoteForm(&a.showTagPushForm, "Cancel push", "Push", "Push selected tag", a.beginPushTag)
+	remoteForm(&a.showTagRemoteDeleteForm, "Cancel delete", "Delete remote tag", "Delete remote tag", a.confirmDeleteRemoteTag)
+}
+
 func (a *app) tagFormModal() {
+	ui.Show(live(func() bool { return a.professionalAuxSectionForView() == sectionTags }), func() {
+		a.tagRemoteForms(true)
+	})
 	a.repositoryFormModal(&a.showTagForm, 560, "Create Tag", "Name a fixed point in repository history.", tagsIcon, func() {
 		invalid := func() bool {
 			return strings.TrimSpace(a.tagName) == "" || refNameProblem(a.tagName) != "" ||
@@ -419,28 +468,7 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 			iconButton("Push all tags", "Push all tags", pushAllTagsIcon, noRemote, a.beginPushAllTags)
 		})
 	})
-	remoteForm := func(shown *bool, cancel, confirm, name string, run func()) {
-		ui.Show(live(func() bool { return *shown }), func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
-				input := textInput(bind(&a.tagRemote))
-				input.AutoFocus()
-				input.OnSubmit(handler(func() {
-					if !a.actionBusy && strings.TrimSpace(a.tagRemote) != "" {
-						run()
-					}
-				}))
-				recordedField(input.Element).Label(tr("Remote name")).Style(s.Grow(1))
-				navButton(tr(cancel)).Disabled(liveBool(busy)).OnClick(handler(func() { *shown = false }))
-				// The button says the short verb; assistive technology and the
-				// tests name it for what it does to the selected tag.
-				confirmOrDanger(tr(confirm), strings.HasPrefix(confirm, "Delete")).Label(tr(name)).Disabled(liveBool(func() bool {
-					return a.actionBusy || strings.TrimSpace(a.tagRemote) == ""
-				})).OnClick(handler(run))
-			})
-		})
-	}
-	remoteForm(&a.showTagPushForm, "Cancel push", "Push", "Push selected tag", a.beginPushTag)
-	remoteForm(&a.showTagRemoteDeleteForm, "Cancel delete", "Delete remote tag", "Delete remote tag", a.confirmDeleteRemoteTag)
+	a.tagRemoteForms(false)
 	type state struct {
 		loading, ready bool
 		err, hash      string
@@ -516,6 +544,7 @@ func (a *app) openDeleteRemoteTag(tag repository.Tag) {
 	if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 		a.tagRemote = a.snapshot.Remotes[0].Name
 	}
+	a.showTagPushForm = false
 	a.showTagRemoteDeleteForm = true
 }
 

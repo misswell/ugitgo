@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +89,55 @@ func TestStatusIslandWorkingStateIsHighContrast(t *testing.T) {
 			theme := themeForSettings(h.app.settings, false)
 			if !rectHasColor(h.tester, "Working…", theme.Warning) {
 				t.Fatal("working indicator is still a low-contrast muted status")
+			}
+		})
+	}
+}
+
+// Copy controls remain outside the overlaid scrollbar, including after paging.
+func TestCommandLogRowsLeaveScrollbarGutter(t *testing.T) {
+	for _, size := range [][2]float32{{720, 780}, {1120, 780}} {
+		t.Run(fmt.Sprintf("%.0fx%.0f", size[0], size[1]), func(t *testing.T) {
+			a, tester, _ := realCommandHarness(t)
+			tester.Resize(size[0], size[1])
+			tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+			a.attachRepositoryCommandLog(repository.NewCommandLog())
+			for i := range 55 {
+				a.commandLog.Record(fmt.Sprintf("git status %02d", i), "", i%7 == 0)
+			}
+			a.openCommandLog()
+			redraw()
+			tester.Frame()
+			page, ok := tester.Find("Command history")
+			if !ok {
+				t.Fatal("missing command history")
+			}
+			tester.Scroll(ui.Point{X: page.X + page.W/2, Y: page.Y + page.H/2}, 0, 10000)
+			redraw()
+			tester.Frame()
+			if a.commandLogLimit <= 20 {
+				t.Fatal("scroll did not load the next page")
+			}
+			barLeft := page.X + page.W - scrollbarGutter(themeForSettings(a.settings, false))
+			var copyButton ui.Rect
+			for _, node := range tester.AccessAll() {
+				if node.Role != ui.RoleButton || node.Name != "Copy command and output" || node.Offscreen ||
+					node.Bounds.Y < page.Y || node.Bounds.Y+node.Bounds.H > page.Y+page.H {
+					continue
+				}
+				if node.Bounds.X+node.Bounds.W > barLeft+0.5 {
+					t.Fatalf("copy control overlaps scrollbar gutter: button=%+v list=%+v", node.Bounds, page)
+				}
+				copyButton = node.Bounds
+			}
+			if copyButton.W <= 0 {
+				t.Fatal("no fully visible copy button after scrolling")
+			}
+			tester.ClickAt(ui.Point{X: copyButton.X + copyButton.W/2, Y: copyButton.Y + copyButton.H/2})
+			redraw()
+			tester.Frame()
+			if !strings.Contains(tester.Clipboard(), "git status") {
+				t.Fatal("copy button stopped working after scrolling")
 			}
 		})
 	}

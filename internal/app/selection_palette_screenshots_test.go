@@ -57,20 +57,34 @@ func TestSelectionAndPaletteScreenshots(t *testing.T) {
 		a := s.activeApp()
 		a.commandLog = repository.NewCommandLog()
 		s.openCommandPalette()
-		saveScreenshot(t, dir, "palette-empty-dark", tt)
+		saveDialogScreenshot(t, dir, "palette-empty-dark", tt, "Command Palette")
 		s.palette.query = "undo"
-		saveScreenshot(t, dir, "palette-search-dark", tt)
+		saveDialogScreenshot(t, dir, "palette-search-dark", tt, "Command Palette")
 		s.palette.query = "@"
-		saveScreenshot(t, dir, "palette-branches-dark", tt)
+		saveDialogScreenshot(t, dir, "palette-branches-dark", tt, "Command Palette")
 		s.palette.query = "!echo hello; sleep 1; echo done"
 		a.snapshot.Root = t.TempDir()
 		s.invokeCommand("commands/run-line")
 		redraw()
 		tt.Frame()
 		time.Sleep(300 * time.Millisecond)
-		saveScreenshot(t, dir, "palette-shell-running-dark", tt)
+		saveDialogScreenshot(t, dir, "palette-shell-running-dark", tt, "Command Palette")
 		a.cancelCustomCommand()
 		time.Sleep(300 * time.Millisecond)
-		saveScreenshot(t, dir, "palette-shell-done-dark", tt)
+		saveDialogScreenshot(t, dir, "palette-shell-done-dark", tt, "Command Palette")
 	})
+}
+
+// Direct fixture changes bypass the event handler that normally invalidates
+// the UI. Never accept a screenshot of the page beneath a missing overlay.
+func saveDialogScreenshot(t *testing.T, dir, name string, tt *ui.Tester, label string) {
+	t.Helper()
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
+	dialog, ok := tt.AccessByRole(ui.RoleDialog, tr(label))
+	if !ok || dialog.Offscreen || dialog.Bounds.W <= 0 || dialog.Bounds.H <= 0 {
+		t.Fatalf("%s: missing visible %q dialog", name, label)
+	}
+	saveScreenshot(t, dir, name, tt)
 }
