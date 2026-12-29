@@ -69,6 +69,47 @@ func TestProfessionalStashDrawerSearchAndEmpty(t *testing.T) {
 	}
 }
 
+func TestProfessionalStashDrawerDiffTabsFollowTheSavedFile(t *testing.T) {
+	h, _ := reviewStashDrawer(t)
+	a := h.app
+	// A pinned working-tree diff must survive opening and closing saved work.
+	a.diffTabs = diffTabsState{scope: "changes", tabs: []diffTab{{label: "work.txt", kept: true}}}
+	workingSelection := a.selectedFile
+	waitForFile := func(name string) {
+		t.Helper()
+		h.waitFor(t, "stash diff "+name, func() bool {
+			return a.stashDiffPath == name && !a.stashDiffLoading && a.stashDiffState != nil &&
+				h.tester.HasText(name) && a.stashDrawerTabs.index(name) >= 0
+		})
+		if _, ok := h.tester.Find("Diff tab " + name); !ok {
+			t.Fatalf("tab for %s is missing", name)
+		}
+		if _, ok := h.tester.Find("Diff tab work.txt"); ok {
+			t.Fatal("the working-tree tab is above the saved file")
+		}
+		shown, ok := a.activeDiff()
+		if !ok || shown.path != name || shown.state != a.stashDiffState || shown.patch != a.stashDiffPatch {
+			t.Fatalf("wrong preview or export for %s: %+v", name, shown)
+		}
+		files := a.fullscreenDiffFiles()
+		if len(files) != 2 || !files[a.selectedStashFile].current || files[a.selectedStashFile].label != name {
+			t.Fatalf("fullscreen file list does not follow %s", name)
+		}
+	}
+	waitForFile("one.txt")
+	doubleClickTab(t, h.tester, "one.txt")
+	h.clickAndSettle(t, "two.txt")
+	waitForFile("two.txt")
+	h.clickAndSettle(t, "Diff tab one.txt")
+	waitForFile("one.txt")
+	a.toggleProfessionalChangesStash()
+	h.refresh()
+	h.settle(t)
+	if got := shownTabs(a); !slices.Equal(got, []string{"work.txt kept"}) || a.selectedFile != workingSelection {
+		t.Fatalf("working-tree selection changed while reviewing saved files: %v", got)
+	}
+}
+
 func TestProfessionalStashDrawerMenuGuards(t *testing.T) {
 	h, calls := reviewStashDrawer(t)
 	a := h.app

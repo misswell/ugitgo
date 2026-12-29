@@ -186,8 +186,10 @@ type app struct {
 	// professionalHomeManagerOpen suppresses the standalone clone modal while
 	// the Home repository manager owns the clone form.
 	professionalHomeManagerOpen bool
-	// professionalCloneURLRequested is consumed by the mounted Home page.
+	// The mounted Home page consumes these requests after a tab change.
 	professionalCloneURLRequested bool
+	professionalManagerRequested  bool
+	managerLocation               *professionalManagerLocation
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
@@ -592,6 +594,7 @@ type app struct {
 	// professionalBranchSwitch is the professional layout's branch switcher
 	// overlay, shared by the header button and Cmd+B.
 	professionalBranchSwitch professionalBranchSwitchState
+	checkoutConflict         *checkoutConflict
 	// navPaneCollapsed hides the workspace section list while keeping the
 	// active section on screen and a narrow restore rail within reach.
 	navPaneCollapsed bool
@@ -1022,6 +1025,8 @@ type app struct {
 	graphDetailCollapsed bool
 	// diffTabs are the files open above the diff of the page in front.
 	diffTabs diffTabsState
+	// Opening saved work must not replace pinned working-tree tabs.
+	stashDrawerTabs diffTabsState
 	// diffFullscreenDetailsHeight starts at the title card's compact
 	// height and grows when its middle divider is dragged down. The details
 	// scroll keeps metadata reachable when that chosen height is short.
@@ -1295,6 +1300,7 @@ type app struct {
 	submoduleURL           string
 	submoduleBranch        string
 	showSubmoduleEdit      bool
+	submoduleInspector     professionalSubmoduleInspector
 	// changesBatch and stagedBatch are the files checked in the Changes and
 	// the Staged Changes sections.
 	changesBatch changeBatch

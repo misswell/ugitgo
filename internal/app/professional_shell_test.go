@@ -64,8 +64,8 @@ func TestProfessionalHeaderUsesHistoryAndPreservesAuxiliaryPanel(t *testing.T) {
 
 	clickProfessionalButton(t, h.tester, "Branches")
 	h.refresh()
-	if h.app.workspaceTab != sectionChanges {
-		t.Fatalf("opening the branches panel changed the main page to %d", h.app.workspaceTab)
+	if h.app.workspaceTab != sectionHistory {
+		t.Fatalf("the branches rail button did not show history, got page %d", h.app.workspaceTab)
 	}
 	if h.app.professional.auxPanel != professionalAuxBranches || !h.app.professionalAuxShown() {
 		t.Fatalf("branches panel state = %v, shown=%v", h.app.professional.auxPanel, h.app.professionalAuxShown())
@@ -74,6 +74,11 @@ func TestProfessionalHeaderUsesHistoryAndPreservesAuxiliaryPanel(t *testing.T) {
 		t.Fatal("branches auxiliary panel did not render the existing branch list")
 	}
 
+	clickProfessionalButton(t, h.tester, "Changes")
+	h.refresh()
+	if h.app.workspaceTab != sectionChanges || !h.app.professionalAuxShown() {
+		t.Fatal("switching to Changes closed the branch drawer")
+	}
 	clickProfessionalButton(t, h.tester, "History")
 	h.refresh()
 	if h.app.workspaceTab != sectionHistory {

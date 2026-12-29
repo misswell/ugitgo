@@ -69,4 +69,15 @@ func init() {
 			}
 		}
 	}
+	for i, language := range []string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
+		catalog := Translations[language]
+		catalog["Add %d selected files to pending commit"] = [...]string{
+			"添加 %d 个选中文件至待提交", "加入 %d 個選取的檔案至待提交", "選択した %d ファイルをコミット待ちに追加",
+			"선택한 파일 %d개를 커밋 대기에 추가", "Añadir %d archivos seleccionados al commit pendiente", "Ajouter %d fichiers sélectionnés au commit en attente",
+		}[i]
+		catalog["Remove %d selected files from pending commit"] = [...]string{
+			"从待提交移出 %d 个选中文件", "從待提交移出 %d 個選取的檔案", "選択した %d ファイルをコミット待ちから除外",
+			"선택한 파일 %d개를 커밋 대기에서 제거", "Quitar %d archivos seleccionados del commit pendiente", "Retirer %d fichiers sélectionnés du commit en attente",
+		}[i]
+	}
 }

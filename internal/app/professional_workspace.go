@@ -94,17 +94,23 @@ type professionalWorkspaceTreeRow struct {
 	Root     bool
 }
 
+type professionalWorkspaceTreeMenuRequest struct {
+	row professionalWorkspaceTreeRow
+	at  ui.Point
+}
+
 type professionalWorkspaceTreeState struct {
-	search   professionalTreeSearch
-	reveal   string
-	expanded map[string]bool
-	children map[string][]professionalWorkspaceEntry
-	loading  map[string]bool
-	errors   map[string]string
-	tokens   map[string]uint64
-	rows     []professionalWorkspaceTreeRow
-	list     listState
-	selected int
+	menuRequest *professionalWorkspaceTreeMenuRequest
+	search      professionalTreeSearch
+	reveal      string
+	expanded    map[string]bool
+	children    map[string][]professionalWorkspaceEntry
+	loading     map[string]bool
+	errors      map[string]string
+	tokens      map[string]uint64
+	rows        []professionalWorkspaceTreeRow
+	list        listState
+	selected    int
 }
 
 type professionalWorkspaceState struct {
@@ -1651,6 +1657,40 @@ func (a *app) professionalWorkspaceTreePane() {
 	// first row starts 61px below the repository toolbar.
 	const headerHeight = 30
 	pane.Children(func() {
+		// The panel survives tree-row rebuilds and owns the menu opened after
+		// navigation. Keeping it outside the virtualized list prevents its
+		// target from disappearing when directory reads publish new rows.
+		menuOpen := ui.NewSignal(false)
+		menuAt := ui.NewSignal(ui.Point{})
+		var menuRow professionalWorkspaceTreeRow
+		positioned := false
+		ui.Box().Style(st.Position(st.Absolute), st.Width(1), st.Height(1), st.Dynamic(func() st.Attr {
+			point := menuAt.Get()
+			return st.Of(st.Left(point.X), st.Top(point.Y))
+		})).PassThrough(true).PopoverMenuButton(safeEvent(func(m *ui.Menu) {
+			a.professionalWorkspaceTreeMenu(m, menuRow, currentServices())
+		}), ui.PopoverMenuButtonOptions{Open: menuOpen}).TabStop(false)
+		ui.AfterFrame(safeEvent0(func() {
+			if !s.treeOpen || a.workspaceTab != sectionCode || !s.active {
+				positioned = false
+				return
+			}
+			if request := s.tree.menuRequest; request != nil {
+				s.tree.menuRequest = nil
+				menuRow = request.row
+				bounds := pane.Bounds()
+				menuAt.Set(ui.Point{X: max(0, request.at.X-bounds.X), Y: max(0, request.at.Y-bounds.Y)})
+				positioned = true
+				// The anchor must be laid out at its new position before the
+				// menu reads its bounds, even when the point did not change.
+				redraw()
+				return
+			}
+			if positioned {
+				positioned = false
+				menuOpen.Set(true)
+			}
+		}))
 		ui.Row().Style(st.Width(st.Fill), st.Height(headerHeight), st.NoShrink(true), st.Align(st.Center),
 			st.Padding(0, 5, 0, 9), st.Gap(4)).Children(func() {
 			ui.Text(tr("Directory tree")).Tooltip(tr("Directory tree")).Style(st.FontSize(12), st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…"), st.FontWeight(st.Bold))
@@ -1722,15 +1762,30 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 	listed.Element().Style(st.Height(professionalWorkspaceTreeRowHeight), st.MinHeight(professionalWorkspaceTreeRowHeight), st.Width(st.Fill))
 	rowSize := listed.Element().Size()
 	listed.Element().OnClick(handler(func() { a.openProfessionalWorkspaceTreeEntry(row) }))
-	listed.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
-		if row.Root {
-			a.workspaceFilterMenu(m)
-			a.professionalWorkspaceCreateItems(m, "", false)
-			a.workspaceSubmoduleAction(m, "")
-			m.Item(tr("Refresh")).OnClick(a.on(a.refreshProfessionalWorkspaceTree))
+	// Run navigation once for the actual right press, not while the menu is
+	// built: popover contents can be rebuilt repeatedly as the UI updates.
+	listed.Element().ObserveInput(safeEvent(func(event ui.InputEvent) {
+		if event.Kind != ui.InputPointerDown || event.Button != 1 {
 			return
 		}
-		a.professionalWorkspaceEntryMenu(m, row.Entry, services)
+		tree := &a.professionalWorkspace.tree
+		index := listed.Index()
+		if index < 0 || index >= len(tree.rows) || tree.rows[index].Root != row.Root || tree.rows[index].Entry.Path != row.Entry.Path {
+			return
+		}
+		handler(func() {
+			bounds := listed.Element().Bounds()
+			at := ui.Point{X: bounds.X + event.X, Y: bounds.Y + event.Y}
+			tree.list.Choose(index)
+			a.openProfessionalWorkspaceTreeEntry(row)
+			if a.workspaceTab == sectionCode && a.professionalWorkspace.active {
+				a.professionalWorkspace.tree.menuRequest = &professionalWorkspaceTreeMenuRequest{row: row, at: at}
+				redraw()
+			}
+		})()
+	}))
+	listed.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
+		a.professionalWorkspaceTreeMenu(m, row, services)
 	}))
 	label := row.Entry.Name
 	if row.Root {
@@ -1764,6 +1819,18 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 			ui.Spinner().Style(st.Width(12), st.Height(12), st.NoShrink(true))
 		}
 	})
+}
+
+// Menu construction can run repeatedly; it must not navigate or read files.
+func (a *app) professionalWorkspaceTreeMenu(m *ui.Menu, row professionalWorkspaceTreeRow, services uiServices) {
+	if row.Root {
+		a.workspaceFilterMenu(m)
+		a.professionalWorkspaceCreateItems(m, "", false)
+		a.workspaceSubmoduleAction(m, "")
+		m.Item(tr("Refresh")).OnClick(a.on(a.refreshProfessionalWorkspaceTree))
+		return
+	}
+	a.professionalWorkspaceEntryMenu(m, row.Entry, services)
 }
 
 func readProfessionalWorkspaceDir(ctx context.Context, client remoteWorkspaceClient, root, relative string, limit int) (professionalWorkspaceDirResult, error) {

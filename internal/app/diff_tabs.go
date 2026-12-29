@@ -84,6 +84,13 @@ func (s diffFileSource) indexOf(label string, staged bool) int {
 	return found
 }
 
+func (a *app) visibleDiffTabsState() *diffTabsState {
+	if a.professionalStashDrawer() && !a.pushReview.open && !a.fileHistoryOpen {
+		return &a.stashDrawerTabs
+	}
+	return &a.diffTabs
+}
+
 // diffFileSource reads the files of the page the diff belongs to.
 func (a *app) diffFileSource() (diffFileSource, bool) {
 	// The push dialog lies over whatever page is behind it.
@@ -111,7 +118,7 @@ func (a *app) diffFileSource() (diffFileSource, bool) {
 			},
 		}, true
 	}
-	switch a.workspaceTab {
+	switch a.diffSection() {
 	case sectionChanges:
 		return diffFileSource{
 			scope: "changes", count: len(a.changeRows),
@@ -186,7 +193,7 @@ func (a *app) diffFileSource() (diffFileSource, bool) {
 	case sectionStash:
 		scope := "stash"
 		if a.selectedStash >= 0 && a.selectedStash < len(a.snapshot.Stashes) {
-			scope += "\x00" + a.snapshot.Stashes[a.selectedStash].Hash
+			scope += "\x00" + stashKey(a.snapshot.Stashes[a.selectedStash])
 		}
 		return diffFileSource{
 			scope: scope, count: len(a.stashFiles),
@@ -329,9 +336,10 @@ func (a *app) keepDiffTabOnDoubleClick(row ui.Element, path string, also ...func
 			return
 		}
 		if src, ok := a.diffFileSource(); ok {
-			a.diffTabs.sync(src)
+			st := a.visibleDiffTabsState()
+			st.sync(src)
+			st.setKept(path, true)
 		}
-		a.diffTabs.setKept(path, true)
 		redraw()
 	}))
 }
@@ -342,14 +350,14 @@ func (a *app) setDiffTabKept(label string, kept bool) {
 	if !kept && a.diffTabHeld(label) {
 		return
 	}
-	a.diffTabs.setKept(label, kept)
+	a.visibleDiffTabsState().setKept(label, kept)
 	redraw()
 }
 
 // diffTabHeld says a tab cannot be released: replacing it would hide text that
 // is not saved.
 func (a *app) diffTabHeld(label string) bool {
-	return a.workspaceTab == sectionChanges && a.unsavedFile(label)
+	return a.diffSection() == sectionChanges && a.unsavedFile(label)
 }
 
 // toggleDiffTabOnDoubleClick keeps or releases a tab that is double clicked.
@@ -358,8 +366,9 @@ func (a *app) toggleDiffTabOnDoubleClick(tab ui.Element, label string) {
 		if event.Kind != ui.InputPointerDown || event.Button != 0 || event.Clicks != 2 {
 			return
 		}
-		if i := a.diffTabs.index(label); i >= 0 {
-			a.setDiffTabKept(label, !a.diffTabs.tabs[i].kept)
+		st := a.visibleDiffTabsState()
+		if i := st.index(label); i >= 0 {
+			a.setDiffTabKept(label, !st.tabs[i].kept)
 		}
 	}))
 }
@@ -429,10 +438,10 @@ func (a *app) shownDiffTabs() string {
 	}
 	// Nothing to show, as when a filter lists no file, has no tabs over it.
 	// The Changes page chooses rows, folders among them, and keeps its own.
-	if a.workspaceTab != sectionChanges && src.current < 0 {
+	if src.scope != "changes" && src.current < 0 {
 		return ""
 	}
-	st := &a.diffTabs
+	st := a.visibleDiffTabsState()
 	st.sync(src)
 	if len(st.tabs) == 0 {
 		return ""
@@ -456,7 +465,7 @@ func (a *app) drawDiffTabStripWith(trailing func(), corner ...float32) {
 // diffTabStripBody makes the strip of the tabs there are now.
 // corner, when given, is the padding of the card whose top the strip is at.
 func (a *app) diffTabStripBody(trailing func(), corner ...float32) {
-	st := &a.diffTabs
+	st := a.visibleDiffTabsState()
 	tabs := slices.Clone(st.tabs)
 	names := diffTabNames(tabs)
 	// The tabs and the line under them are one unit: a pane that spaces its
@@ -567,6 +576,7 @@ const diffTabHeight = 35
 
 func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], shown diffTab, name string, flush bool) {
 	label, staged, kept := shown.label, shown.staged, shown.kept
+	st := a.visibleDiffTabsState()
 	closeTab := func() {
 		if src, ok := a.diffFileSource(); ok {
 			a.closeDiffTab(src, "one", label, staged)
@@ -576,7 +586,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 	tab.Label(tr("Diff tab") + " " + label)
 	// A lone tab has no close button to stand off its right edge.
 	end := float32(4)
-	if len(a.diffTabs.tabs) <= 1 {
+	if len(st.tabs) <= 1 {
 		end = 10
 	}
 	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.MinHeight(diffTabHeight),
@@ -604,7 +614,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 	tab.Drag(diffTabDrag{label: label})
 	tab.OnDragOver(safeEvent2(func(dragged diffTabDrag, is bool) { over.Set(is && dragged.label != label) }))
 	tab.OnDrop(safeEvent2(func(dragged diffTabDrag, _ ui.Point) {
-		a.diffTabs.move(dragged.label, label)
+		st.move(dragged.label, label)
 		redraw()
 	}))
 	a.toggleDiffTabOnDoubleClick(tab, label)
@@ -621,11 +631,11 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		if !kept {
 			title.Style(s.Italic(true))
 		}
-		dirty := live(func() bool { return a.workspaceTab == sectionChanges && a.unsavedFile(label) })
+		dirty := live(func() bool { return a.diffTabHeld(label) })
 		dot := func() {
 			ui.Text("●").Style(s.FontSize(10), s.TextColor(s.Palette.Text)).Label(tr("Unsaved changes"))
 		}
-		if len(a.diffTabs.tabs) <= 1 {
+		if len(st.tabs) <= 1 {
 			// The only tab is not closed: the file on screen would just open
 			// another, so it has no button to offer. A middle click still
 			// closes it, as it leaves the zen view.
@@ -653,7 +663,10 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 // closeDiffTab closes tabs; when the one on screen goes, a neighbour's file is
 // shown in its place.
 func (a *app) closeDiffTab(src diffFileSource, kind, label string, staged bool) {
-	if a.workspaceTab == sectionChanges {
+	if current, ok := a.diffFileSource(); !ok || current.scope != src.scope {
+		return
+	}
+	if src.scope == "changes" {
 		// Closing a file with unsaved text asks first.
 		closing := &diffTabsState{tabs: slices.Clone(a.diffTabs.tabs)}
 		closing.close(kind, label)
@@ -687,7 +700,7 @@ func (a *app) closeDiffTab(src diffFileSource, kind, label string, staged bool) 
 }
 
 func (a *app) dropDiffTabs(src diffFileSource, kind, label string, staged bool) {
-	st := &a.diffTabs
+	st := a.visibleDiffTabsState()
 	current, _ := src.currentLabel()
 	before := slices.Clone(st.tabs)
 	at := st.index(label)
@@ -714,7 +727,7 @@ func (a *app) dropDiffTabs(src diffFileSource, kind, label string, staged bool) 
 }
 
 func (a *app) diffTabMenu(m *ui.Menu, label string, services uiServices) {
-	st := &a.diffTabs
+	st := a.visibleDiffTabsState()
 	src, _ := a.diffFileSource()
 	index := st.index(label)
 	staged := index >= 0 && st.tabs[index].staged

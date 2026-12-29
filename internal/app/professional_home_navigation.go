@@ -12,6 +12,33 @@ type professionalMoreReturn struct {
 	selection recentHistoryKey
 }
 
+// Only the active pages survive closing the manager. Credentials, paths,
+// aliases and clone drafts belong to the open form and are never copied.
+type professionalManagerLocation struct {
+	section, open, clone int
+}
+
+func (a *app) resumeProfessionalManager(home *professionalHomeState) {
+	loc := professionalManagerLocation{section: professionalManagerOpen}
+	if a.managerLocation != nil {
+		loc = *a.managerLocation
+	}
+	switch loc.section {
+	case professionalManagerOpen:
+		a.openProfessionalManager(home, professionalManagerOpen)
+		a.selectProfessionalOpenView(home, loc.open)
+	case professionalManagerClone:
+		// Reopening a URL form must not query a hosted account. The normal
+		// tab switch also falls back to Git if GitHub has been disabled.
+		a.openProfessionalCloneURLManager(home)
+		if loc.clone != professionalCloneGit {
+			a.selectProfessionalCloneTab(home, loc.clone)
+		}
+	case professionalManagerNew:
+		a.openProfessionalManager(home, professionalManagerNew)
+	}
+}
+
 func (a *app) openProfessionalMore(home *professionalHomeState) {
 	back := &professionalMoreReturn{view: home.recentView.Peek(), filter: a.recentFilter}
 	if i := a.selectedRecent; i >= 0 && i < len(a.recentRepositories) {

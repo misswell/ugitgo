@@ -36,6 +36,11 @@ type homeLayout struct {
 }
 
 func (a *app) welcomeView(topInset float32) {
+	// The professional home has no multiple-selection controls. A classic
+	// selection must not silently disable opening rows after a layout change.
+	if !a.settings.ClassicLayout {
+		a.recentMulti, a.recentPicked = false, nil
+	}
 	home := newProfessionalHomeState()
 	home.classicHome = ui.NewSignal(a.settings.ClassicLayout)
 	// An explicitly stopped professional task can still display its final
@@ -340,6 +345,7 @@ func (a *app) pickerFooterView(home *professionalHomeState) {
 				ui.Icon(homeIcon).Style(s.FontSize(13))
 				ui.Text(tr("Professional home")).Style(s.FontSize(11), s.SingleLine(true))
 			}).OnClick(handler(func() {
+				a.recentMulti, a.recentPicked = false, nil
 				a.settings.ClassicLayout = false
 				a.changed()
 				if home != nil && home.classicHome != nil {

@@ -16,6 +16,109 @@ func settledTitleTabs(tt *ui.Tester) {
 	finishFrames(tt)
 }
 
+func TestProfessionalRepositoryPickerTrafficLightAlignment(t *testing.T) {
+	before := systemWindowControls
+	systemWindowControls = true
+	t.Cleanup(func() { systemWindowControls = before })
+	s, tt, _ := newShellTester(t, repository.Snapshot{})
+	home := s.activeTab()
+	repo := readyShellTab(s, nativePath("/work/InteractionDemo"))
+	s.activate(s.indexOf(repo))
+	tt.SetDark(true)
+	for _, bar := range []ui.TitleBar{{Height: 28, Left: 68}, {Height: 52, Left: 72}, {}, {Height: 28, Left: 72}} {
+		tt.SetTitleBar(bar)
+		settledTitleTabs(tt)
+		picker := requireRect(t, tt, "Repositories")
+		tab := homeLayoutRect(t, tt, repo.title(), ui.RoleTab)
+		centerY := tab.Center().Y
+		if bar.Left > 0 {
+			centerY = float32(macOSTrafficLightInset.Y) + macOSWindowButtonHeight/2
+		}
+		if picker.W != 26 || picker.H != 26 || picker.X < bar.Left || picker.Center().Y != centerY {
+			t.Fatalf("bar %+v: picker %+v, expected center y=%g", bar, picker, centerY)
+		}
+		checkCenteredForeground(t, tt.Image(), "repository picker", picker)
+		for _, name := range []string{"New tab", "Check for updates", "All tabs"} {
+			if r := requireRect(t, tt, name); r.Center().Y != tab.Center().Y {
+				t.Errorf("%s %+v moved off the tab axis %+v", name, r, tab)
+			}
+		}
+	}
+	picker := homeLayoutRect(t, tt, "Repositories", ui.RoleButton)
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "professional-folder-traffic-lights", tt)
+	}
+	tt.RightClickAt(picker.Center())
+	settledTitleTabs(tt)
+	if s.activeTab() != repo {
+		t.Fatal("right-click on folder changed the active tab")
+	}
+	tt.MoveTo(ui.Point{X: picker.X, Y: picker.Y + picker.H + 8})
+	tt.MoveTo(picker.Center())
+	tt.Advance(time.Second)
+	if !tt.HasText("Open repository folder") || s.activeTab() != repo {
+		t.Fatal("hover should show the repository tooltip without switching tabs")
+	}
+	tt.ClickAt(ui.Point{X: picker.Center().X, Y: picker.Y + 2})
+	settledTitleTabs(tt)
+	if s.activeTab() != home || !tt.HasText("Recent repositories") {
+		t.Fatalf("top of picker %+v did not open recent repositories: tabs %s, active %s, manager %v", picker, s.tabTitles(), s.activeTab().title(), s.activeApp().professionalHomeManagerOpen)
+	}
+}
+
+func TestProfessionalRepositoryPickerResumesManager(t *testing.T) {
+	s, tt, _ := newShellTester(t, repository.Snapshot{})
+	home := s.activeTab()
+	click := func(label string) {
+		t.Helper()
+		clickProfessionalButton(t, tt, label)
+		settledTitleTabs(tt)
+	}
+	click("Repositories")
+	click("Open…")
+	if !tt.Focused("Folder path") {
+		t.Fatal("path field did not receive focus")
+	}
+	tt.Type("work/example")
+	picker := homeLayoutRect(t, tt, "Repositories", ui.RoleButton)
+	tt.ClickAt(picker.Center())
+	tt.PressButton(picker.Center(), 0, 2)
+	tt.ReleaseButton(picker.Center(), 0)
+	settledTitleTabs(tt)
+	if len(s.tabs) != 1 || s.activeTab() != home || home.app.path != "work/example" || !tt.HasText("Folder path") {
+		t.Fatal("repeated folder click duplicated Home or lost the path draft")
+	}
+	click("Close repository manager")
+	if home.app.professionalHomeManagerOpen || home.app.path != "" {
+		t.Fatalf("closing the manager left open=%v path=%q state=%v", home.app.professionalHomeManagerOpen, home.app.path, home.app.state)
+	}
+	click("Repositories")
+	if !tt.HasText("Folder path") || home.app.path != "" {
+		t.Fatalf("reopen should restore the page without its old path: %+v, open=%v request=%v path=%q", s.managerLocation, home.app.professionalHomeManagerOpen, home.app.professionalManagerRequested, home.app.path)
+	}
+	click("Favorites")
+	click("Close repository manager")
+	repo := readyShellTab(s, nativePath("/work/InteractionDemo"))
+	s.activate(s.indexOf(repo))
+	settledTitleTabs(tt)
+	click("Repositories")
+	if s.activeTab() != home || len(s.tabs) != 2 || !tt.HasText("Favorite repositories") {
+		t.Fatalf("folder did not reuse Favorites: %+v", s.managerLocation)
+	}
+	click("Close repository manager")
+	click("Open repository")
+	if !tt.HasText("Recent repositories") {
+		t.Fatal("explicit Open repository must start on Recent")
+	}
+	click("Clone")
+	click("URL (Git)")
+	click("Close repository manager")
+	click("Repositories")
+	if !tt.Focused("Remote repository URL") {
+		t.Fatalf("folder did not restore the URL page: %+v", s.managerLocation)
+	}
+}
+
 func TestProfessionalTabGeometry(t *testing.T) {
 	before := systemWindowControls
 	systemWindowControls = true

@@ -19,7 +19,7 @@ func (a *app) repositoryDrawerHeader(section int, title string, count func() int
 				return tr(title)
 			}
 			return fmt.Sprintf("%s (%d)", tr(title), count())
-		})).Style(s.Grow(1), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(s.Bold)).Tooltip(tr(title))
+		})).Style(s.Grow(1), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(12), s.FontWeight(s.Bold)).Tooltip(tr(title))
 		if section == sectionTags {
 			actions[1].button()
 			actions[2].button()
@@ -111,14 +111,22 @@ func (a *app) submoduleNavigation(m *ui.Menu, sub repository.Submodule, at int) 
 	m.Separator()
 }
 
-func (a *app) professionalSubmoduleRow(sub repository.Submodule, row ui.ListRow) {
+func (a *app) professionalSubmoduleRow(sub repository.Submodule, row ui.ListRow, pane ui.Element) {
 	choose := func() { a.selectSubmoduleRow(row.Index()) }
 	menu := func(m *ui.Menu) { choose(); a.submoduleRowMenu(m, row.Index()); redraw() }
-	row.Element().PopoverMenu(safeEvent(menu))
-	row.Element().ObserveInput(a.rightClickChooses(handler(choose)))
-	ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Align(s.Center), s.Gap(4), s.Padding(0, 6)).Children(func() {
-		ui.Icon(submodulesIcon).Style(s.FontSize(14), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
-		ui.Text(sub.Path).Tooltip(sub.Name+" · "+sub.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+	anchor := row.Element().Style(s.Height(32), s.MinHeight(32), s.Radius(0))
+	anchor.PopoverMenu(safeEvent(menu))
+	anchor.ObserveInput(a.rightClickChooses(handler(choose)))
+	open := ui.NewSignal(false)
+	a.professionalSubmoduleInspectorPopover(anchor, pane, open)
+	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Align(s.Center), s.Gap(4), s.Padding(0, 6)).Children(func() {
+		button := navButtonBase().Label(sub.Path).Tooltip(tr("Local path")+" "+sub.Path+"\n"+tr("Repository address")+" "+repository.RedactSecrets(sub.URL)).
+			Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(32), s.Padding(0), s.Gap(4), s.Align(s.Center), s.Justify(s.Start), s.Radius(0))
+		button.OnClick(handler(func() { choose(); a.openProfessionalSubmoduleInspector(sub, open) }))
+		button.Children(func() {
+			ui.Icon(submodulesIcon).Style(s.FontSize(14), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
+			ui.Text(sub.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		})
 		headerMoreButton(menu)
 	})
 }

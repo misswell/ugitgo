@@ -115,17 +115,42 @@ func tabStripControl(height float32) st.Attr {
 	return st.Of(st.Height(height), st.AlignSelf(st.End), st.Margin(0, 0, (tabPillHeight-height)/2, 0))
 }
 
-// repositoryPickerView is the folder entry at the left of the title bar. It
-// opens the repository picker, which is also the window's Home page.
+// The folder resumes the repository manager. The adjacent + opens Home.
 func (s *shell) repositoryPickerView() {
-	button := chromeButton().Style(st.Width(26), tabStripControl(26), st.Padding(0),
+	const size = 26
+	position := tabStripControl(size)
+	if systemWindowControls {
+		bar := ui.Current().TitleBar()
+		position = st.Dynamic(func() st.Attr {
+			if bar.Get().Left <= 0 {
+				return tabStripControl(size)
+			}
+			// AppKit positions the traffic lights from the top of the window.
+			// Keep the entire hit area on their axis, even on a taller bar.
+			center := float32(macOSTrafficLightInset.Y) + macOSWindowButtonHeight/2
+			return st.Of(st.Height(size), st.AlignSelf(st.Start), st.Margin(center-size/2, 0, 0, 0))
+		})
+	}
+	button := chromeButton().Style(st.Width(size), position, st.Padding(0),
 		themed(func(t *ui.Theme) st.Attr {
 			return st.Of(st.Radius(chromeRadius(t.Radius)), st.Background(st.Transparent),
 				st.Hover(st.Background(t.SurfaceHover)))
 		}))
-	button.Label(tr("Repositories")).Tooltip(tr("Repositories")).OnClick(handler(func() { s.request(s.showHome) }))
+	button.Label(tr("Repositories")).Tooltip(tr("Open repository folder")).OnClick(handler(func() {
+		s.request(func() {
+			s.showHome()
+			home := s.activeTab()
+			if home == nil || !home.isHome() || home.app.settings.ClassicLayout {
+				return
+			}
+			if a := home.app; !a.professionalHomeManagerOpen && (a.state == stateEmpty || a.state == stateError) {
+				a.professionalManagerRequested = true
+				redraw()
+			}
+		})
+	}))
 	button.Children(func() {
-		ui.Icon(folderOpenIcon).Style(st.FontSize(15), st.TextColor(st.Palette.Text))
+		ui.Icon(folderIcon).Style(st.FontSize(16), st.TextColor(st.Palette.Text))
 	})
 }
 

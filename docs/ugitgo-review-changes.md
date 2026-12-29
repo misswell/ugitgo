@@ -1,5 +1,7 @@
 # 变更页验收表
 
+独立待提交区多选、切换分支后查看冲突和恢复备份的后续结果见[交互复验](ugitgo-interaction-review-CN.md)。
+
 参考为 [本机 UGit 5.56.0 Community 历史实测](ugitgo-parity-CN.md) 第 04、07、08 节和本轮对原版右键、AX 行序、组头折叠、双击往返及非空储藏的实测。下表“历史”指项目旧版实测，“截图”指已有项目样图，“静态”指当前源码。“自动化”列只列测试名，★ 为 v0.1.9 新增。原生复验结果见[总表](ugitgo-review-CN.md)。
 
 截图取自 `after/parity-shell-zh-dark-changes.png`、`followup/review-compact-changes.png`、`changes-divider-160.png`、`changes-divider-240.png`、`review-conflict.png`。前两图下栏为真实索引，不能据此验收独立待提交。截图均早于下列修复。

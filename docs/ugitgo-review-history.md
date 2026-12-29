@@ -1,5 +1,7 @@
 # 历史、文件预览与分支比较验收
 
+从历史页操作目录树、分支和标签菜单的后续结果见[交互复验](ugitgo-interaction-review-CN.md)。
+
 **历史实测**取自 [UGit 5.56.0 Community 对照记录](ugitgo-parity-CN.md) 第 05、07 节。**截图**仅指项目旧图，宽窗为 `after/parity-shell-zh-dark-history.png`，窄窗与预览为 `followup/review-compact-history.png`、`followup/review-history-file-preview.png`，后两张与 after 同名图逐字节相同。截图不能证明点击结果。
 
 本轮实测指本机原版补核，项目行为列描述当前实现，自动化列列出测试入口。旧截图不代表 v0.1.9，原生复验结果见[总表](ugitgo-review-CN.md)。

@@ -317,6 +317,21 @@ func (a *app) professionalConflictSidesToolbar() {
 	})
 }
 
+// A checkout can leave conflicts outside a merge operation and on any page.
+func (a *app) professionalConflictNotice() {
+	ui.Row().Label(tr("Merge status")).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(30), s.NoShrink(true),
+		s.Align(s.Center), s.Gap(8), s.Padding(0, 10), s.Background(s.Palette.Warning.Alpha(0.16))).Children(func() {
+		ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+		ui.Text(tr("There are file conflicts in this repository. Resolve them before continuing.")).
+			Style(s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…")).TooltipTruncated()
+		compactTextButton(navButton(tr("View conflicts"))).Style(s.NoShrink(true)).
+			OnClick(handler(func() {
+				a.setWorkspaceTab(sectionChanges)
+				a.professionalViewConflicts()
+			}))
+	})
+}
+
 // professionalMergeStatus spans the shell above the rail and content.
 func (a *app) professionalMergeStatus() {
 	orange := s.Hex("#f59e0b")

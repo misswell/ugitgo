@@ -50,22 +50,34 @@ func (a *app) confirmDeleteSelectedSubmodule() {
 }
 
 func (a *app) confirmDeleteSubmodule(submodule repository.Submodule) {
-	if a.actionBusy || a.session == nil {
+	if a.actionBusy || a.session == nil || submodule.Path == "" {
 		return
 	}
 	a.askConfirm(confirmRequest{
 		title:        "Delete Submodule",
-		message:      trf("Delete submodule %s?", submodule.Name),
+		message:      trf("Delete submodule %s?", submodule.Path),
 		detail:       "The checkout and Git metadata will be removed, and the superproject changes will be staged.",
 		confirmLabel: "Delete",
 		destructive:  true,
 		run: func() {
-			a.beginRepositoryActionMessage(trf("Deleted submodule %s", submodule.Name), "",
+			if _, ok := a.currentSubmodule(submodule.Path, submodule.Name, submodule.URL); !ok {
+				return
+			}
+			a.beginRepositoryActionMessage(trf("Deleted submodule %s", submodule.Path), "",
 				func(ctx context.Context, session repository.Session) error {
 					return session.DeleteSubmodule(ctx, submodule.Path)
 				}, nil)
 		},
 	})
+}
+
+func (a *app) currentSubmodule(path, name, url string) (repository.Submodule, bool) {
+	for _, sub := range a.snapshot.Submodules {
+		if sub.Path == path && sub.Name == name && sub.URL == url {
+			return sub, true
+		}
+	}
+	return repository.Submodule{}, false
 }
 
 func (a *app) visibleSubmodules() []int {
@@ -95,44 +107,89 @@ func (a *app) submoduleRowMenu(m *ui.Menu, at int) {
 	if !ok {
 		return
 	}
+	root, generation := a.snapshot.Root, a.generation
+	// A menu may outlive the rows from which it was opened. Resolve the path
+	// again before each action instead of applying an old row index.
+	target := func() (repository.Submodule, int, bool) {
+		if a.actionBusy || a.session == nil || a.snapshot.Root != root || a.generation != generation {
+			return repository.Submodule{}, -1, false
+		}
+		for i, current := range a.snapshot.Submodules {
+			if current.Path == submodule.Path {
+				return current, i, true
+			}
+		}
+		return repository.Submodule{}, -1, false
+	}
+	selectTarget := func() (repository.Submodule, bool) {
+		current, source, ok := target()
+		if !ok {
+			return repository.Submodule{}, false
+		}
+		a.selectedSubmodule, a.selectedSubmoduleRow = source, -1
+		for row, visible := range a.visibleSubmodules() {
+			if visible == source {
+				a.selectedSubmoduleRow = row
+				break
+			}
+		}
+		return current, true
+	}
 	if a.submoduleDrawer() {
 		a.submoduleNavigation(m, submodule, at)
 	}
 	m.Item(tr("Initialize / update")).Shortcut(a.menuKey("Submodules", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectSubmoduleRow(at)
-		a.updateSelectedSubmodule()
+		if _, ok := selectTarget(); ok {
+			a.updateSelectedSubmodule()
+		}
 	}))
 	m.Item(tr("Update recursively")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.updateSubmodules([]string{submodule.Path}, true, false)
+		if current, _, ok := target(); ok {
+			a.updateSubmodules([]string{current.Path}, true, false)
+		}
 	}))
 	m.Item(tr("Update to remote tracking branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.updateSubmodules([]string{submodule.Path}, false, true)
+		if current, _, ok := target(); ok {
+			a.updateSubmodules([]string{current.Path}, false, true)
+		}
 	}))
 	m.Item(tr("Sync URL from .gitmodules")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.syncSubmodules([]string{submodule.Path})
+		if current, _, ok := target(); ok {
+			a.syncSubmodules([]string{current.Path})
+		}
 	}))
 	m.Item(tr("Edit URL")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectSubmoduleRow(at)
-		a.submoduleEditPath, a.submoduleEditURL = submodule.Path, submodule.URL
-		a.showSubmoduleEdit = true
+		if current, ok := selectTarget(); ok {
+			a.submoduleEditPath, a.submoduleEditURL = current.Path, current.URL
+			a.showSubmoduleEdit = true
+		}
 	}))
 	m.Item(tr("Deinitialize")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmDeinitSubmodules(submodule.Path, submodule.Name)
+		if current, _, ok := target(); ok {
+			a.confirmDeinitSubmodules(current.Path, current.Name)
+		}
 	}))
 	m.Separator()
 	m.Item(tr("Update all recursively")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.updateSubmodules(nil, true, false)
+		if _, _, ok := target(); ok {
+			a.updateSubmodules(nil, true, false)
+		}
 	}))
 	m.Item(tr("Sync all submodule URLs")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.syncSubmodules(nil)
+		if _, _, ok := target(); ok {
+			a.syncSubmodules(nil)
+		}
 	}))
 	m.Item(tr("Deinitialize all submodules")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmDeinitSubmodules("", "")
+		if _, _, ok := target(); ok {
+			a.confirmDeinitSubmodules("", "")
+		}
 	}))
 	m.Separator()
 	m.Item(tr("Delete submodule")).Shortcut(a.menuKey("Submodules", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectSubmoduleRow(at)
-		a.confirmDeleteSubmodule(submodule)
+		if current, ok := selectTarget(); ok {
+			a.confirmDeleteSubmodule(current)
+		}
 	}))
 }
 
@@ -188,7 +245,13 @@ func (a *app) submodulesView() {
 
 func (a *app) submoduleListPane() {
 	drawer := a.professionalAuxSectionForView() == sectionSubmodules
-	a.repositoryListColumn(drawer).Children(func() {
+	var pane ui.Element
+	if drawer {
+		pane = ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(s.Palette.Surface))
+	} else {
+		pane = a.repositoryListColumn(false)
+	}
+	pane.Children(func() {
 		actions := []headerAction{
 			refreshAction(a.repositoryRefresh("Refresh submodules", "Read the submodules again (F5)"), 2),
 			buttonAction("Add submodule", "Vendor another repository", plusIcon, 14, 3, 1,
@@ -196,7 +259,9 @@ func (a *app) submoduleListPane() {
 			a.listFilterAction(&a.submoduleFilterState, a.submoduleFilterSpec()),
 		}
 		if drawer {
-			a.repositoryDrawerHeader(sectionSubmodules, "Submodules", func() int { return len(a.snapshot.Submodules) }, actions)
+			ui.Column().Style(s.Width(s.Fill), s.MinHeight(30), s.Padding(0, 6), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+				a.repositoryDrawerHeader(sectionSubmodules, "Submodules", func() int { return len(a.snapshot.Submodules) }, actions)
+			})
 		} else {
 			paneHeader(submodulesIcon, "Configured submodules", actions, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionSubmodules], "Collapse list pane") })
 		}
@@ -209,11 +274,11 @@ func (a *app) submoduleListPane() {
 				ui.Icon(submodulesIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
 				ui.Text(tr("No submodules")).Style(s.TextColor(s.Palette.TextMuted))
 			})
-		}, a.submoduleListRows)
+		}, func() { a.submoduleListRows(pane) })
 	})
 }
 
-func (a *app) submoduleListRows() {
+func (a *app) submoduleListRows(pane ui.Element) {
 	if !a.submoduleDrawer() {
 		a.submoduleSearch()
 	}
@@ -239,18 +304,23 @@ func (a *app) submoduleListRows() {
 				}
 			}
 			return items
-		}, func(submodule repository.Submodule) repository.Submodule { return submodule }, a.submoduleListRow)
+		}, func(submodule repository.Submodule) repository.Submodule { return submodule }, func(sub repository.Submodule, row ui.ListRow) {
+			if a.submoduleDrawer() {
+				a.professionalSubmoduleRow(sub, row, pane)
+				return
+			}
+			a.submoduleListRow(sub, row)
+		})
 		list.Style(s.Grow(1), s.MinHeight(0))
+		if a.submoduleDrawer() {
+			list.RowHeight(32)
+		}
 	})
 }
 
 // submoduleListRow reads like a commit row: a mark at the left, the name, and
 // what tells it apart under it.
 func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
-	if a.submoduleDrawer() {
-		a.professionalSubmoduleRow(submodule, row)
-		return
-	}
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
 		themed(func(t *ui.Theme) s.Attr { return s.Padding(8, 8+scrollbarGutter(t), 8, 8) }))
 	element.Children(func() {

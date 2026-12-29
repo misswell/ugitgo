@@ -48,6 +48,8 @@ func (a *app) selectTagRow(row int) {
 		a.selectedTag = rows[row].source
 	}
 	if a.selectedTag != previous {
+		// An open push form belongs to the tag it was opened for.
+		a.showTagPushForm = false
 		a.resetTagDetails()
 	}
 }
@@ -129,12 +131,14 @@ func (a *app) confirmDeleteTag(tag repository.Tag) {
 
 // tagRowMenu is the right-click menu for a tag row.
 func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
+	a.cancelPendingTagHistory()
 	rows := a.visibleTags()
 	if at < 0 || at >= len(rows) {
 		return
 	}
 	item := rows[at]
 	tag := item.tag
+	root, generation := a.snapshot.Root, a.generation
 	detailsDisabled := a.actionBusy || a.session == nil
 	m.Item(tr("Compare with current branch")).Disabled(detailsDisabled).OnClick(handler(func() {
 		a.openTagAction(tag, tagActionCompare)
@@ -173,7 +177,20 @@ func (a *app) tagRowMenu(m *ui.Menu, at int, services uiServices) {
 	}))
 	m.Separator()
 	m.Item(tr("Push tag")).Shortcut(a.menuKey("Tags", ui.Shift, ui.KeyP)).Disabled(a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
-		a.selectedTag, a.selectedTagRow = item.source, at
+		if a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0 || a.snapshot.Root != root || a.generation != generation {
+			return
+		}
+		row := -1
+		for i, visible := range a.visibleTags() {
+			if visible.tag.Name == tag.Name {
+				row = i
+				break
+			}
+		}
+		if row < 0 {
+			return
+		}
+		a.selectTagRow(row)
 		if a.tagRemote == "" && len(a.snapshot.Remotes) > 0 {
 			a.tagRemote = a.snapshot.Remotes[0].Name
 		}
@@ -396,7 +413,10 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 			a.openTagAction(tag, tagActionShowInHistory)
 		}
 	}))
-	element.ObserveInput(a.rightClickChooses(handler(choose)))
+	element.ObserveInput(a.rightClickChooses(handler(func() {
+		a.cancelPendingTagHistory()
+		choose()
+	})))
 	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.tagRowMenu(m, row.Index(), services)
 		redraw()

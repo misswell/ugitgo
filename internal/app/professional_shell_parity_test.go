@@ -228,23 +228,23 @@ func TestParityShellFrameLayoutAndTheme(t *testing.T) {
 	if !s.activeApp().professionalAuxShown() {
 		t.Fatal("Branches rail button did not open the auxiliary drawer")
 	}
-	if s.activeApp().workspaceTab != sectionChanges {
-		t.Fatalf("opening Branches changed the main page to %d", s.activeApp().workspaceTab)
+	if s.activeApp().workspaceTab != sectionHistory {
+		t.Fatalf("opening Branches should show History, got %d", s.activeApp().workspaceTab)
 	}
 	if _, ok := tt.Find(tr("Search branches")); !ok {
 		t.Fatal("Branches drawer did not render the existing branch list")
 	}
-	clickProfessionalButton(t, tt, tr("History"))
+	clickProfessionalButton(t, tt, tr("Changes"))
 	redraw()
 	tt.Frame()
-	if !s.activeApp().professionalAuxShown() {
-		t.Fatal("switching to History closed the Branches drawer")
+	if !s.activeApp().professionalAuxShown() || s.activeApp().workspaceTab != sectionChanges {
+		t.Fatal("switching to Changes closed the Branches drawer")
 	}
 	clickProfessionalButton(t, tt, tr("Branches"))
 	redraw()
 	tt.Frame()
-	if s.activeApp().professionalAuxShown() {
-		t.Fatal("second Branches click did not close the drawer")
+	if s.activeApp().professionalAuxShown() || s.activeApp().workspaceTab != sectionHistory {
+		t.Fatal("second Branches click did not close the drawer and return to History")
 	}
 
 	if err := tt.Click(tr("Storage & cache")); err != nil {

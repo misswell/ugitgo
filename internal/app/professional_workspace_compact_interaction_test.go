@@ -92,12 +92,12 @@ func TestProfessionalCompactWorkspaceTreeAndGrid(t *testing.T) {
 	}
 	clickProfessionalButton(t, h.tester, "Branches")
 	h.refresh()
-	if h.app.professionalWorkspace.treeOpen || h.app.professional.auxPanel != professionalAuxBranches {
-		t.Fatal("branch drawer did not replace tree")
+	if h.app.professionalWorkspace.treeOpen || h.app.professional.auxPanel != professionalAuxBranches || h.app.workspaceTab != sectionHistory {
+		t.Fatal("branch drawer did not replace tree and show history")
 	}
 	clickProfessionalButton(t, h.tester, "Directory tree")
 	h.refresh()
-	if !h.app.professionalWorkspace.treeOpen || h.app.professional.auxPanel != professionalAuxNone || h.app.workspaceTab != sectionChanges {
+	if !h.app.professionalWorkspace.treeOpen || h.app.professional.auxPanel != professionalAuxNone || h.app.workspaceTab != sectionHistory {
 		t.Fatal("tree did not replace branch drawer while preserving page")
 	}
 	data, err := os.ReadFile(filepath.Join(root, "selected.txt"))

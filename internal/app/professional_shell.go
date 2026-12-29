@@ -10,7 +10,7 @@ import (
 
 const (
 	professionalRailWidth          float32 = 50
-	professionalAuxWidthDefault    float32 = 246
+	professionalAuxWidthDefault    float32 = professionalWorkspaceTreeWidth
 	professionalHeaderHeight       float32 = 57
 	professionalHeaderWideMinWidth float32 = 1080
 	professionalHeaderTinyMaxWidth float32 = 760
@@ -91,9 +91,22 @@ func professionalChangesNavigationLabel() string {
 // existing status bar. Terminal docking still wraps the whole workspace.
 func (a *app) professionalShellView() {
 	a.professionalHeaderView("toolbar")
+	ui.Watch(live(func() bool { return hasConflictedFiles(a.snapshot.Files) }), func(active, _ bool) {
+		if !active {
+			a.checkoutConflict = nil
+		}
+	})
 	ui.Show(live(func() bool {
-		return a.workspaceTab == sectionChanges && hasConflictedFiles(a.snapshot.Files)
-	}), a.professionalMergeStatus)
+		return hasConflictedFiles(a.snapshot.Files)
+	}), func() {
+		ui.DynamicOn(live(func() bool { return a.workspaceTab == sectionChanges }), func(changes bool) {
+			if changes {
+				a.professionalMergeStatus()
+				return
+			}
+			a.professionalConflictNotice()
+		})
+	})
 	a.mainAreaOf(a.professionalShellWorkspaceView)
 }
 
@@ -136,9 +149,6 @@ func (a *app) professionalShellWorkspaceView() {
 					preferred := &a.professionalWorkspace.treePreferredWidth
 					if *preferred <= 0 {
 						*preferred = professionalWorkspaceTreeWidth
-						if ui.Untrack(ui.Current().Size().Get).Width >= 1600 {
-							*preferred = professionalAuxWidthDefault
-						}
 					}
 					// Leave room for the compact path controls. The splitter
 					// clamps the rendered width without rewriting a user's drag.

@@ -23,6 +23,7 @@ type confirmRequest struct {
 	// disabled holds acceptance while the modal's read-only preflight runs.
 	// It does not hide the question or present the preflight as repository work.
 	disabled      bool
+	waiting       func() bool
 	checkingLabel string
 	// settled says the read is over and only the user's choices keep the
 	// confirm button disabled, so no spinner shows.
@@ -49,6 +50,8 @@ type confirmRequest struct {
 	// choiceChips draws the choices as one row of chips and the chosen one's
 	// detail under it, for a dialog with other things to show.
 	choiceChips bool
+	// branchSwitch uses the compact three-row checkout prompt.
+	branchSwitch bool
 	// options, when set, draws extra controls under the choices.
 	options func()
 	// notice, when set, is a finding shown in a box above the choices. It is
@@ -119,11 +122,15 @@ func (a *app) cancelConfirm() {
 	a.confirm = nil
 }
 
+func (request *confirmRequest) acceptDisabled() bool {
+	return request.disabled || (request.waiting != nil && request.waiting())
+}
+
 // acceptConfirm clears the question before running it, so Enter and the
 // button cannot run the same action twice during the following rebuild.
 func (a *app) acceptConfirm() {
 	request := a.confirm
-	if request == nil || request.disabled {
+	if request == nil || request.acceptDisabled() {
 		return
 	}
 	a.confirm = nil
@@ -167,6 +174,10 @@ func (a *app) confirmDialog(request *confirmRequest) {
 	a.registerTerminalModalShortcuts(back)
 	a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("confirmation/cancel-overlay", "Escape", tr("Cancel")), a.cancelConfirm)
 	back.Children(func() {
+		if request.branchSwitch {
+			a.branchSwitchPrompt(back, request)
+			return
+		}
 		width := float32(470)
 		if request.input != nil || request.choice != nil || request.fields != nil {
 			width = 560
@@ -228,7 +239,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			if request.options != nil {
 				request.options()
 			}
-			ui.Show(liveBool(func() bool { return request.disabled && !request.settled }), func() {
+			ui.Show(liveBool(func() bool { return request.acceptDisabled() && !request.settled }), func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
 					label := request.checkingLabel
@@ -253,7 +264,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
 				}
 				button := navPrimaryButton(request.confirmLabel).
-					Disabled(liveBool(func() bool { return request.disabled })).OnClick(handler(a.acceptConfirm))
+					Disabled(liveBool(request.acceptDisabled)).OnClick(handler(a.acceptConfirm))
 				if request.destructive {
 					button.Style(s.Background(s.Palette.Danger), s.TextColor(accentText(theme.Danger)))
 				}

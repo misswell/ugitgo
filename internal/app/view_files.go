@@ -1032,7 +1032,7 @@ func (a *app) changedFileHeader(change changeRow) {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(7, 9),
 			s.Background(s.Palette.Danger.Alpha(0.12)), cockpitRadius(0)).Children(func() {
 			ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
-			ui.Text(tr(conflictExplanation(file))).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
+			ui.Text(live(func() string { return a.checkoutConflictMessage(file) })).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
 		})
 	}
 }

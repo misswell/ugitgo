@@ -266,6 +266,8 @@ type shell struct {
 	// workbenchMemory is what the Workbench page reopens with: its search, view,
 	// filters and chosen rows survive closing the tab.
 	workbenchMemory workbenchMemory
+	// Remember the manager's page even when Home becomes a repository tab.
+	managerLocation professionalManagerLocation
 	// settingsTabMemory keeps the Settings category and subpage when the tab
 	// is closed and later reopened.
 	settingsTabMemory *settingsTabState
@@ -345,6 +347,7 @@ type shell struct {
 func newShell(opener repositoryOpener) *shell {
 	s := &shell{
 		opener:                opener,
+		managerLocation:       professionalManagerLocation{section: professionalManagerOpen},
 		update:                func(fn func()) { fn() },
 		invalidate:            func() {},
 		checkForUpdates:       func() {},
@@ -433,6 +436,7 @@ func (s *shell) startCacheGC() {
 // there is a shell at all: an app built by a test keeps them nil.
 func (s *shell) newTab(path string) *tab {
 	a := newApp(s.opener)
+	a.managerLocation = &s.managerLocation
 	a.notificationHistories = s.notificationHistories
 	a.window = s.window
 	a.authorAvatars = s.authorAvatars

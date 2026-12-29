@@ -136,7 +136,7 @@ func (a *app) showWholeFileResult(state *editor.DiffState, used repository.DiffO
 // wholeFileAvailable says the diff on screen can be read whole. A file in
 // conflict has its own pane, which already shows all of it.
 func (a *app) wholeFileAvailable() bool {
-	if a.workspaceTab != sectionChanges || a.fileHistoryOpen {
+	if a.diffSection() != sectionChanges || a.fileHistoryOpen {
 		return true
 	}
 	change, ok := a.detailChange()

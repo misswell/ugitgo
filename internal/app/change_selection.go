@@ -31,6 +31,9 @@ func (a *app) changeBatchOf(staged bool) *changeBatch {
 // cancelChangeSelection leaves a section's mode and forgets its checked files.
 func (a *app) cancelChangeSelection(staged bool) {
 	*a.changeBatchOf(staged) = changeBatch{}
+	if a.professionalPending.pointer.pending == staged {
+		a.clearChangePointerSelection()
+	}
 }
 
 // selectedChangeFiles are the checked files a section lists, so that one a
@@ -161,6 +164,7 @@ func (a *app) changeSelectionControls(staged, roomy bool) {
 			if a.changeBatchOf(staged).mode {
 				a.cancelChangeSelection(staged)
 			} else {
+				a.clearChangePointerSelection()
 				a.changeBatchOf(staged).mode = true
 			}
 		})).Children(func() {

@@ -339,6 +339,15 @@ type shownDiff struct {
 	media *mediaReview
 }
 
+// The saved-work drawer replaces the Changes preview while the working-tree
+// list stays mounted. Its tabs, export and fullscreen view must all agree.
+func (a *app) diffSection() int {
+	if a.professionalStashDrawer() {
+		return sectionStash
+	}
+	return a.workspaceTab
+}
+
 // activeDiff is the diff the active section shows, so the expand button and
 // the full-window view follow the pane the user is looking at. It names the
 // file even while the diff is being read, so the full-window header stays put
@@ -366,7 +375,7 @@ func (a *app) activeDiff() (shownDiff, bool) {
 			media:    a.fileHistoryDiffMedia,
 		}, true
 	}
-	switch a.workspaceTab {
+	switch a.diffSection() {
 	case sectionChanges:
 		change, ok := a.detailChange()
 		if !ok {
@@ -492,7 +501,7 @@ func (a *app) activeDiffLoading() bool {
 	if a.fileHistoryOpen {
 		return a.fileHistoryDiffLoading
 	}
-	switch a.workspaceTab {
+	switch a.diffSection() {
 	case sectionChanges:
 		return a.diffLoading
 	case sectionHistory, sectionGraph, sectionTags, sectionReflog:
@@ -521,7 +530,7 @@ func (a *app) activeDiffError() string {
 	if a.fileHistoryOpen {
 		return a.fileHistoryDiffError
 	}
-	switch a.workspaceTab {
+	switch a.diffSection() {
 	case sectionChanges:
 		return a.diffError
 	case sectionHistory, sectionGraph, sectionTags, sectionReflog:
@@ -1003,7 +1012,7 @@ func (a *app) diffFullscreenPanel(overlayTopInset s.Attr) {
 			// The file actions sit in an island of their own rather than on
 			// the drawer's bare backdrop, matching the island language
 			// every other pane uses.
-			ui.Show(liveBool(func() bool { return a.workspaceTab == sectionChanges }), a.diffFullscreenSelectionTools)
+			ui.Show(liveBool(func() bool { return a.diffSection() == sectionChanges }), a.diffFullscreenSelectionTools)
 			a.diffFullscreenBody()
 		})
 	})
@@ -1176,7 +1185,7 @@ func (a *app) fullscreenDiffFiles() []fullscreenFile {
 		}
 		return files
 	}
-	switch a.workspaceTab {
+	switch a.diffSection() {
 	case sectionChanges:
 		files := make([]fullscreenFile, 0, len(a.changeRows))
 		for i, row := range a.changeRows {

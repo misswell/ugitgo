@@ -34,6 +34,15 @@ func (a *app) professionalPickerPage(home *professionalHomeState, topInset float
 		home.resumeGitHub = nil
 		a.resumeGitHubCheckout(home, resume)
 	}
+	ui.Watch(live(func() bool { return a.professionalManagerRequested }), func(requested, _ bool) {
+		if !requested {
+			return
+		}
+		a.professionalManagerRequested = false
+		if !home.managerOpen.Peek() && (a.state == stateEmpty || a.state == stateError) {
+			a.resumeProfessionalManager(home)
+		}
+	})
 	ui.Watch(live(func() bool { return a.professionalCloneURLRequested }), func(requested, _ bool) {
 		if !requested {
 			return
@@ -946,6 +955,13 @@ func (a *app) closeProfessionalManager(home *professionalHomeState) {
 	}
 	a.professionalHomeManagerOpen = false
 	home.managerOpen.Set(false)
+	if a.state == stateEmpty && home.openView.Peek() == professionalOpenPath {
+		a.path = ""
+	}
+	home.openAlias.Set("")
+	home.openType.Set(0)
+	home.openGroup.Set("")
+	home.openGroupClear.Set(false)
 	home.openView.Set(professionalOpenRecent)
 	home.recentView.Set(professionalRecentRecent)
 	if back := home.moreReturn; back != nil {
@@ -981,6 +997,15 @@ func (a *app) professionalRepositoryManagerView(home *professionalHomeState) {
 	// returns here, reclaim the draft before rendering its fields so the
 	// standalone clone dialog cannot open over the restored manager.
 	a.professionalHomeManagerOpen = true
+	if dest := a.managerLocation; dest != nil {
+		ui.Watch(live(func() professionalManagerLocation {
+			return professionalManagerLocation{section: home.managerSection.Get(), open: home.openView.Get(), clone: home.cloneTab.Get()}
+		}), func(loc, _ professionalManagerLocation) {
+			if home.managerOpen.Peek() {
+				*dest = loc
+			}
+		})
+	}
 	ui.Column().Key("professional-repository-manager").Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		// Native Tab wraps from the status group to Close in tree order.
@@ -1786,6 +1811,7 @@ func (a *app) submitProfessionalOpen(home *professionalHomeState) {
 		a.prepareProfessionalPendingOpen(path, home.openAlias.Peek(), home.openGroup.Peek(), home.openGroupClear.Peek() && strings.TrimSpace(home.openGroup.Peek()) == "")
 	}
 	a.closeProfessionalManager(home)
+	a.path = path
 	claim := a.claimOpen
 	if claim != nil {
 		a.claimOpen = func(path string) bool {

@@ -27,10 +27,15 @@ func (a *app) professionalPickChanges(anchor string, pending bool) professionalC
 	if batch.mode && !batch.paths[anchor] {
 		return professionalChangePick{}
 	}
+	paths, multiple := batch.paths, batch.mode
+	if p := &a.professionalPending.pointer; !batch.mode && p.snapshot == a.snapshotSeq &&
+		p.pending == pending && p.paths[anchor] && len(p.paths) > 1 {
+		paths, multiple = p.paths, true
+	}
 	pick := professionalChangePick{
 		owner: a, generation: a.generation, snapshot: a.snapshotSeq, mode: a.professionalPending.modeRevision,
 		root: a.snapshot.Root, branch: a.snapshot.Branch, head: a.snapshot.HeadHash,
-		anchor: anchor, pending: pending, batch: batch.mode,
+		anchor: anchor, pending: pending, batch: multiple,
 	}
 	// Use rendered rows so search, review filters and folded directories
 	// cannot silently add hidden files to a gesture.
@@ -46,7 +51,7 @@ func (a *app) professionalPickChanges(anchor string, pending bool) professionalC
 		}
 		if name == anchor {
 			found = true
-		} else if !batch.mode || !batch.paths[name] {
+		} else if !multiple || !paths[name] {
 			continue
 		}
 		if a.professionalPending.paths[name] != pending {

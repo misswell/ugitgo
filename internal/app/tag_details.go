@@ -65,6 +65,14 @@ func (a *app) resetTagDetails() {
 	a.clearTagDetails(false)
 }
 
+// Opening a menu takes precedence over a pending single-click history jump.
+// Keep the read itself so its result can still populate the tag details.
+func (a *app) cancelPendingTagHistory() {
+	if a.tagDetails.pending == tagActionShowInHistory {
+		a.tagDetails.pending = tagActionNone
+	}
+}
+
 func (a *app) selectedTagDetail(tag repository.Tag) (repository.TagDetails, bool) {
 	state := &a.tagDetails
 	return state.detail, state.key == a.tagDetailsKey(tag) && state.detail.Name == tag.Name && state.err == ""

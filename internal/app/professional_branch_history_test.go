@@ -77,7 +77,30 @@ func drawerHistoryHarness(t *testing.T, offPage bool) (*harness, *callRecorder) 
 	h.refresh()
 	clickProfessionalButton(t, h.tester, "Branches")
 	h.settle(t)
+	if a.workspaceTab != sectionHistory {
+		t.Fatal("opening the branch drawer did not show History")
+	}
+	// Exercise row actions with Changes in front and the drawer still open.
+	clickProfessionalButton(t, h.tester, "Changes")
+	h.settle(t)
 	return h, calls
+}
+
+func TestProfessionalBranchDrawerRightClickKeepsPreview(t *testing.T) {
+	h, calls := drawerHistoryHarness(t, false)
+	a := h.app
+	parityBranchSwitchClick(t, h.tester, ui.RoleListItem, "feature/guide")
+	h.waitFor(t, "feature history", func() bool {
+		return a.workspaceTab == sectionHistory && commitHashAt(a.visibleCommits(), a.selectedCommit) == "ddd07f87"
+	})
+	h.rightClick(t, "main (local)")
+	h.requireMenuLabels(t, "Push", "Rename")
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	b, ok := a.branchAt(a.selectedBranchRow)
+	if !ok || b.Name != "feature/guide" || commitHashAt(a.visibleCommits(), a.selectedCommit) != "ddd07f87" || calls.has("checkout:main") {
+		t.Fatalf("opening the current branch menu changed the preview: %+v", b)
+	}
 }
 
 func TestProfessionalBranchDrawerClickLocatesHistoryWithoutCheckout(t *testing.T) {

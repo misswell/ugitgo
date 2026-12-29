@@ -1282,7 +1282,10 @@ func (a *app) beginRepositoryActionMessage(
 				a.resetStashDetails()
 			}
 			cancelled := errors.Is(err, errFetchCancelled)
-			if partial, ok := repository.AsPartialStage(err); ok {
+			if err != nil && read && a.handleBranchSwitchResult(err) {
+				// A blocked checkout is a question. A conflicted restore is
+				// handled in the existing conflict editor and keeps its backup.
+			} else if partial, ok := repository.AsPartialStage(err); ok {
 				a.notifySkippedFiles(partial.Files)
 			} else if err != nil && !cancelled {
 				a.actionError = safeError(err)
@@ -1491,6 +1494,11 @@ func (a *app) restoreSelection(selected repositorySelection) {
 	a.selectedTag = selectedTagIndex(a.snapshot.Tags, selected.tag)
 	a.chooseWantedTag()
 	a.syncTagRow()
+	if a.showTagPushForm && (selected.tag == "" || a.selectedTag < 0 || a.selectedTag >= len(a.snapshot.Tags) || a.snapshot.Tags[a.selectedTag].Name != selected.tag) {
+		// A missing or filtered-out tag must not turn an open push form into
+		// a push of the fallback selection.
+		a.showTagPushForm = false
+	}
 	a.selectedWorktree = selectedWorktreeIndex(a.snapshot.Worktrees, selected.worktree)
 	a.syncWorktreeRow()
 	a.selectedSubmodule = selectedSubmoduleIndex(a.snapshot.Submodules, selected.submodule)

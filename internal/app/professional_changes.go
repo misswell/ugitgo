@@ -287,7 +287,21 @@ func (a *app) professionalRightPane() {
 			a.professionalStashOverlay()
 			return
 		}
-		a.professionalDiffOrConflictDetails()
+		ui.DynamicOn(live(func() int {
+			p := &a.professionalPending.pointer
+			if len(p.paths) > 1 && p.snapshot == a.snapshotSeq && !a.fileEditing && a.professionalPendingIndependent() {
+				return len(p.paths)
+			}
+			return 0
+		}), func(count int) {
+			if count == 0 {
+				a.professionalDiffOrConflictDetails()
+				return
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(trf("%d files selected", count)).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		})
 	})
 }
 
@@ -646,7 +660,7 @@ func (a *app) professionalStashEntry() {
 
 func (a *app) professionalChangeDoubleClick(change changeRow) func(ui.InputEvent) {
 	return func(event ui.InputEvent) {
-		if event.Kind != ui.InputPointerDown || event.Button != 0 || event.Clicks != 2 {
+		if event.Kind != ui.InputPointerDown || event.Button != 0 || event.Clicks != 2 || event.Mods&(ui.Shift|ui.Cmd|ui.Ctrl) != 0 {
 			return
 		}
 		a.professionalToggleChange(change)

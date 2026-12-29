@@ -129,7 +129,16 @@ func (a *app) professionalNavigationButton(id string) {
 		label := a.sectionLabel(tool.section)
 		a.professionalRailButton(label, label, tool.icon,
 			func() bool { return a.professionalRailSelected(tool.panel) }, nil,
-			func() { a.toggleProfessionalAux(tool.panel) })
+			func() {
+				// A reference tool in the rail is also an entry into History.
+				// Keep the drawer independent when navigating via the header.
+				if tool.panel == professionalAuxBranches || tool.panel == professionalAuxTags {
+					if a.workspaceTab == sectionChanges || a.workspaceTab == sectionCode {
+						a.openProfessionalPage(sectionHistory)
+					}
+				}
+				a.toggleProfessionalAux(tool.panel)
+			})
 	}
 }
 

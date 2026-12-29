@@ -16,6 +16,7 @@ import (
 // or checkout cannot silently reuse stale choices.
 type professionalPendingState struct {
 	groups       professionalChangeGroups
+	pointer      changePointerSelection
 	modeRevision uint64
 	// Both lists share their presentation order, including in index mode.
 	listOrder        professionalChangeOrder
@@ -385,6 +386,7 @@ func (a *app) professionalPendingMovePaths(paths []string, pending bool) error {
 		a.professionalPending.paths = make(map[string]bool)
 	}
 	for _, file := range validated {
+		a.professionalPending.pointer.forget(file.Path)
 		if pending {
 			a.professionalPending.paths[file.Path] = true
 		} else {

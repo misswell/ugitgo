@@ -599,6 +599,7 @@ func (a *app) syncChangesPane() {
 	if i := a.selectedFile; i >= 0 && i < len(a.changeRows) && (a.changeRows[i].isDirectory() || a.changeRows[i].groupHeader) {
 		folder = a.changeRows[i]
 	}
+	previous := a.changeRows
 	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
 	hidden := false
 	switch {
@@ -631,6 +632,7 @@ func (a *app) syncChangesPane() {
 	}
 	sections := a.changeSectionsOf(a.changeRows)
 	a.mergeRows, a.stagedRows, a.changesRows = sections.merge, sections.staged, sections.changes
+	a.reconcileChangePointer(len(previous) != len(a.changeRows) || len(previous) > 0 && &previous[0] != &a.changeRows[0])
 	a.mergeSelected = sectionSelection(a.selectedFile, sections.mergeBase, len(a.mergeRows))
 	a.stagedSelected = sectionSelection(a.selectedFile, sections.stagedBase, len(a.stagedRows))
 	a.changesSelected = sectionSelection(a.selectedFile, sections.changesBase, len(a.changesRows))
@@ -960,6 +962,9 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 		if index < 0 || index >= len(rows) {
 			return
 		}
+		if !a.lastInputPointer && a.keyboardFocusVisible {
+			a.clearChangePointerSelection()
+		}
 		a.selectedFile = base + index
 		a.syncChangesPane()
 	}
@@ -986,6 +991,9 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 						return a.changeGuides(section, rows)
 					})
 				}).RowHeight(a.changeListRowHeight())
+				if selection == &professionalChangeSelection && a.professionalPendingIndependent() {
+					a.bindChangePointerSelection(list, state, section == changeSectionStaged)
+				}
 				ui.Watch(live(a.changeListRowHeight), func(height, _ float32) { list.RowHeight(height) })
 				list.Style(restyled(func(*ui.Theme) s.Attr {
 					return s.Of(s.Gap(a.changeListGap()))
@@ -1541,6 +1549,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 	if change.isDirectory() {
 		ui.DynamicOn(row.Selected, func(selected bool) {
 			directory := a.fileTreeDirectoryRow(change.treeScope(), item, selected, func() {
+				a.clearChangePointerSelection()
 				choose()
 				a.resetFileDiff()
 			})
@@ -1677,14 +1686,32 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 			return s.TextColor(statusColor(window.Theme(), file))
 		}))
 	})
+	var mods ui.Modifiers
 	element.OnClick(handler(func() {
+		if professional {
+			a.selectChangePointer(change, mods)
+		}
+		mods = 0
 		choose()
 		state.Focus()
 		if changeCheckable(change) && a.changeBatchOf(change.staged).mode && !a.actionBusy {
 			a.toggleChangeForBatch(change.staged, file.Path)
 		}
 	}))
-	observers := []func(ui.InputEvent){a.rightClickChooses(handler(choose))}
+	observers := []func(ui.InputEvent){a.rightClickChooses(handler(func() {
+		// A context click targets this file without replacing a range.
+		if professional && a.professionalPending.pointer.paths != nil && a.professionalPendingIndependent() {
+			return
+		}
+		choose()
+	}))}
+	if professional {
+		observers = append(observers, func(event ui.InputEvent) {
+			if event.Kind == ui.InputPointerDown && event.Button == 0 {
+				mods = event.Mods
+			}
+		})
+	}
 	if !a.jjMode() {
 		observers = append(observers, a.professionalChangeDoubleClick(change))
 	}

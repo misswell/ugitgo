@@ -22,7 +22,7 @@
 
 | 可见入口 | 参考行为（历史） | 项目行为及证据 | 目标测试 | 明确缺口或待实机 |
 |---|---|---|---|---|
-| 顶栏文件夹、＋、标签、× | 独立首页，保留标签条，隐藏仓库工具栏和侧轨 | 图、源码。＋与文件夹进入首页，已有首页则复用，重复打开切回原仓库 | `TestShellPlusOpensThePickerAndClaimsAnOpenRepository`、`TestShellTabCloseControlClosesThePage` | 多次＋、溢出和 ⌘T 实际分派待核，外壳不在改动范围 |
+| 顶栏文件夹、＋、标签、× | 独立首页，保留标签条，隐藏仓库工具栏和侧轨 | [后续复验](ugitgo-interaction-review-CN.md)中，专业布局的文件夹恢复仓库管理上次位置，＋进入首页。重复打开管理器保留未关闭的草稿 | `TestProfessionalRepositoryPickerResumesManager`、`TestProfessionalRepositoryPickerTrafficLightAlignment`、`TestShellTabCloseControlClosesThePage` | macOS 共享窗口遮罩下，红绿灯中心以原生按钮位置和渲染测试交叉核对 |
 | 克隆仓库、打开仓库、新建仓库、恢复、设置 | 左列从 (50,95) 起，180×36，步长 56 | 图、源码。前三项进管理页，恢复弹窗，设置独立入口 | `TestProfessionalHomeThreeColumnsAt1024AndResponsiveWidths`、`TestProfessionalHomeCompactEntriesAndRecentViews` | 设置标签返回与焦点待核 |
 | 搜索 ⌘K、最近、收藏、全部、更多 | 500×36 搜索框，蓝色下划线，首屏十条，更多进管理页 | 图、源码。**本轮补齐** 10×31 高列表及超过十条时的更多。保留滚动、过滤和收藏范围 | `TestProfessionalHomeMoreKeepsFilteredFavorites`（新增）、`TestProfessionalHomeRecentTabsFitFontAndColumnBoundaries` | 图仅一条。最近与全部共用历史来源，全部的更多进管理页最近。待核原版排序及大字体 |
 | 仓库行、图钉、工作树、编辑器、… | 单击选择，双击打开，可键盘确认 | 图、源码。上下键移动，回车打开。可置顶、选工作树、进编辑器或打开菜单 | `TestProfessionalHomeRecentClickSelectsAndDoubleClickOrEnterOpens` | 行内扩展按钮、右键和跨首屏键盘操作待核 |

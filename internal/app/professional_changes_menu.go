@@ -49,7 +49,14 @@ func (a *app) professionalChangeRowMenu(menu *ui.Menu, index int, services uiSer
 		if change.staged {
 			label = "Remove from pending commit"
 		}
-		menu.Item(tr(label)).Disabled(len(pick.paths) == 0 || file.Resolved).OnClick(handler(func() {
+		title := tr(label)
+		if len(pick.paths) > 1 && !a.changeBatchOf(change.staged).mode {
+			title = trf("Add %d selected files to pending commit", len(pick.paths))
+			if change.staged {
+				title = trf("Remove %d selected files from pending commit", len(pick.paths))
+			}
+		}
+		menu.Item(title).Disabled(len(pick.paths) == 0 || file.Resolved).OnClick(handler(func() {
 			if !pick.current(a) {
 				return
 			}

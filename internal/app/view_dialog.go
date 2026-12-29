@@ -104,11 +104,11 @@ func fieldProblem(problem func() string) {
 	})
 }
 
-// onDoubleClick runs fn on the second press of a double click.
+// onDoubleClick runs fn on the primary button's second press.
 func onDoubleClick(fn func()) func(ui.PointerEvent) {
 	run := handler(fn)
 	return func(event ui.PointerEvent) {
-		if event.Kind == ui.PointerPress && event.Clicks == 2 {
+		if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
 			run()
 		}
 	}

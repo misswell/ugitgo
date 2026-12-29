@@ -717,7 +717,11 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 			a.previewProfessionalDrawerBranch(branch.Name)
 		}
 	}))
-	element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseLocalBranchRow(row.Index()) })))
+	// The drawer keeps the branch being previewed until a menu command is
+	// chosen. The full Branches page still selects on right-click.
+	if !a.professionalBranchDrawer() {
+		element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseLocalBranchRow(row.Index()) })))
+	}
 	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		if a.professionalBranchDrawer() {
 			a.cancelProfessionalBranchHistory()

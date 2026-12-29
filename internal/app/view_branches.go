@@ -570,6 +570,13 @@ func (a *app) confirmUpdateRequestBranch(item forge.ChangeRequest, remote string
 }
 
 func (a *app) checkoutBranch(name string) {
+	if !a.settings.ClassicLayout && !a.jjMode() && !a.location.IsRemote() && a.session != nil &&
+		a.snapshot.Branch != "" && a.snapshot.Head == "" && a.snapshot.HeadHash != "" {
+		if _, ok := a.session.(branchSwitchSession); ok {
+			a.tryProfessionalBranchSwitch(name)
+			return
+		}
+	}
 	a.confirmAttention("Checkout", name, "This changes the checked-out branch and working-tree files. Uncommitted changes may be carried across or prevent checkout.", func() {
 		a.beginRepositoryActionMessage(trf("Checked out %s", name), "",
 			func(ctx context.Context, session repository.Session) error {

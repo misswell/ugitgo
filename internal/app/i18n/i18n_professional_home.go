@@ -3,6 +3,7 @@ package i18n
 var professionalHomeTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Open repository":                   "打开仓库",
+		"Open repository folder":            "打开仓库文件夹",
 		"Open a local folder or repository": "打开本地文件夹或仓库",
 		"New repository":                    "新建仓库",
 		"Create a new local Git repository": "新建本地 Git 仓库",
@@ -45,6 +46,7 @@ var professionalHomeTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Open repository":                   "開啟儲存庫",
+		"Open repository folder":            "開啟儲存庫資料夾",
 		"Open a local folder or repository": "開啟本機資料夾或儲存庫",
 		"New repository":                    "新增儲存庫",
 		"Create a new local Git repository": "新增本機 Git 儲存庫",
@@ -87,6 +89,7 @@ var professionalHomeTranslations = map[string]map[string]string{
 	},
 	"ja": {
 		"Open repository":                   "リポジトリを開く",
+		"Open repository folder":            "リポジトリフォルダーを開く",
 		"Open a local folder or repository": "ローカルフォルダーまたはリポジトリを開く",
 		"New repository":                    "新しいリポジトリ",
 		"Create a new local Git repository": "新しいローカル Git リポジトリを作成",
@@ -129,6 +132,7 @@ var professionalHomeTranslations = map[string]map[string]string{
 	},
 	"ko": {
 		"Open repository":                   "저장소 열기",
+		"Open repository folder":            "저장소 폴더 열기",
 		"Open a local folder or repository": "로컬 폴더 또는 저장소 열기",
 		"New repository":                    "새 저장소",
 		"Create a new local Git repository": "새 로컬 Git 저장소 만들기",
@@ -171,6 +175,7 @@ var professionalHomeTranslations = map[string]map[string]string{
 	},
 	"es": {
 		"Open repository":                   "Abrir repositorio",
+		"Open repository folder":            "Abrir carpeta del repositorio",
 		"Open a local folder or repository": "Abrir una carpeta o repositorio local",
 		"New repository":                    "Nuevo repositorio",
 		"Create a new local Git repository": "Crear un nuevo repositorio Git local",
@@ -213,6 +218,7 @@ var professionalHomeTranslations = map[string]map[string]string{
 	},
 	"fr": {
 		"Open repository":                   "Ouvrir un dépôt",
+		"Open repository folder":            "Ouvrir le dossier du dépôt",
 		"Open a local folder or repository": "Ouvrir un dossier ou un dépôt local",
 		"New repository":                    "Nouveau dépôt",
 		"Create a new local Git repository": "Créer un nouveau dépôt Git local",
