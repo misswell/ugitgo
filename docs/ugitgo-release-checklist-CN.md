@@ -207,3 +207,10 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 - [Linux 竞态检查](https://github.com/misswell/ugitgo/actions/runs/52487173711)中，InteractionDemo 的文字上、下留白为 11、15 像素。仅 macOS 对系统字体上移 1 像素，其他平台按行框居中。保留 TestProfessionalTabGeometry 和 TestProfessionalTabFirstFrameKeepsNamesVisible 的原有像素断言。
 - 变更页的分区标题在 Linux 字体下按文字加内边距算出 26.3 像素，操作按钮高 26 像素。专业布局采用相同的 26 像素命中高度。TestProfessionalChangesEmptyHeaderReferenceSpacing 检查两个分区的标题、操作与右侧留白，窄栏和经典布局继续跑原有回归。
 - 首次启动发版脚本时若将私有签名目录的 umask 077 带入测试进程，操作撤销和 OpenSSH 传输样本在创建时就会丢失权限位。仅 go test 子进程使用常规 umask 022，签名文件和工作目录仍受保护。保留 TestOperationWorkspaceUndoRestoresIgnoredPayloadAndIndex、TestUndoCheckoutHeadAndWorkspaceShapes 和 TestLocalOpenSSHWorkspace 对实际权限的断言。
+
+## v0.1.14 分支切换与储藏回归
+
+- 从有本地修改的分支切换到会覆盖修改的分支。验证关闭和 Esc 不写入，重开默认储藏，携带修改时可解决冲突，放弃仅作用于已确认的修改。检查已有储藏、暂存区、忽略文件、确认后工作区变化和其他工作树占用。运行 TestBranchSwitch、TestProfessionalBranchCheckout 系列。
+- 目标分支有同名未跟踪文件时，从“查看备份”进入本次储藏并检查内容。验证切换文件、固定标签、全屏及退出后的预览和导出对象一致。运行 TestProfessionalStashDrawerDiffTabsFollowTheSavedFile。
+- 回归文件夹按钮与红绿灯对齐、独立待提交区多选、子模块改名和删除前复核。运行 TestProfessionalRepositoryPicker、TestProfessionalChangesPointer、TestProfessionalSubmoduleInspector 和 TestEditSubmodule 系列。参见[原生窗口和隔离 Git 验收](ugitgo-interaction-review-CN.md)。
+- 发布后使用 v0.1.13 已公证包的隔离副本验证签名更新、正常退出替换和重启，核对设置与仓库内容。旧版本、旧标签和用户安装目录保持原样。
