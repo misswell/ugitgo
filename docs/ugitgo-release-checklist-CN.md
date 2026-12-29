@@ -181,6 +181,8 @@ v0.1.7 标签对应的 Linux 验证未通过，未发布安装包。保留原标
 
 ## v0.1.10 预览版升级与宽窄窗回归
 
+- 从 1600 缩到 520 后，提交图标题行的“更多”必须完整可见、与视图切换同排，且能进入多选。TestCommitListHeaderPutsButtonsAwayWhenNarrow 和 TestAddSubmoduleFormStagesRealGitSubmodule 用当前仓库栏的实际下边界区分同名按钮。大目录 TestReadDirFastMatchesSFTP 保留原超时和性能断言，隔离通过后仍须跑完全量。
+
 - 首次支持自动更新。预览版用 MyGo 的 SetPrereleases(true) 选择公开的最高版本，忽略草稿。GitHub 的 latest 接口会遗漏预览版。发布后用公开的 v 前缀标签核对 darwin-universal 更新清单、对应归档与应用内版本，确认签名有效且损坏包被拒绝。不能将测试密钥的验证记录当成正式更新附件验收。
 - 关闭更新偏好、切换标签与正常退出时保留用户选择和未保存内容。覆盖 TestAutomaticUpdatesRespectSavedPreference、TestUpdateSettings、TestShellUpdateButton、TestReleaseConfigUsesUgitgoIdentity 和退出保护。早于 v0.1.10 的版本不带该更新通道，首次需要手动安装。
 - 见 [尺寸记录](ugitgo-layout-review-CN.md)。TestProfessionalDesktopHeaderReference、TestProfessionalWorkspaceWideNativeGeometry、TestProfessionalHistoryReference、TestProfessionalChangesGroupPitch 对照主导航与工具栏。TestProfessionalManagerReferenceGeometry、TestProfessionalGitHubDesktopReference、TestProfessionalNewRepositoryFormDefaultsAndPicker 检查新建路径预览、初始化选项和克隆表单。保留 720 宽及长文本用例。

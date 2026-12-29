@@ -61,13 +61,14 @@ func TestAddSubmoduleFormStagesRealGitSubmodule(t *testing.T) {
 	click("Submodules")
 	openAddForm := func() {
 		t.Helper()
+		header := requireRect(t, h.tester, "Repository header")
 		var more ui.Rect
 		found := false
 		for _, info := range h.tester.AccessAll() {
 			if info.Name != "More actions" || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
 				continue
 			}
-			if info.Bounds.Y < professionalHeaderHeight {
+			if info.Bounds.Y < header.Y+header.H {
 				continue
 			}
 			if !found || info.Bounds.X < more.X {

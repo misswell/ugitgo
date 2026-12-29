@@ -65,7 +65,7 @@ func TestCommitListHeaderPutsButtonsAwayWhenNarrow(t *testing.T) {
 			}
 			more := listMoreActions(t, h)
 			// The mode switch and the buttons stay on one line.
-			title, _ := h.tester.Find("Show graph")
+			title := requireRect(t, h.tester, "Show graph")
 			if more.Y > title.Y+title.H/2 || more.Y+more.H < title.Y+title.H/2 {
 				t.Fatalf("the buttons left the title's line: switch %v, More %v", title, more)
 			}
@@ -171,13 +171,16 @@ func wantInPane(t *testing.T, h *harness, label string) {
 func listMoreActions(t *testing.T, h *harness) ui.Rect {
 	t.Helper()
 	h.tester.Advance(time.Second)
+	// The compact repository bar is shorter than the desktop bar. Use the
+	// rendered bottom edge so the first row below it is never filtered out.
+	header := requireRect(t, h.tester, "Repository header")
 	var best ui.Rect
 	found := false
 	for _, info := range h.tester.AccessAll() {
 		if info.Name != "More actions" || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
 			continue
 		}
-		if info.Bounds.Y < professionalHeaderHeight {
+		if info.Bounds.Y < header.Y+header.H {
 			continue
 		}
 		if !found || info.Bounds.X < best.X {
@@ -185,7 +188,7 @@ func listMoreActions(t *testing.T, h *harness) ui.Rect {
 		}
 	}
 	if !found || best.X < 0 || best.X+best.W > 520 {
-		t.Fatalf("the list pane has no More actions button inside the window: %+v", best)
+		t.Fatalf("no More actions button inside the window below header %+v: %+v", header, best)
 	}
 	return best
 }
