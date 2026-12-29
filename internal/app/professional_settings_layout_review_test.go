@@ -17,6 +17,29 @@ func settingsReviewField(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	return field.Bounds
 }
 
+func TestProfessionalSettingsNavigationGeometryAcrossCategories(t *testing.T) {
+	_, tt := professionalAccountSettingsFixture(t, nil)
+	for _, category := range []string{"Account", "Git", "Advanced"} {
+		clickProfessionalButton(t, tt, category)
+		finishFrames(tt)
+		first := professionalButtonBounds(t, tt, "Account")
+		second := professionalButtonBounds(t, tt, "Git")
+		if absF(first.X-20) > 1 || absF(first.Y-59) > 1 || absF(first.W-150) > 1 || absF(first.H-36) > 1 ||
+			absF(second.Y-first.Y-first.H-7) > 1 {
+			t.Fatalf("%s navigation geometry: account=%+v git=%+v", category, first, second)
+		}
+	}
+	for _, width := range []float32{820, 720, 1024} {
+		tt.Resize(width, 660)
+		finishFrames(tt)
+		search := settingsReviewField(t, tt, "Search settings")
+		close := professionalButtonBounds(t, tt, "Close settings")
+		if search.W <= 0 || close.X+close.W > width+1 {
+			t.Fatalf("width %.0f: search=%+v close=%+v", width, search, close)
+		}
+	}
+}
+
 func TestProfessionalSettingsHeaderAndSubpageRhythm(t *testing.T) {
 	_, tt := professionalReviewSettingsFixture(t)
 	clickProfessionalButton(t, tt, "Advanced")

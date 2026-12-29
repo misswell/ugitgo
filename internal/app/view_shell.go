@@ -234,10 +234,19 @@ func (a *app) bodyView(topInset float32) {
 				a.overviewView()
 			case 4:
 				a.workbenchView()
-			case 5:
-				a.settingsTabView(overlayTopInset)
-			case 6:
-				a.utilityTabView()
+			case 5, 6:
+				// The settings and tool pages share the shell's bottom edge.
+				// Let the body shrink so its scroll view stops above the bar.
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+					if surface.kind == 5 {
+						a.settingsTabView(overlayTopInset)
+					} else {
+						a.utilityTabView()
+					}
+				})
+				if !surface.classic {
+					a.professionalStatusBar()
+				}
 			default:
 				a.welcomeView(topInset)
 			}

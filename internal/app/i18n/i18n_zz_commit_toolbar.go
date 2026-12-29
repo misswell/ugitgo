@@ -15,6 +15,14 @@ func addMissing(words map[string][6]string) {
 // The words of the commit toolbar.
 func init() {
 	addMissing(map[string][6]string{
+		"%s section header": {
+			"%s分区标题", "%s區段標題", "%s セクションの見出し",
+			"Encabezado de la sección %s", "En-tête de la section %s", "%s 섹션 머리글",
+		},
+		"Commit header": {
+			"提交信息标题栏", "提交資訊標題列", "コミットのヘッダー",
+			"Encabezado del commit", "En-tête du commit", "커밋 머리글",
+		},
 		"More": {
 			"更多",
 			"更多",

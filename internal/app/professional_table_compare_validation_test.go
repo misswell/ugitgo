@@ -29,7 +29,7 @@ func TestProfessionalTableCompareCancelKeepsInputs(t *testing.T) {
 	tt := ui.NewTester(func() {
 		newUI()
 		state = newTableComparePageState(a)
-		state.fileView()
+		a.tableCompareHeader(state, ui.NewSignal(false))
 	}, 640, 480)
 	t.Cleanup(tt.Close)
 	tt.Frame()
@@ -64,7 +64,7 @@ func TestProfessionalTableCompareManualPathSupersedesPicker(t *testing.T) {
 	tt := ui.NewTester(func() {
 		newUI()
 		state = newTableComparePageState(a)
-		state.fileView()
+		a.tableCompareHeader(state, ui.NewSignal(false))
 	}, 1024, 480)
 	t.Cleanup(tt.Close)
 	tt.Frame()

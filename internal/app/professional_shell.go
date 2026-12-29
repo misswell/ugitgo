@@ -298,14 +298,15 @@ func (a *app) professionalRailMenuButton(label, tooltip string, icon *ui.SVG, bu
 }
 
 type professionalHeaderMetrics struct {
-	density     int
-	repoWidth   float32
-	navWidth    float32
-	branchWidth float32
-	compact     bool
-	narrow      bool
-	iconActions bool
-	desktop     bool
+	density      int
+	repoWidth    float32
+	navWidth     float32
+	branchWidth  float32
+	compact      bool
+	narrow       bool
+	iconActions  bool
+	desktop      bool
+	compactIcons bool
 }
 
 // Keep the three page names visible at the minimum window size. Collapse
@@ -322,6 +323,11 @@ func professionalHeaderMetricsForWidth(width float32) professionalHeaderMetrics 
 		nav := min(float32(90), 86+(width-700)/5)
 		return professionalHeaderMetrics{density: density, repoWidth: width - 3*nav - 348, navWidth: nav, branchWidth: 84, compact: true, iconActions: true}
 	case professionalHeaderCompact:
+		// At 1024 the Chinese layout preserves the repository and branch
+		// names, gives the three pages icon targets and keeps the pull menu.
+		if currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant" {
+			return professionalHeaderMetrics{density: density, repoWidth: min(float32(300), width-512), navWidth: 40, branchWidth: 96, compact: true, iconActions: true, compactIcons: true}
+		}
 		if width < 960 {
 			return professionalHeaderMetrics{density: density, repoWidth: min(float32(205), width-600), navWidth: 94, branchWidth: min(float32(144), width-646), compact: true, iconActions: true}
 		}
@@ -383,6 +389,8 @@ func (a *app) professionalHeaderView(keyboardID string) {
 					}
 					if m.desktop {
 						ui.Box().Style(s.Width(13), s.NoShrink(true))
+					} else if m.compactIcons {
+						ui.Box().Style(s.Width(17), s.NoShrink(true))
 					}
 					a.professionalBranchButton(h, m)
 				})
@@ -391,7 +399,7 @@ func (a *app) professionalHeaderView(keyboardID string) {
 					a.professionalPullButton(m)
 					a.professionalPushButton(m)
 				}
-				if m.desktop {
+				if m.desktop || m.compactIcons {
 					ui.Row().Style(s.Padding(0, 0, 0, 4), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(actions)
 				} else {
 					actions()
@@ -414,7 +422,7 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 		trackUI()
 		return selected != nil && selected()
 	}
-	showText := !m.narrow
+	showText := !m.narrow && !m.compactIcons
 	height := professionalNavButtonHeight
 	gap := float32(6)
 	badgeMin, badgePadding := float32(18), float32(5)
@@ -428,6 +436,10 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 		gap, badgeMin, badgePadding = 3, 16, 3
 	}
 	width := m.navWidth
+	if m.compactIcons && badge != nil {
+		width = 58
+		badgeMin, badgePadding = 18, 3
+	}
 	if m.desktop {
 		gap = 4
 		if badge != nil {
@@ -460,7 +472,7 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 				return s.TextColor(s.Palette.Text)
 			}))
 		}
-		if badge != nil && showText {
+		if badge != nil && (showText || m.compactIcons) {
 			ui.Show(liveBool(func() bool { return badge() > 0 }), func() {
 				ui.Row().Style(s.MinWidth(badgeMin), s.Height(18), s.Padding(0, badgePadding), cornerRadius(9), s.NoShrink(true),
 					s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
@@ -503,14 +515,19 @@ func (a *app) professionalRepositoryButton(h headerCheckout, m professionalHeade
 			return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
-	if m.desktop {
-		button.Style(s.Padding(0, 14))
+	if m.desktop || m.compactIcons {
+		button.Style(s.Padding(0, 14), s.Justify(s.Start))
 	}
 	a.professionalRepositoryPicker(button, h.root)
 	keepStopArrows(button)
 	button.Children(func() {
 		if m.narrow && m.repoWidth < 80 {
 			ui.Icon(folderOpenIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			return
+		}
+		if m.compactIcons {
+			ui.Text(name).Style(s.FontSize(14), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).Tooltip(h.root)
+			ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.NoShrink(true))
 			return
 		}
 		if m.compact {
@@ -671,6 +688,8 @@ func professionalToolbarButton(label, tooltip string, height float32) ui.Element
 
 func professionalActionWidth(m professionalHeaderMetrics, narrow, compact, wide float32) float32 {
 	switch {
+	case m.compactIcons:
+		return 40
 	case m.iconActions:
 		return narrow
 	case m.compact:
@@ -775,13 +794,19 @@ func (a *app) professionalPullButton(m professionalHeaderMetrics) {
 				width := professionalActionWidth(m, 30, 80, 86)
 				if m.desktop {
 					width = 110
+				} else if m.compactIcons {
+					width = 80
 				}
 				button.Style(s.Width(width))
 				button.Disabled(true)
 				button.Children(func() { ui.Spinner().Label(tr("Checking the remote…")) })
 			}, func() {
-				if !m.compact && !m.iconActions {
-					ui.Row().Style(s.Height(professionalNavButtonHeight), s.Align(s.Center), s.NoShrink(true), s.Gap(0)).Children(func() {
+				if !m.compact && !m.iconActions || m.compactIcons {
+					height := professionalNavButtonHeight
+					if m.compactIcons {
+						height = 28
+					}
+					ui.Row().Style(s.Height(height), s.Align(s.Center), s.NoShrink(true), s.Gap(0)).Children(func() {
 						main := professionalToolbarButton(label, tooltip, professionalNavButtonHeight)
 						mainWidth := float32(62)
 						if missingRemote {
@@ -790,6 +815,8 @@ func (a *app) professionalPullButton(m professionalHeaderMetrics) {
 						optionsWidth := float32(24)
 						if m.desktop {
 							mainWidth, optionsWidth = 70, 40
+						} else if m.compactIcons {
+							mainWidth, optionsWidth = 40, 40
 						}
 						main.Style(s.Width(mainWidth))
 						main.Disabled(liveBool(noRemote))
@@ -801,10 +828,13 @@ func (a *app) professionalPullButton(m professionalHeaderMetrics) {
 								ink = s.Palette.TextMuted
 							}
 							ui.Icon(pullIcon).Style(s.FontSize(15), s.TextColor(ink), s.NoShrink(true))
+							if m.compactIcons {
+								return
+							}
 							ui.Text(tr(label)).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(ink))
 						})
 						options := ui.ButtonBase().Label(tr("Pull options")).Tooltip(tr("Pull options"))
-						options.Style(s.Width(optionsWidth), s.Height(professionalNavButtonHeight), s.Padding(0), s.NoShrink(true),
+						options.Style(s.Width(optionsWidth), s.Height(height), s.Padding(0), s.NoShrink(true),
 							s.Align(s.Center), s.Justify(s.Center),
 							themed(func(t *ui.Theme) s.Attr {
 								return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),

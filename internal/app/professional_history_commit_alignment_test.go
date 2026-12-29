@@ -17,6 +17,10 @@ func TestProfessionalHistoryTitleCenteredOnHash(t *testing.T) {
 	if !ok {
 		t.Fatal("missing edit button")
 	}
+	header, ok := h.tester.AccessNamed("Commit header")
+	if !ok || header.Offscreen {
+		t.Fatal("missing commit header")
+	}
 	var title, hash ui.AccessInfo
 	for _, item := range h.tester.AccessAll() {
 		if item.Role != ui.RoleText {
@@ -25,15 +29,24 @@ func TestProfessionalHistoryTitleCenteredOnHash(t *testing.T) {
 		if item.Name == "Second commit" && math.Abs(float64(item.Bounds.Y-edit.Bounds.Y)) < 26 {
 			title = item
 		}
-		if item.Name == historyShortHash(h.app.snapshot.Commits[0]) && item.Bounds.Y > edit.Bounds.Y && item.Bounds.Y < edit.Bounds.Y+60 {
+		if item.Name == "commit: "+historyShortHash(h.app.snapshot.Commits[0]) {
 			hash = item
 		}
 	}
 	if title.Bounds.W == 0 || hash.Bounds.W == 0 {
 		t.Fatalf("missing detail title or hash: title=%+v hash=%+v", title, hash)
 	}
-	if math.Abs(float64(title.Bounds.X+title.Bounds.W/2-hash.Bounds.X-hash.Bounds.W/2)) > 2 {
-		t.Fatalf("title and hash are not centered together: title=%+v hash=%+v", title.Bounds, hash.Bounds)
+	historySpacingNear(t, "commit header height", header.Bounds.H, 44)
+	historySpacingNear(t, "commit header center", hash.Bounds.X+hash.Bounds.W/2, header.Bounds.X+header.Bounds.W/2)
+	message, ok := h.tester.AccessNamed("Commit message")
+	if !ok || message.Offscreen {
+		t.Fatal("missing commit message box")
+	}
+	historySpacingNear(t, "message below header", message.Bounds.Y-header.Bounds.Y-header.Bounds.H, 10)
+	if title.Bounds.X < message.Bounds.X+9 || title.Bounds.Y < message.Bounds.Y+9 ||
+		title.Bounds.X+title.Bounds.W > message.Bounds.X+message.Bounds.W ||
+		edit.Bounds.X+edit.Bounds.W > message.Bounds.X+message.Bounds.W {
+		t.Fatalf("subject or edit button outside message box: message=%+v title=%+v edit=%+v", message.Bounds, title.Bounds, edit.Bounds)
 	}
 }
 
@@ -60,7 +73,7 @@ func TestProfessionalHistoryNarrowFileHeadingKeepsCountTogether(t *testing.T) {
 	if !found {
 		t.Fatal("file count is not alongside its heading")
 	}
-	for _, name := range []string{"History file type", "Show files as a flat list", "Show files as tree", "Find a file", "More history detail actions"} {
+	for _, name := range []string{"Show files as a flat list", "Show files as tree", "Find a file", "More history detail actions"} {
 		if item, ok := h.tester.AccessNamed(name); !ok || item.Offscreen || item.Bounds.W == 0 {
 			t.Fatalf("missing narrow toolbar action %q", name)
 		}

@@ -515,6 +515,10 @@ func TestShellTabMenuRenamesTheRepository(t *testing.T) {
 // its right, as Chrome's does.
 func TestShellTabMenuPinsAndCloses(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
+	// The classic layout moves pins to the front. The professional layout
+	// keeps them in place, covered by TestProfessionalTabPinInPlace.
+	useClassicRegressionLayout(t, s.activeApp())
+	s.pullSettings()
 	first := readyShellTab(s, nativePath("/work/first"))
 	second := readyShellTab(s, nativePath("/work/second"))
 	s.activate(s.indexOf(second))
@@ -717,6 +721,9 @@ func TestShellMakesRoomForMacOSWindowControls(t *testing.T) {
 // The app's mark is in the Home tab alone, not in a repository's.
 func TestShellShowsTheAppMarkInTheHomeTabOnly(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
+	// The professional picker uses a plain text tab.
+	useClassicRegressionLayout(t, s.activeApp())
+	s.pullSettings()
 	// What a tab draws is one name to assistive technology, so the mark is
 	// told by its orange branch.
 	marked := func(label string) bool {

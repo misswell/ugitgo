@@ -71,6 +71,7 @@ func TestProfessionalTableCompareAutoDebounceCancelAndViews(t *testing.T) {
 	enter("Target file path", b)
 	tt.Advance(tableCompareDebounce / 4)
 	clickProfessionalButton(t, tt, tr("Cancel comparison"))
+	clickProfessionalButton(t, tt, tr("Difference settings"))
 	if err := tt.Click(tr("Ignore case")); err != nil {
 		t.Fatal(err)
 	}

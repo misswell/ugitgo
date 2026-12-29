@@ -224,6 +224,6 @@ const macOSWindowButtonHeight float32 = 14
 // macOSTrafficLightInset places the close button's top corner so that the
 // button's centre lands on the centre of the bar.
 var macOSTrafficLightInset = mygo.Point{
-	X: 20,
+	X: 12,
 	Y: int(titleBarHeight)/2 - int(macOSWindowButtonHeight)/2,
 }

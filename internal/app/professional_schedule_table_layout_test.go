@@ -223,7 +223,7 @@ func TestProfessionalTableCompareOrderAndNarrowFields(t *testing.T) {
 			if !ok {
 				t.Fatal("difference settings missing")
 			}
-			files, ok := tt.Find(tr("Source and target files"))
+			files, ok := tt.Find(tr("Source file path"))
 			if !ok || options.Y >= files.Y {
 				t.Fatalf("settings must precede files: settings=%+v files=%+v", options, files)
 			}

@@ -63,13 +63,13 @@ func (a *app) professionalSettingsCategoryButton(category int, width float32) {
 	}
 	button := navButtonBase().Key("settings-tab-category-" + label).
 		Label(professionalSettingsCategoryTitle(category)).Tooltip(professionalSettingsCategoryTitle(category)).Checked(liveBool(selected))
-	inset := float32(16)
+	inset := float32(10)
 	if width < settingsTabOptionWidth {
 		inset = 8
 	}
 	button.Style(s.Width(width), s.Height(settingsTabOptionHeight), s.NoShrink(true),
 		s.When(live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount }), s.Height(settingsAccountOptionHeight)),
-		s.Padding(0, inset), s.Align(s.Center), s.Justify(s.Start),
+		s.Padding(0, inset), s.Align(s.Center), s.Justify(s.Start), s.Gap(10),
 		restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
 				return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Background(onColor(t)), s.BorderColor(s.Transparent),
@@ -80,6 +80,8 @@ func (a *app) professionalSettingsCategoryButton(category int, width float32) {
 		}))
 	button.OnClick(handler(func() { a.selectSettingsTabCategory(category) }))
 	button.Children(func() {
+		icons := [...]*ui.SVG{identityIcon, gitIcon, remotesIcon, themeIcon, settingsIcon, commitIcon, keyboardIcon, settingsIcon}
+		ui.Icon(icons[category]).Style(s.FontSize(16), s.NoShrink(true))
 		title := professionalSettingsCategoryTitle(category)
 		short := ""
 		switch category {
@@ -90,11 +92,11 @@ func (a *app) professionalSettingsCategoryButton(category int, width float32) {
 		}
 		window := ui.Current()
 		ui.Text(func() string {
-			if short != "" && window.ShapeText(title, s.FontSize(window.Theme().FontSize), 0).Width > width-2*inset-2 {
+			if short != "" && window.ShapeText(title, s.FontSize(12), 0).Width > width-2*inset-26 {
 				return short
 			}
 			return title
-		}).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		}).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true), s.Ellipsis("…"))
 	})
 }
 
@@ -108,7 +110,7 @@ func (a *app) professionalSettingsContentView(narrow func() bool, selectedHost *
 			}, func(size [2]bool) { a.professionalSettingsAccountRail(selectedHost, size[0], size[1]) })
 		})
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.MaxWidth(settingsTabContentMaxWidth), s.MinWidth(0), s.MinHeight(0),
-			s.When(account, s.Padding(0, 20, 0, 20))).Children(func() {
+			s.When(account, s.Padding(0, 20, 0, 22))).Children(func() {
 			// Even with both account rails, an 820 DIP window has room for
 			// a flexible search and the three fixed actions on one line.
 			ui.DynamicOn(func() bool { return window.Size().Get().Width < 800 }, a.professionalSettingsHeader)

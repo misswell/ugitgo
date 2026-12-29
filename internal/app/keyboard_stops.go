@@ -99,14 +99,19 @@ func stopBack(el, to ui.Element) {
 
 // keyGroup is a box whose controls are read together, as an island card.
 type keyGroup struct {
-	el     ui.Element
-	window *ui.Context
+	el           ui.Element
+	window       *ui.Context
+	buttonsFirst bool
 }
 
 var keyGroups []*keyGroup
 
 func recordGroup(el ui.Element) ui.Element {
-	group := &keyGroup{el, ui.Current()}
+	return recordKeyGroup(el, false)
+}
+
+func recordKeyGroup(el ui.Element, buttonsFirst bool) ui.Element {
+	group := &keyGroup{el: el, window: ui.Current(), buttonsFirst: buttonsFirst}
 	keyGroups = append(keyGroups, group)
 	ui.OnCleanup(safeEvent0(func() {
 		keyGroups = slices.DeleteFunc(keyGroups, func(g *keyGroup) bool { return g == group })
@@ -227,11 +232,12 @@ func (a *app) focusProfessionalKeyboardFrameAt(id string, at ui.Rect) bool {
 
 // layoutItem is a stop, a pane or a group where it sits now.
 type layoutItem struct {
-	rect     ui.Rect
-	stop     *keyStop
-	pane     *paneEntry
-	holds    bool // a pane or a group, which can hold others
-	children []*layoutItem
+	rect         ui.Rect
+	stop         *keyStop
+	pane         *paneEntry
+	holds        bool // a pane or a group, which can hold others
+	children     []*layoutItem
+	buttonsFirst bool
 }
 
 // layoutKeys reads where the panes and stops sit and numbers them in reading
@@ -265,7 +271,7 @@ func (a *app) layoutKeys() {
 			continue
 		}
 		if r := g.el.Bounds(); r.W > 0 && r.H > 0 {
-			add(&layoutItem{rect: r, holds: true})
+			add(&layoutItem{rect: r, holds: true, buttonsFirst: g.buttonsFirst})
 		}
 	}
 	a.keyboardRects, a.listPaneIDs = rects, lists
@@ -319,9 +325,17 @@ func (a *app) layoutKeys() {
 	a.keyboardPanes = a.keyboardPanes[:0]
 	a.buttons = a.buttons[:0]
 	seq, groups := 0, 0
-	var walk func(items []*layoutItem, parent int)
-	walk = func(items []*layoutItem, parent int) {
-		for _, item := range readingOrder(items) {
+	var walk func(items []*layoutItem, parent int, buttonsFirst bool)
+	walk = func(items []*layoutItem, parent int, buttonsFirst bool) {
+		ordered := readingOrder(items)
+		if buttonsFirst {
+			// An expanding search can otherwise split a row of actions
+			// and hide the second half before Tab or Right can reach it.
+			slices.SortStableFunc(ordered, func(a, b *layoutItem) int {
+				return cmp.Compare(buttonPriority(a), buttonPriority(b))
+			})
+		}
+		for _, item := range ordered {
 			switch {
 			case item.pane != nil:
 				seq++
@@ -333,12 +347,19 @@ func (a *app) layoutKeys() {
 			}
 			if len(item.children) > 0 {
 				groups++
-				walk(item.children, groups)
+				walk(item.children, groups, item.buttonsFirst)
 			}
 		}
 	}
-	walk(top, 0)
+	walk(top, 0, false)
 	a.computeButtonRows()
+}
+
+func buttonPriority(item *layoutItem) int {
+	if item.stop != nil && item.stop.kind == kindButton {
+		return 0
+	}
+	return 1
 }
 
 // readingOrder sorts boxes beside one another into reading order, cutting them

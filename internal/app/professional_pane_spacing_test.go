@@ -76,7 +76,7 @@ func TestProfessionalHistoryDetailToolbarFitsDraggedNarrowPane(t *testing.T) {
 	h.app.historyFilter.paneSplitPercent = 70
 	h.app.historyFilter.paneSplitReady = true
 	h.refresh()
-	for _, label := range []string{"History file type", "More history detail actions"} {
+	for _, label := range []string{"Show files as a flat list", "Show files as tree", "More history detail actions"} {
 		info, ok := h.tester.AccessNamed(label)
 		if !ok || info.Offscreen || info.Bounds.W <= 0 {
 			t.Fatalf("narrow history toolbar control %q is unavailable", label)
@@ -85,7 +85,7 @@ func TestProfessionalHistoryDetailToolbarFitsDraggedNarrowPane(t *testing.T) {
 	if err := h.tester.Click("More history detail actions"); err != nil {
 		t.Fatalf("open narrow history options: %v", err)
 	}
-	h.requireMenuLabels(t, "Show branches", "Show file sizes", "Show files as tree", "Find a file", "Commit actions")
+	h.requireMenuLabels(t, "History file type", "Show branches", "Show file sizes", "Show files as tree", "Find a file", "Commit actions")
 }
 
 func TestProfessionalConflictStageControlsRemainUsableAtNarrowWidth(t *testing.T) {

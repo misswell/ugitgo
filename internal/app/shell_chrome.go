@@ -55,21 +55,38 @@ func (s *shell) titleBarView() {
 	window := ui.Current()
 	bar := window.TitleBar()
 	size := window.Size()
+	leftInset := func() float32 {
+		left := bar.Get().Left
+		trackUI()
+		// Leave room for both the window buttons and the repository picker.
+		// In full screen the native buttons disappear.
+		if !s.settings.ClassicLayout && left > 0 {
+			return max(left, 69)
+		}
+		return left
+	}
 	ui.Row().DragWindow().Style(st.Width(st.Fill), st.Align(st.End), st.Padding(0, 8), st.Gap(4),
 		st.Dynamic(func() st.Attr { return st.Height(max(float32(titleBarHeight), bar.Get().Height)) }),
 		themed(func(t *ui.Theme) st.Attr { return st.Background(shellTitleBarColor(t)) })).Children(func() {
 		if systemWindowControls {
-			// The bar's 10 of padding is already inside the room the
+			// The bar's 8 of padding is already inside the room the
 			// traffic lights take, so the spacer adds what is left.
-			ui.Box().Style(st.Dynamic(func() st.Attr { return st.Width(max(bar.Get().Left-8, 0)) }), st.AlignSelf(st.Center))
+			ui.Box().Style(st.Dynamic(func() st.Attr { return st.Width(max(leftInset()-8, 0)) }), st.AlignSelf(st.Center))
 		}
 		s.repositoryPickerView()
-		s.tabStripView(func() float32 {
+		available := func() float32 {
 			reserved := titleBarReserved
 			if systemWindowControls {
-				reserved = titleBarReserved - windowControlsRoom + bar.Get().Left
+				reserved = titleBarReserved - windowControlsRoom + leftInset()
 			}
-			return size.Get().Width - reserved
+			return max(0, size.Get().Width-reserved)
+		}
+		ui.DynamicOn(live(func() bool { return s.settings.ClassicLayout }), func(classic bool) {
+			if classic {
+				s.tabStripView(available)
+			} else {
+				s.professionalTabStrip(available)
+			}
 		})
 		s.plusView()
 		ui.Box().Style(st.Grow(1), st.MinWidth(0), st.Height(1), st.AlignSelf(st.Center))
@@ -187,12 +204,19 @@ func (s *shell) updaterView() {
 // plusView opens another repository: the picker, or the one the window already
 // shows. It dims once the cap leaves no room for another page.
 func (s *shell) plusView() {
+	face := st.Dynamic(func() st.Attr {
+		trackUI()
+		if s.settings.ClassicLayout {
+			return st.Of()
+		}
+		return st.Of(st.BorderWidth(0), st.Background(st.Transparent), st.Hover(st.Background(st.Palette.SurfaceHover)))
+	})
 	ui.Show(liveBool(func() bool { return !s.hasHome() && s.repositoryCount() >= maxRepositoryTabs }), func() {
 		dropStop(flatIconButton("New tab", "New tab — up to 10 repositories", plusIcon,
-			15, 6, func() bool { return true }, nil).Style(tabStripControl(iconButtonHeight)))
+			15, 6, func() bool { return true }, nil).Style(tabStripControl(iconButtonHeight), face))
 	}, func() {
 		dropStop(flatIconButton("New tab", "New tab (Ctrl+T) — choose a repository", plusIcon,
-			15, 6, nil, func() { s.request(s.showHome) }).Style(tabStripControl(iconButtonHeight)))
+			15, 6, nil, func() { s.request(s.showHome) }).Style(tabStripControl(iconButtonHeight), face))
 	})
 }
 
@@ -202,7 +226,7 @@ func (s *shell) tabStripView(available func() float32) {
 	ui.Row().Style(st.Align(st.End), st.Gap(tabStripGap), st.Height(tabPillHeight), st.Shrink(1), st.MinWidth(0),
 		st.AlignSelf(st.End)).Children(func() {
 		ui.For(func() []*tab { trackUI(); return slices.Clone(s.tabs) }, func(t *tab) *tab { return t }, func(t *tab) {
-			s.tabView(t, func() float32 {
+			s.tabView(t, false, func() float32 {
 				trackUI()
 				room := available()
 				if i := s.indexOf(t); i >= 0 {
@@ -277,17 +301,26 @@ type tabFace struct {
 
 // tabView is one pill: its name and the close control on the page the pointer
 // is on. A right click opens the tab's menu.
-func (s *shell) tabView(t *tab, width func() float32) {
+func (s *shell) tabView(t *tab, professional bool, width func() float32) {
 	hovered := ui.NewSignal(false)
 	dragOver := ui.NewSignal(false)
 	active := func() bool { trackUI(); return s.activeTab() == t }
 	pill := ui.Row().Role(ui.RoleTab).Checked(active).Focusable().FocusRing(true).
 		Label(func() string { trackUI(); return t.title() }).
-		Tooltip(func() string { trackUI(); return t.tooltip() }).
+		Tooltip(func() string {
+			trackUI()
+			if professional && t.repository() {
+				return t.title() + "\n" + t.tooltip()
+			}
+			return t.tooltip()
+		}).
 		OnHover(safeEvent(hovered.Set))
 	pill.Style(st.Height(tabPillHeight), st.Align(st.Center), st.Justify(st.Center), st.NoShrink(true), st.BorderWidth(0),
 		st.Dynamic(func() st.Attr {
 			w := width()
+			if professional {
+				return professionalTabInsets(t, w)
+			}
 			gap, pad := float32(7), float32(8)
 			if w < tabNarrowWidth {
 				gap, pad = 3, 4
@@ -303,7 +336,7 @@ func (s *shell) tabView(t *tab, width func() float32) {
 			switch {
 			case active() && colored:
 				background, border = color, st.Transparent
-			case active() && tabGlides():
+			case active() && !professional && tabGlides():
 				// The page-colored fill glides to the open tab.
 				background, border = st.Transparent, st.Transparent
 			case active():
@@ -343,6 +376,12 @@ func (s *shell) tabView(t *tab, width func() float32) {
 	}))
 	pill.PopoverMenu(safeEvent(func(m *ui.Menu) { s.tabMenu(m, t, currentServices()) }))
 	pill.Children(func() {
+		if professional {
+			// A flying fill can mask the previous name while the tab
+			// widths change. Paint selection on the tab itself.
+			s.professionalTabContent(t, hovered, canClose, closeTab)
+			return
+		}
 		// The open tab's tint. Each tab draws its own while it is open, matched by
 		// name, so on a switch it flies from the tab that was open to the new one.
 		ui.Show(func() bool {

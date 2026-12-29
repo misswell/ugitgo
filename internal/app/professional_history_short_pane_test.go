@@ -32,10 +32,14 @@ func TestProfessionalHistoryShortPaneKeepsFileToolsAndScrollsMessage(t *testing.
 		t.Helper()
 		fold := historySpacingRect(t, tt, "Collapse changed files")
 		top, bottom := fold.Y, fold.Y+fold.H
-		for _, name := range []string{"History file type", "Show files as a flat list", "Show files as tree",
+		for _, name := range []string{"Show files as a flat list", "Show files as tree",
 			"Find a file", "More history detail actions", "Collapse changed files"} {
 			r := historySpacingRect(t, tt, name)
-			historySpacingNear(t, name+" height", r.H, iconButtonHeight)
+			height := iconButtonHeight
+			if name == "Show files as a flat list" || name == "Show files as tree" {
+				height = 25
+			}
+			historySpacingNear(t, name+" height", r.H, height)
 			top, bottom = min(top, r.Y), max(bottom, r.Y+r.H)
 		}
 		title := historySpacingRect(t, tt, "Commit files")
@@ -64,6 +68,17 @@ func TestProfessionalHistoryShortPaneKeepsFileToolsAndScrollsMessage(t *testing.
 		}
 	}
 
+	// The type filter remains available in the compact toolbar menu.
+	if err := tt.Click(tr("More history detail actions")); err != nil {
+		t.Fatal(err)
+	}
+	frame()
+	if !tt.HasText(tr("History file type")) {
+		t.Fatal("narrow toolbar lost file type submenu")
+	}
+	tt.Key(0, ui.KeyEscape)
+	frame()
+
 	// The last metadata row must be reachable even with a long body. Scrolling
 	// the commit must not displace the file toolbar or consume the file list.
 	a.commitDetailMessage.message.Description = strings.Repeat("Long commit message\n", 48)
@@ -85,9 +100,7 @@ func TestProfessionalHistoryShortPaneKeepsFileToolsAndScrollsMessage(t *testing.
 		t.Fatalf("author after the message is unreachable: %+v, viewport=%+v", pos, r)
 	}
 	historySpacingNear(t, "fixed file toolbar", fileTools().Y, fold.Y)
-	if err := tt.Click(tr("Find a file")); err != nil {
-		t.Fatal(err)
-	}
+	clickProfessionalHistoryFinder(t, tt)
 	frame()
 	historySpacingRect(t, tt, "Find a file")
 	historySpacingRect(t, tt, "Close file finder")

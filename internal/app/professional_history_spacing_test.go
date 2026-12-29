@@ -63,17 +63,10 @@ func TestProfessionalHistoryDetailCentersWrappedActionGroups(t *testing.T) {
 			historySpacingNear(t, "inline group gap", layout.X-last.X-last.W, 8)
 			historySpacingNear(t, "inline group centers", layout.Y+layout.H/2, first.Y+first.H/2)
 		}
-		edit := historySpacingRect(t, tt, "Edit commit message")
-		var short ui.Rect
-		for _, node := range tt.AccessAll() {
-			if node.Role == ui.RoleText && node.Name == historyShortHash(a.snapshot.Commits[0]) &&
-				node.Bounds.X > divider.X && node.Bounds.Y < first.Y {
-				short = node.Bounds
-			}
-		}
-		historySpacingNear(t, "short hash center", short.X+short.W/2, center)
-		historySpacingNear(t, "title to short hash", short.Y-edit.Y-edit.H, 4)
-		historySpacingNear(t, "short hash to actions", first.Y-short.Y-short.H, 8)
+		header := historySpacingRect(t, tt, "Commit header")
+		historySpacingNear(t, "commit header height", header.H, 44)
+		historySpacingNear(t, "commit header center", header.X+header.W/2, center)
+
 	}
 }
 
@@ -88,9 +81,7 @@ func TestProfessionalHistoryFinderHasOwnRowAtLargeFont(t *testing.T) {
 	settleShot(t, tt, updated, func() bool {
 		return !a.historyFilter.loading && len(a.commitFiles) > 0 && !a.commitFilesLoading
 	})
-	if err := tt.Click(tr("Find a file")); err != nil {
-		t.Fatal(err)
-	}
+	clickProfessionalHistoryFinder(t, tt)
 	for _, width := range []float32{820, 1040, 1440, 960} {
 		tt.Resize(width, 700)
 		redraw()
@@ -98,10 +89,15 @@ func TestProfessionalHistoryFinderHasOwnRowAtLargeFont(t *testing.T) {
 		finishFrames(tt)
 		more := historySpacingRect(t, tt, "More history detail actions")
 		collapse := historySpacingRect(t, tt, "Collapse changed files")
-		historySpacingNear(t, "file actions gap", collapse.X-more.X-more.W, 4)
+		if collapse.Y >= more.Y-1.5 {
+			historySpacingNear(t, "file actions gap", collapse.X-more.X-more.W, 4)
+		} else {
+			title := historySpacingRect(t, tt, "Commit files")
+			historySpacingNear(t, "collapse beside file heading", collapse.Y+collapse.H/2, title.Y+title.H/2)
+		}
 		search := historySpacingRect(t, tt, "Find a file")
 		divider := historyPaneDividerBounds(t, tt)
-		if search.Y < more.Y+more.H+4 || search.W < (width-divider.X)*0.8 {
+		if search.Y < more.Y+more.H+2-1.5 || search.W < (width-divider.X)*0.8 {
 			t.Fatalf("finder squeezed at %.0f: field=%+v more=%+v", width, search, more)
 		}
 	}
@@ -195,16 +191,16 @@ func TestProfessionalHistoryWithTreeWrapsTitleAndKeepsButtonsInside(t *testing.T
 				break
 			}
 		}
-		if title.W <= 0 || title.X+title.W > edit.X || title.H > 48 ||
-			(width == 820 && title.H <= edit.H) || (width == 1040 && title.H > edit.H) {
-			t.Fatalf("title wrapping at %.0f: title=%+v edit=%+v", width, title, edit)
+		message := historySpacingRect(t, tt, "Commit message")
+		if title.W <= 0 || title.X < message.X+9 || title.X+title.W > edit.X+1 ||
+			title.Y < message.Y+9 || title.Y+title.H > message.Y+message.H || edit.X+edit.W > message.X+message.W {
+			t.Fatalf("subject or edit control outside message box at %.0f: title=%+v edit=%+v box=%+v", width, title, edit, message)
 		}
-		historySpacingNear(t, "title and edit center", title.Y+title.H/2, edit.Y+edit.H/2)
 		for _, label := range []string{"Cherry-pick this commit", "Create a branch here", "Compare commit with HEAD",
 			"More commit actions", "Toggle diff layout", "Save diff", "Maximize panel", "Copy commit hash",
-			"History file type", "Find a file", "More history detail actions", "Collapse changed files"} {
+			"Find a file", "More history detail actions", "Collapse changed files"} {
 			r := historySpacingRect(t, tt, label)
-			if r.X < divider.X+10 || r.X+r.W > width-11 {
+			if r.X < divider.X+10 || r.X+r.W > width-10 {
 				t.Fatalf("%.0f: %q extends outside detail padding: %+v, divider=%+v", width, label, r, divider)
 			}
 		}

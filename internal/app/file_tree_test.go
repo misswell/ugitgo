@@ -65,10 +65,16 @@ func TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths(t *testing.T) {
 	if !h.app.fileTreeMode || !h.tester.HasText("src") || !h.tester.HasText("ui") {
 		t.Fatalf("directory grouping was not enabled by default: %q", h.texts())
 	}
-	toggle, ok := h.tester.AccessNamed("Show files as a flat list")
-	if !ok || !toggle.Checked {
-		t.Fatalf("the active directory-grouping toggle is not exposed as pressed: %+v, found=%v", toggle, ok)
+	checkViewMode := func(tree bool) {
+		t.Helper()
+		for label, pressed := range map[string]bool{"Show files as tree": tree, "Show files as a flat list": !tree} {
+			button, ok := h.tester.AccessByRole(ui.RoleButton, label)
+			if !ok || button.Offscreen || button.Checked != pressed {
+				t.Fatalf("%s should be visible and checked=%v: %+v, found=%v", label, pressed, button, ok)
+			}
+		}
 	}
+	checkViewMode(true)
 	if err := h.tester.Click("Collapse directory src"); err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +91,7 @@ func TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
+	checkViewMode(false)
 	if h.app.fileTreeMode || changeRowIndex(h.app.changeRows, "src/ui/app.go", false) < 0 {
 		t.Fatalf("flat mode did not restore full paths: %+v", h.app.changeRows)
 	}

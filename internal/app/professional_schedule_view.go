@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -59,11 +60,10 @@ func (a *app) professionalSchedulePage() {
 	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinHeight(0), st.Gap(0),
 		st.Background(st.Palette.Background)).Children(func() {
 		state.header()
-		ui.Divider()
 		ui.Show(state.showForm, state.formView, func() {
 			state.scrollContent(func() {
-				state.scopeView()
 				state.taskListView()
+				state.scopeView()
 			})
 		})
 	})
@@ -71,7 +71,8 @@ func (a *app) professionalSchedulePage() {
 
 func (s *professionalSchedulePageState) scrollContent(content func()) {
 	ui.ScrollView().TrackScroll(s.pageScroll).Label(tr("Scheduled tasks")).Style(st.Grow(1), st.Basis(0), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
-		ui.Column().Style(st.Width(st.Fill), st.MaxWidth(1280), st.Gap(8), st.Padding(12), st.NoShrink(true)).Children(func() {
+		ui.Column().Style(st.Width(st.Fill), st.Gap(0), st.Padding(0, 20), st.NoShrink(true),
+			st.When(s.showForm.Get, st.Padding(12, 40))).Children(func() {
 			s.actionProblemView()
 			content()
 		})
@@ -79,14 +80,37 @@ func (s *professionalSchedulePageState) scrollContent(content func()) {
 }
 
 func (s *professionalSchedulePageState) header() {
-	ui.Row().Role(ui.RoleToolbar).Style(st.Width(st.Fill), st.Height(56), st.NoShrink(true),
-		st.Align(st.Center), st.Gap(8), st.Padding(0, 12)).Children(func() {
-		back := navButton(tr("Back")).Label(tr("Back")).Tooltip(tr("Return to the previous tab"))
-		back.OnClick(handler(s.leave))
-		ui.Column().Style(st.Grow(1), st.MinWidth(0), st.Gap(1)).Children(func() {
-			ui.Text(tr("Scheduled tasks")).Style(st.FontSize(17), st.FontWeight(st.Bold), st.SingleLine(true))
-			ui.Text(tr("Manage local Git tasks that run only while ugitgo is open.")).
-				Style(st.FontSize(12), st.TextColor(st.Palette.TextMuted), st.SingleLine(true))
+	title := tr("New scheduled task")
+	if currentLanguage == "zh-Hans" {
+		title = "创建任务"
+	}
+	if currentLanguage == "zh-Hant" {
+		title = "建立任務"
+	}
+	ui.Row().Role(ui.RoleToolbar).Style(st.Width(st.Fill), st.Height(68), st.NoShrink(true), st.Padding(0, 20),
+		st.When(s.showForm.Get, st.Height(50), st.Padding(0, 13, 0, 20), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)), st.Align(st.Center), st.Gap(8)).Children(func() {
+		ui.Show(s.showForm.Get, func() {
+			ui.Text(title).Style(st.TextColor(st.Palette.Accent), st.FontSize(14), st.FontWeight(st.Bold), st.Grow(1), st.MinWidth(0), st.SingleLine(true))
+			close := compactIconButton(navButton("")).Label(tr("Close")).Tooltip(tr("Cancel"))
+			close.Children(func() { ui.Icon(closeIcon).Style(st.FontSize(14)) })
+			close.OnClick(handler(s.cancelForm))
+		}, func() {
+			create := navPrimaryButton(title).Label(tr("New scheduled task")).
+				Style(st.Height(28), st.Padding(0, 10), st.FontSize(12), st.NoShrink(true))
+			if currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant" {
+				create.Style(st.Width(74), st.Padding(0))
+			}
+			create.OnClick(handler(func() {
+				s.resetForm()
+				s.actionProblem.Set("")
+				s.confirming.Set("")
+				s.showForm.Set(true)
+				s.pageScroll.ScrollTo(0, 0)
+				redraw()
+			}))
+			ui.Spacer()
+			back := navButton(tr("Back")).Label(tr("Back")).Tooltip(tr("Return to the previous tab"))
+			back.OnClick(handler(s.leave))
 		})
 	})
 }
@@ -104,12 +128,6 @@ func (s *professionalSchedulePageState) leave() {
 	redraw()
 }
 
-func professionalScheduleCard() ui.Element {
-	return ui.Column().Style(st.Width(st.Fill), st.Gap(8), st.Padding(12), st.Background(st.Palette.Surface),
-		st.BorderWidth(1), st.BorderColor(st.Palette.Border.Alpha(0.75)),
-		st.Radius(0))
-}
-
 func (s *professionalSchedulePageState) actionProblemView() {
 	ui.Show(liveBool(func() bool { return s.actionProblem.Get() != "" }), func() {
 		ui.Column().Style(st.Width(st.Fill), st.Padding(10, 12), st.Background(st.Palette.Danger.Alpha(0.1)),
@@ -122,8 +140,11 @@ func (s *professionalSchedulePageState) actionProblemView() {
 }
 
 func (s *professionalSchedulePageState) scopeView() {
-	professionalScheduleCard().Style(st.Gap(4)).Children(func() {
-		ui.Text(tr("App runtime scheduling only")).Style(st.FontSize(14), st.FontWeight(st.Bold))
+	ui.Column().Style(st.Width(st.Fill), st.Gap(4), st.Padding(16, 8)).Children(func() {
+		ui.Row().Style(st.Align(st.Center), st.Gap(8), st.Wrap(true)).Children(func() {
+			ui.Text(tr("Task list")).Style(st.FontSize(12), st.FontWeight(st.Bold))
+			ui.Text(tr("App runtime scheduling only")).Style(st.FontSize(12), st.TextColor(st.Palette.TextMuted))
+		})
 		ui.Text(tr("Tasks are stored locally and run only while ugitgo is open. No background system jobs or startup items are created.")).
 			Style(smallText(1), st.TextColor(st.Palette.TextMuted))
 		ui.Text(tr("New tasks start disabled. Choose Start explicitly before scheduled runs are allowed.")).
@@ -136,18 +157,15 @@ func (s *professionalSchedulePageState) scopeView() {
 }
 
 func (s *professionalSchedulePageState) taskListView() {
-	professionalScheduleCard().Children(func() {
-		ui.Row().Style(st.Width(st.Fill), st.Align(st.Center), st.Gap(8)).Children(func() {
-			ui.Text(tr("Task list")).Style(st.FontSize(14), st.FontWeight(st.Bold), st.Grow(1))
-			create := navButton(tr("New scheduled task")).Label(tr("New scheduled task"))
-			create.OnClick(handler(func() {
-				s.resetForm()
-				s.actionProblem.Set("")
-				s.confirming.Set("")
-				s.showForm.Set(true)
-				s.pageScroll.ScrollTo(0, 0)
-				redraw()
-			}))
+	ui.Column().Style(st.Width(st.Fill), st.Gap(0)).Children(func() {
+		ui.Row().Style(st.Width(st.Fill), st.Height(42), st.Align(st.Center), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
+			ui.Column().Style(st.Height(st.Fill), st.Justify(st.Center), st.Padding(0, 16), st.BorderWidth(0, 0, 2, 0), st.BorderColor(st.Palette.Accent)).Children(func() {
+				ui.Text(live(func() string {
+					_ = s.manager.version
+					return tr("Scheduled update") + fmt.Sprintf("(%d)", len(s.manager.tasksSnapshot()))
+				})).
+					Style(st.FontSize(14), st.TextColor(st.Palette.Accent), st.SingleLine(true))
+			})
 		})
 		ui.Show(live(func() bool { return s.manager.problem != nil }), func() {
 			problem := live(func() string { return professionalScheduleErrorText(s.manager.problem) })
@@ -157,9 +175,11 @@ func (s *professionalSchedulePageState) taskListView() {
 				ui.Text(problem).Selectable().Style(st.TextColor(st.Palette.Danger))
 			})
 		})
-		ui.ScrollView().Style(st.Width(st.Fill), st.MinWidth(0), st.NoShrink(true), st.Direction(st.Horizontal), st.Overflow(st.ScrollX)).Children(func() {
-			ui.Column().Style(st.Width(st.Fill), st.MinWidth(professionalScheduleTableMinWidth()), st.NoShrink(true)).Children(func() {
-				ui.Row().Style(st.Width(st.Fill), st.Gap(8), st.NoWrap(true), st.Padding(0, 4),
+		table := ui.ScrollView().Style(st.Width(st.Fill), st.MinWidth(0), st.NoShrink(true), st.Direction(st.Horizontal), st.Overflow(st.ScrollX))
+		viewport := table.Size()
+		table.Children(func() {
+			ui.Column().Style(st.Width(func() float32 { return max(viewport.Get().Width, professionalScheduleTableMinWidth()) }), st.NoShrink(true)).Children(func() {
+				ui.Row().Style(st.Width(st.Fill), st.Height(44), st.Align(st.Center), st.Gap(8), st.NoWrap(true), st.Padding(11, 8, 0, 8),
 					st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
 					for i, label := range []string{"Name", "Address", "Local path", "Trigger times", "Strategy", "Status", "Last sync", "Actions"} {
 						professionalScheduleHeaderCell(tr(label), i)
@@ -173,23 +193,21 @@ func (s *professionalSchedulePageState) taskListView() {
 			})
 		})
 		ui.Show(live(func() bool { _ = s.manager.version; return len(s.manager.tasksSnapshot()) == 0 }), func() {
-			ui.Column().Style(st.Width(st.Fill), st.Padding(12, 4), st.Gap(4)).Children(func() {
-				ui.Text(tr("No scheduled tasks yet.")).Style(st.FontWeight(st.Bold))
-				ui.Text(tr("Create a disabled task with New scheduled task. It runs only after you choose Start while ugitgo is open.")).
-					Style(smallText(1), st.TextColor(st.Palette.TextMuted))
+			ui.Column().Style(st.Width(st.Fill), st.Height(98), st.Align(st.Center), st.Justify(st.Center)).Children(func() {
+				ui.Text(tr("No scheduled tasks yet.")).Style(st.TextColor(st.Palette.TextMuted))
 			})
 		})
 	})
 }
 
-// The minimum widths, seven 8 DIP gaps and two 4 DIP insets fit
-// the 770 DIP table body at 820. Long text never sets the column width.
+// Keep action buttons reachable at 820 DIP and scroll horizontally below
+// that width. Long task values never determine a column's width.
 var professionalScheduleColumns = [...]struct{ min, grow float32 }{
-	{74, 1}, {62, 2}, {66, 3}, {80, 0.6}, {67, 1}, {60, 0.5}, {120, 0.3}, {177, 1},
+	{64, 8}, {70, 13}, {70, 13}, {76, 13}, {58, 8}, {65, 13}, {120, 18}, {177, 14},
 }
 
 func professionalScheduleTableMinWidth() float32 {
-	width := float32(8 + 8*(len(professionalScheduleColumns)-1))
+	width := float32(16 + 8*(len(professionalScheduleColumns)-1))
 	for _, column := range professionalScheduleColumns {
 		width += column.min
 	}
@@ -208,7 +226,7 @@ func professionalScheduleHeaderCell(label string, index int) ui.Element {
 }
 
 func (s *professionalSchedulePageState) taskRow(task professionalScheduleTask) {
-	ui.Column().Style(st.Width(st.Fill), st.Gap(6), st.Padding(8, 4),
+	ui.Column().Style(st.Width(st.Fill), st.Gap(6), st.Padding(8, 8),
 		st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border.Alpha(0.55))).Children(func() {
 		ui.Row().Style(st.Width(st.Fill), st.Gap(8), st.NoWrap(true), st.Align(st.Center)).Children(func() {
 			ui.Column().Style(professionalScheduleColumn(0), st.Gap(2)).Children(func() {
@@ -331,10 +349,10 @@ func (s *professionalSchedulePageState) formView() {
 	// or a wrapped description makes the form taller than the window.
 	ui.Column().Style(st.Grow(1), st.Basis(0), st.MinHeight(0), st.Width(st.Fill)).Children(func() {
 		s.scrollContent(s.formFields)
-		ui.Row().Style(st.Width(st.Fill), st.MaxWidth(1280), st.NoShrink(true), st.Gap(4), st.Align(st.Center), st.Padding(8, 28), st.BorderWidth(1, 0, 0, 0), st.BorderColor(st.Palette.Border)).Children(func() {
-			save := navPrimaryButton(tr("Save")).Style(st.Height(30), st.MinWidth(64)).Label(tr("Save")).Tooltip(tr("Save this task as disabled. Nothing runs until you choose Start."))
+		ui.Row().Style(st.Width(st.Fill), st.NoShrink(true), st.Gap(10), st.Align(st.Center), st.Padding(8, 40), st.BorderWidth(1, 0, 0, 0), st.BorderColor(st.Palette.Border)).Children(func() {
+			save := navPrimaryButton(tr("Save")).Style(st.Height(33), st.MinWidth(60)).Label(tr("Save")).Tooltip(tr("Save this task as disabled. Nothing runs until you choose Start."))
 			save.OnClick(handler(s.saveTask))
-			cancel := navButton(tr("Cancel")).Style(st.Height(30), st.MinWidth(64)).Label(tr("Cancel")).Tooltip(tr("Clear the form without saving a task."))
+			cancel := navButton(tr("Cancel")).Style(st.Height(33), st.MinWidth(60)).Label(tr("Cancel")).Tooltip(tr("Clear the form without saving a task."))
 			cancel.OnClick(handler(s.cancelForm))
 		})
 	})
@@ -347,33 +365,19 @@ func (s *professionalSchedulePageState) formFields() {
 			s.pickSeq.Add(1)
 		}
 	})
-	professionalScheduleCard().Style(st.Padding(16)).Children(func() {
-		ui.Text(tr("New scheduled task")).Style(st.FontSize(14), st.FontWeight(st.Bold))
-		ui.Text(tr("New tasks start disabled. Choose Start in the list when you are ready to allow scheduled runs.")).
-			Style(smallText(1), st.TextColor(st.Palette.TextMuted))
-
-		ui.Field(tr("Task type"), func() {
-			ui.RadioGroup(func() {
-				updateLabel := tr("Scheduled update")
-				updateDetail := tr("Fetch on schedule, and optionally fast-forward the current branch.")
-				ui.Radio(s.kind, string(professionalScheduleKindUpdate), updateLabel).
-					Description(updateDetail).Tooltip(updateDetail)
-				lockLabel := tr("Scheduled branch lock")
-				lockDetail := tr("Not supported yet. Branch locking is disabled in this build.")
-				ui.Radio(s.kind, string(professionalScheduleKindBranchLock), lockLabel).
-					Disabled(true).Description(lockDetail).Tooltip(lockDetail)
-				ui.Text(lockDetail).Style(st.Padding(0, 0, 2, 24), smallText(1), st.TextColor(st.Palette.TextMuted))
-			}).Label(tr("Task type")).Style(st.Width(st.Fill), st.Gap(4))
-		}).Description(tr("Scheduled update is available. Branch locking is shown for clarity but is disabled."))
-
-		ui.DynamicOn(func() bool { return s.window.Size().Get().Width < 720 }, func(narrow bool) {
-			fields := func() { s.nameField(narrow); s.repositoryField(narrow) }
-			if narrow {
-				ui.Column().Style(st.Width(st.Fill), st.MinWidth(0), st.Gap(12)).Children(fields)
-			} else {
-				ui.Row().Style(st.Width(st.Fill), st.Gap(12), st.Align(st.Start)).Children(fields)
-			}
-		})
+	ui.Column().Style(st.Width(st.Fill), st.Gap(18), st.Padding(12, 0)).Children(func() {
+		ui.RadioGroup(func() {
+			updateLabel := tr("Scheduled update")
+			updateDetail := tr("Fetch on schedule, and optionally fast-forward the current branch.")
+			ui.Radio(s.kind, string(professionalScheduleKindUpdate), updateLabel).
+				Description(updateDetail).Tooltip(updateDetail)
+			lockLabel := tr("Scheduled branch lock")
+			lockDetail := tr("Not supported yet. Branch locking is disabled in this build.")
+			ui.Radio(s.kind, string(professionalScheduleKindBranchLock), lockLabel).
+				Disabled(true).Description(lockDetail).Tooltip(lockDetail)
+		}).Label(tr("Task type")).Style(st.Width(st.Fill), st.Direction(st.Horizontal), st.Wrap(true), st.Align(st.Center), st.Gap(16))
+		s.nameField()
+		s.repositoryField()
 
 		ui.Field(tr("Trigger times"), func() {
 			input := textInput(s.triggers)
@@ -381,7 +385,7 @@ func (s *professionalSchedulePageState) formFields() {
 				Placeholder(tr("24-hour times separated by semicolons, for example 09:00; 18:30"))
 			input.OnSubmit(handler(s.saveTask))
 			recordedField(input.Element).Label(tr("Trigger times")).Style(st.Width(st.Fill), st.MinWidth(0))
-		}).Style(st.Width(st.Fill), st.MaxWidth(620)).
+		}).Style(st.Width(st.Fill)).
 			Description(tr("Separate multiple times with semicolons. Use 24-hour HH:MM format."))
 
 		ui.Field(tr("Update strategy"), func() {
@@ -390,27 +394,27 @@ func (s *professionalSchedulePageState) formFields() {
 				syncDetail := tr("Fetch remote data without changing the current branch, index, or working files.")
 				ui.Radio(s.strategy, string(professionalScheduleStrategySyncOnly), syncLabel).
 					Description(syncDetail).Tooltip(syncDetail)
-				ui.Text(syncDetail).Style(st.Padding(0, 0, 2, 24), smallText(1), st.TextColor(st.Palette.TextMuted))
 
 				normalLabel := tr("Normal update")
 				normalDetail := tr("Fetch and fast-forward the current branch only when the repository is clean and has not diverged. Hooks and branch protection are respected.")
 				ui.Radio(s.strategy, string(professionalScheduleStrategyNormal), normalLabel).
 					Description(normalDetail).Tooltip(normalDetail)
-				ui.Text(normalDetail).Style(st.Padding(0, 0, 2, 24), smallText(1), st.TextColor(st.Palette.TextMuted))
 
 				stashLabel := tr("Auto-stash and update")
 				stashDetail := tr("Not supported yet. It could modify or stash uncommitted work.")
 				ui.Radio(s.strategy, string(professionalScheduleStrategyAutoStash), stashLabel).
 					Disabled(true).Description(stashDetail).Tooltip(stashDetail)
-				ui.Text(stashDetail).Style(st.Padding(0, 0, 2, 24), smallText(1), st.TextColor(st.Palette.TextMuted))
 
 				forceLabel := tr("Force update")
 				forceDetail := tr("Not supported yet. It could bypass branch protection or overwrite local history.")
 				ui.Radio(s.strategy, string(professionalScheduleStrategyForce), forceLabel).
 					Disabled(true).Description(forceDetail).Tooltip(forceDetail)
-				ui.Text(forceDetail).Style(st.Padding(0, 0, 2, 24), smallText(1), st.TextColor(st.Palette.TextMuted))
-			}).Label(tr("Update strategy")).Style(st.Width(st.Fill), st.MaxWidth(860), st.Gap(4))
+
+			}).Label(tr("Update strategy")).Style(st.Width(st.Fill), st.Direction(st.Horizontal), st.Wrap(true), st.Align(st.Center), st.Gap(16))
 		}).Description(tr("Only Sync data only and Normal update are supported. The other strategies are disabled."))
+
+		ui.Text(tr("New tasks start disabled. Choose Start in the list when you are ready to allow scheduled runs.")).
+			Style(smallText(1), st.TextColor(st.Palette.TextMuted))
 
 		// A validation error belongs to the submitted draft. Editing it
 		// should not leave an obsolete error beside Save.
@@ -429,22 +433,17 @@ func (s *professionalSchedulePageState) formFields() {
 	})
 }
 
-func (s *professionalSchedulePageState) nameField(narrow bool) {
-	field := ui.Field(tr("Task name"), func() {
+func (s *professionalSchedulePageState) nameField() {
+	ui.Field(tr("Task name"), func() {
 		input := textInput(s.name)
 		input.Label(tr("Task name")).Placeholder(tr("Morning sync"))
 		input.OnSubmit(handler(s.saveTask))
 		recordedField(input.Element).Label(tr("Task name")).Style(st.Width(st.Fill), st.MinWidth(0))
-	}).Style(st.Grow(1), st.MinWidth(0))
-	if narrow {
-		field.Style(st.Width(st.Fill))
-	} else {
-		field.Style(st.Basis(0))
-	}
+	}).Style(st.Width(st.Fill), st.MinWidth(0))
 }
 
-func (s *professionalSchedulePageState) repositoryField(narrow bool) {
-	field := ui.Field(tr("Repository path"), func() {
+func (s *professionalSchedulePageState) repositoryField() {
+	ui.Field(tr("Repository path"), func() {
 		ui.Row().Style(st.Width(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Gap(4)).Children(func() {
 			input := textInput(s.repository)
 			input.Label(tr("Repository path")).Placeholder(tr("Absolute path to a local Git repository"))
@@ -454,13 +453,8 @@ func (s *professionalSchedulePageState) repositoryField(narrow bool) {
 			choose.Tooltip(tr("Select an existing local Git repository folder without creating directories.")).Style(st.NoShrink(true))
 			choose.OnClick(handler(s.chooseRepository))
 		})
-	}).Style(st.Grow(1.4), st.MinWidth(0)).
+	}).Style(st.Width(st.Fill), st.MinWidth(0)).
 		Description(tr("Use an existing local Git repository folder. Remote workspaces and jj repositories are not supported."))
-	if narrow {
-		field.Style(st.Width(st.Fill))
-	} else {
-		field.Style(st.Basis(0))
-	}
 }
 
 func (s *professionalSchedulePageState) chooseRepository() {

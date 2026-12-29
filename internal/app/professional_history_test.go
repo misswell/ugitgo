@@ -958,9 +958,7 @@ func TestParityHistoryMultiSearchWildcardAndFilterIsolation(t *testing.T) {
 	}
 	h.waitFor(t, "the first file list", func() bool { return len(h.app.commitFiles) > 0 && !h.app.commitFilesLoading })
 
-	if err := h.tester.Click("Find a file"); err != nil {
-		t.Fatalf("open the History file finder: %v", err)
-	}
+	clickProfessionalHistoryFinder(t, h.tester)
 	h.refresh()
 	h.tester.Type("one*")
 	h.waitFor(t, "the wildcard file result", func() bool {
@@ -969,9 +967,11 @@ func TestParityHistoryMultiSearchWildcardAndFilterIsolation(t *testing.T) {
 	if !h.tester.HasText("one.txt") || h.tester.HasText("two.txt") {
 		t.Fatalf("wildcard file search did not narrow to one.txt: %q", h.texts())
 	}
-	if err := h.tester.Focus("Find a file"); err != nil {
-		t.Fatalf("focus the History file finder: %v", err)
+	field, ok := h.tester.AccessByRole(ui.RoleTextField, "Find a file")
+	if !ok || field.Offscreen {
+		t.Fatal("missing History file finder")
 	}
+	h.tester.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("*.go")
 	h.waitFor(t, "the empty wildcard file result", func() bool {

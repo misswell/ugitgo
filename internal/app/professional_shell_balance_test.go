@@ -17,6 +17,8 @@ func TestProfessionalShellToolbarBalance(t *testing.T) {
 			currentLanguage = language
 			_, tt, _, _, project := parityReviewFixture(t, false, 1040, 700)
 			a := project.app
+			// The parity fixture starts in Chinese, including for the English case.
+			a.settings.Language = language
 			a.snapshot.Branch = "feature/" + strings.Repeat("workspace-", 12)
 			for _, withRemote := range []bool{false, true} {
 				a.snapshot.Remotes = nil
@@ -52,8 +54,18 @@ func TestProfessionalShellToolbarBalance(t *testing.T) {
 								r.Y+r.H/2 < center-1 || r.Y+r.H/2 > center+1 {
 								t.Fatalf("width %g, %q misplaced %+v, previous right %g, center %g", width, title, r, right, center)
 							}
-							if i >= 1 && i <= 3 && (r.W < 86 || !tt.HasExactText(title)) {
-								t.Fatalf("width %g, page name missing for %q (%+v)", width, title, r)
+							if i >= 1 && i <= 3 {
+								if language == "zh-Hans" && width >= 760 && width < 1080 {
+									want := float32(40)
+									if i == 2 {
+										want = 58
+									}
+									if r.W != want || r.H != 28 {
+										t.Fatalf("width %g, compact %s target %+v, want %gx28", width, title, r, want)
+									}
+								} else if r.W < 86 || !tt.HasExactText(title) {
+									t.Fatalf("width %g, page name missing for %q (%+v)", width, title, r)
+								}
 							}
 							found = true
 							right = r.X + r.W
@@ -120,6 +132,41 @@ func TestProfessionalDesktopHeaderReference(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("missing %s at y=%g", want.label, want.y)
+		}
+	}
+}
+
+func TestProfessionalCompactChineseReference(t *testing.T) {
+	previous := currentLanguage
+	currentLanguage = "zh-Hans"
+	t.Cleanup(func() { currentLanguage = previous })
+	_, tt, _, _, project := parityReviewFixture(t, false, 1024, 660)
+	project.app.snapshot.Remotes = nil
+	project.app.changed()
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
+	for _, want := range []struct {
+		label string
+		x, w  float32
+	}{
+		{"Repository actions", 4, 300}, {"Workspace", 308, 40}, {professionalChangesNavigationLabel(), 352, 58}, {"History", 414, 40},
+		{"Switch branch", 479, 96}, {"Check for updates", 583, 40}, {"Update", 631, 40}, {"Pull options", 671, 40}, {"Publish repository", 719, 40},
+	} {
+		found := false
+		for _, c := range tt.AccessAll() {
+			r := c.UnclippedBounds
+			if c.Name != tr(want.label) || r.Y < 45 || r.Y > 60 || c.Offscreen {
+				continue
+			}
+			if !homeLayoutAligned(r.X, want.x) || !homeLayoutAligned(r.Y, 51) || r.W != want.w || r.H != 28 {
+				t.Errorf("%s=%+v want (%v,51) %vx28", want.label, r, want.x, want.w)
+			}
+			found = true
+			break
+		}
+		if !found {
+			t.Errorf("missing %s", want.label)
 		}
 	}
 }

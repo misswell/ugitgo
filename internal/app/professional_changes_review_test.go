@@ -1,10 +1,33 @@
 package app
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestProfessionalChangesEmptyHeaderReferenceSpacing(t *testing.T) {
+	h, _, _ := parityPendingHarness(t, nil)
+	h.app.professionalChangesWidthDragged = true
+	h.app.professionalChangesPaneWidth = 350
+	h.refresh()
+	finishFrames(h.tester)
+	sections := requireRect(t, h.tester, "Changes sections")
+	for _, group := range [][3]string{{"Changes section header", "Collapse Changes", "Stage all changes"}, {"Pending Changes section header", "Collapse Pending Changes", "Unstage all changes"}} {
+		header := requireRect(t, h.tester, group[0])
+		title := requireRect(t, h.tester, group[1])
+		action := requireRect(t, h.tester, group[2])
+		if header.H != 30 || title.H != 26 || action.H != 26 ||
+			math.Abs(float64(title.Y+title.H/2-header.Y-header.H/2)) > 0.5 ||
+			math.Abs(float64(action.Y+action.H/2-header.Y-header.H/2)) > 0.5 ||
+			math.Abs(float64(sections.X+sections.W-action.X-action.W-10)) > 1 {
+			t.Errorf("%s: header %+v, title %+v, action %+v, sections %+v", group[0], header, title, action, sections)
+		}
+		requireRectInside(t, group[1], title, header)
+		requireRectInside(t, group[2], action, header)
+	}
+}
 
 func TestProfessionalChangesCleanKeepsPendingHeaders(t *testing.T) {
 	h, calls, _ := parityPendingHarness(t, nil)

@@ -278,7 +278,7 @@ type shell struct {
 	tabReturnApp *app
 	// tabScroll remembers the title bar's sideways tab scroll while the
 	// strip is rebuilt for another tab or language.
-	tabScroll ui.ScrollState
+	tabScroll *ui.ScrollState
 
 	// The shell-level palette overlays the active page without taking ownership
 	// of repository records or ordinary application safety forms.

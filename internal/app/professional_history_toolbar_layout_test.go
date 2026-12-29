@@ -37,7 +37,7 @@ func TestProfessionalHistoryNarrowDetailKeepsActionsInMore(t *testing.T) {
 	if err := h.tester.Click("More history detail actions"); err != nil {
 		t.Fatalf("open narrow detail menu: %v", err)
 	}
-	h.requireMenuLabels(t, "Show branches", "Show file sizes", "Show files as tree", "Find a file", "Commit actions")
+	h.requireMenuLabels(t, "History file type", "Show branches", "Show file sizes", "Show files as tree", "Find a file", "Commit actions")
 }
 
 func TestProfessionalHistoryFileModesRemainAvailable(t *testing.T) {

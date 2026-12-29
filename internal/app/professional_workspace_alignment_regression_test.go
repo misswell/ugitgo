@@ -13,7 +13,7 @@ func TestProfessionalWorkspaceTreeIndentFitsAvailableWidth(t *testing.T) {
 		want  float32
 	}{
 		{0, 200, 0},
-		{2, 200, 28},
+		{2, 200, 32},
 		{20, 200, 104},
 		{20, 120, 24},
 		{20, 80, 0},
@@ -50,5 +50,22 @@ func TestProfessionalWorkspaceAlignsSiblingNames(t *testing.T) {
 				t.Fatalf("sibling text columns differ: folder=%+v file=%+v", folder.Bounds, file.Bounds)
 			}
 		})
+	}
+}
+
+func TestProfessionalWorkspaceDirectoryReference(t *testing.T) {
+	h, _ := professionalWorkspaceTestAppWithDefaults(t, map[string]string{"docs/a.txt": "one", "b.txt": "two"}, true, 1024)
+	h.waitFor(t, "directory row geometry", func() bool { return len(h.app.professionalWorkspace.tree.rows) >= 3 })
+	clickProfessionalButton(t, h.tester, "History")
+	h.refresh()
+	pane := homeLayoutRect(t, h.tester, tr("Directory tree"), ui.RoleRegion)
+	search := homeLayoutRect(t, h.tester, tr("Search directory tree"), ui.RoleTextField)
+	if search.H != 25 || !homeLayoutAligned(search.Y-pane.Y, 31) || !homeLayoutAligned(search.X-pane.X, 5) || absF(pane.X+pane.W-search.X-search.W-6) > 1 {
+		t.Errorf("search=%+v pane=%+v", search, pane)
+	}
+	folder := homeLayoutRect(t, h.tester, "docs", ui.RoleText)
+	file := homeLayoutRect(t, h.tester, "b.txt", ui.RoleText)
+	if !homeLayoutAligned(file.Center().Y-folder.Center().Y, 24) || !homeLayoutAligned(folder.X, file.X) {
+		t.Fatalf("folder=%+v file=%+v", folder, file)
 	}
 }

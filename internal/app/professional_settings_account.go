@@ -152,12 +152,19 @@ func (a *app) professionalSettingsAccountAdd(domain string) {
 func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 	ui.DynamicOn(func() string { trackUI(); return selected.Get() + "\x00" + a.professionalSettingsAccountKey() }, func(string) {
 		domain := selected.Peek()
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
 				revealSetting(ui.Text(tr("Git hosting settings")).Style(s.FontWeight(s.Bold), s.MinWidth(0)), "Git hosting settings")
 				iconButton("Git hosting settings", "Git hosting settings", settingsIcon, nil, a.openHostingAccess)
 			})
-			ui.Text(domain).Tooltip(domain).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(500), s.MinWidth(0), s.Align(s.Start), s.Gap(10)).Children(func() {
+				recordedInput(selectField(selected, professionalSettingsAccountDomains(a.settings.HostingAccounts))).
+					Label(tr("Hosting provider")).Tooltip(tr("Hosting provider")).
+					Style(s.Width(s.Fill), s.MinWidth(0), s.Height(28))
+				add := navButtonBase().Label(tr("Add Git host")).Tooltip(tr("Add Git host"))
+				add.Style(s.Width(50), s.Height(28), s.Align(s.Center), s.Justify(s.Center)).OnClick(handler(func() { a.professionalSettingsAccountAdd(selected.Peek()) }))
+				add.Children(func() { ui.Icon(plusIcon).Style(s.FontSize(16)) })
+			})
 			var matching int
 			for _, account := range a.settings.HostingAccounts {
 				if strings.EqualFold(hostingHostname(account.URL), domain) {
@@ -165,7 +172,7 @@ func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 				}
 			}
 			if matching == 0 {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(520), s.Gap(8), s.Padding(16), settingsCard(0.45, 3)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(500), s.Gap(10), s.Align(s.Start)).Children(func() {
 					message := "No configurations for this host"
 					if len(a.settings.HostingAccounts) == 0 {
 						message = "No Git hosts yet"
@@ -179,13 +186,12 @@ func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 					if domain == "github.com" {
 						ui.DynamicOn(live(a.professionalGitHubEnabled), func(enabled bool) {
 							if enabled {
-								navButton(tr("Hide GitHub platform")).OnClick(handler(func() { a.setProfessionalGitHubEnabled(false) }))
+								navButton(tr("Hide GitHub platform")).Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Height(28)).OnClick(handler(func() { a.setProfessionalGitHubEnabled(false) }))
 							} else {
-								navButton(tr("Add GitHub platform")).OnClick(handler(func() { a.setProfessionalGitHubEnabled(true) }))
+								navButton(tr("Add GitHub platform")).Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Height(28)).OnClick(handler(func() { a.setProfessionalGitHubEnabled(true) }))
 							}
 						})
 					}
-					navButton(tr("Add Git host")).OnClick(handler(func() { a.professionalSettingsAccountAdd(domain) }))
 				})
 				return
 			}

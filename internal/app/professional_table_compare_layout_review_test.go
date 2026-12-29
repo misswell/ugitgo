@@ -11,56 +11,78 @@ import (
 func TestProfessionalTableComparePathPairsAndDisclosure(t *testing.T) {
 	for _, lang := range []string{"en", "zh-Hans"} {
 		t.Run(lang, func(t *testing.T) {
-			before := currentLanguage
+			previous := currentLanguage
 			currentLanguage = lang
-			t.Cleanup(func() { currentLanguage = before })
+			t.Cleanup(func() { currentLanguage = previous })
 			a := newApp(fakeOpener{})
-			tt := ui.NewTester(func() {
-				newUI()
-				if lang == "en" {
-					ui.Current().SetTheme(ui.LightTheme())
-				} else {
-					ui.Current().SetTheme(ui.DarkTheme())
-				}
-				a.professionalTableComparePage()
-			}, 1040, 655)
+			tt := ui.NewTester(func() { newUI(); a.professionalTableComparePage() }, 1040, 655)
 			t.Cleanup(tt.Close)
 			tt.Frame()
-			for _, width := range []float32{1040, 820, 960, 1280, 1440} {
+			for _, width := range []float32{720, 820, 1040, 1440, 1600, 1864} {
 				tt.Resize(width, 655)
 				finishFrames(tt)
-				disclosure := professionalButtonBounds(t, tt, tr("Difference settings"))
-				if absF(disclosure.X-25) > 1 || absF(disclosure.H-28) > 1 {
-					t.Fatalf("width %.0f disclosure=%+v", width, disclosure)
+				title, found := tt.Find(tr("Table compare"))
+				settings := professionalButtonBounds(t, tt, tr("Difference settings"))
+				source, sourceOK := tt.AccessByRole(ui.RoleTextField, tr("Source file path"))
+				target, targetOK := tt.AccessByRole(ui.RoleTextField, tr("Target file path"))
+				swap := professionalButtonBounds(t, tt, tr("Source file")+" ↔ "+tr("Target file"))
+				refresh := professionalButtonBounds(t, tt, tr("Compare tables"))
+				sourcePick := professionalButtonBounds(t, tt, tr("Choose source file"))
+				targetPick := professionalButtonBounds(t, tt, tr("Choose target file"))
+				if !found || !sourceOK || !targetOK || source.Offscreen || target.Offscreen || absF(title.X-20) > 1 ||
+					absF(settings.H-25) > 1 || absF(swap.W-38) > 1 || absF(swap.H-25) > 1 || absF(refresh.W-34) > 1 || absF(refresh.H-25) > 1 {
+					t.Fatalf("width %.0f: title=%+v settings=%+v source=%+v target=%+v swap=%+v refresh=%+v", width, title, settings, source, target, swap, refresh)
 				}
-				var previous ui.Rect
-				for _, pair := range [][2]string{{"Source file path", "Choose source file"}, {"Target file path", "Choose target file"}} {
-					input, ok := tt.AccessByRole(ui.RoleTextField, tr(pair[0]))
-					pick := professionalButtonBounds(t, tt, tr(pair[1]))
-					field := input.Bounds
-					if !ok || input.Offscreen || field.W < 200 || absF(pick.X-field.X-field.W-4) > 1.5 || absF(field.Y+field.H/2-pick.Y-pick.H/2) > 1 || absF(pick.H-30) > 1 {
-						t.Fatalf("width %.0f: %s field=%+v picker=%+v", width, pair[0], field, pick)
-					}
-					if previous.W > 0 && (absF(previous.W-field.W) > 1.5 || absF(previous.Y-field.Y) > 1) {
-						t.Fatalf("unequal A/B fields: %+v %+v", previous, field)
-					}
-					previous = field
+				if source.Bounds.H != 25 || target.Bounds.H != 25 || source.Bounds.W < 60 || target.Bounds.W < 60 || source.Bounds.W > 301 || target.Bounds.W > 301 ||
+					absF(source.Bounds.W-target.Bounds.W) > 1.5 || absF(source.Bounds.Y-target.Bounds.Y) > 1 ||
+					absF(sourcePick.X-source.Bounds.X-source.Bounds.W-4) > 1.5 || absF(targetPick.X-target.Bounds.X-target.Bounds.W-4) > 1.5 || refresh.X+refresh.W > width-19 {
+					t.Fatalf("width %.0f: clipped or unbalanced toolbar: %+v %+v %+v %+v %+v", width, source.Bounds, target.Bounds, sourcePick, targetPick, refresh)
 				}
-				choose := professionalButtonBounds(t, tt, tr("Choose target file"))
-				compare := professionalButtonBounds(t, tt, tr("Compare tables"))
-				if absF(choose.X+choose.W-compare.X-compare.W) > 1.5 || absF(compare.Y-choose.Y-choose.H-8) > 1.5 {
-					t.Fatalf("compare should align under B: %+v %+v", choose, compare)
+				if width >= 1600 && absF(title.Y+title.H/2-source.Bounds.Y-source.Bounds.H/2) > 2 {
+					t.Fatalf("wide toolbar should fit on one row: %+v %+v", title, source.Bounds)
+				}
+				if width <= 1440 && source.Bounds.Y < title.Y+title.H {
+					t.Fatalf("narrow toolbar overlaps title: %+v %+v", title, source.Bounds)
+				}
+				empty, ok := tt.Find(tr("Choose a source file and a target file."))
+				if !ok || absF(empty.X+empty.W/2-width/2) > 2 || empty.Y < source.Bounds.Y+source.Bounds.H {
+					t.Fatalf("width %.0f: empty state %+v", width, empty)
 				}
 			}
-			first := professionalButtonBounds(t, tt, tr("Choose source file"))
 			clickProfessionalButton(t, tt, tr("Difference settings"))
 			finishFrames(tt)
-			collapsed := professionalButtonBounds(t, tt, tr("Choose source file"))
-			if collapsed.Y >= first.Y-50 || absF(collapsed.X-first.X) > 1 {
-				t.Fatalf("collapse shifted the path horizontally or did not reclaim space: %+v %+v", first, collapsed)
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tr("Key columns (optional)")); !ok {
+				t.Fatal("difference options did not open")
+			}
+			clickProfessionalButton(t, tt, tr("Difference settings"))
+			finishFrames(tt)
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tr("Key columns (optional)")); ok {
+				t.Fatal("difference options did not close")
 			}
 			requireClean(t, tt)
 		})
+	}
+}
+
+func TestProfessionalTableCompareToolbarSwapsPaths(t *testing.T) {
+	before := currentLanguage
+	currentLanguage = "en"
+	t.Cleanup(func() { currentLanguage = before })
+	tt := parityTablePageTester(t, newApp(fakeOpener{}))
+	for _, field := range []struct{ label, value string }{{"Source file path", "/tmp/a.csv"}, {"Target file path", "/tmp/b.csv"}} {
+		if err := tt.Click(field.label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type(field.value)
+		tt.Frame()
+	}
+	clickProfessionalButton(t, tt, "Source file ↔ Target file")
+	finishFrames(tt)
+	for _, field := range []struct{ label, value string }{{"Source file path", "/tmp/b.csv"}, {"Target file path", "/tmp/a.csv"}} {
+		info, ok := tt.AccessByRole(ui.RoleTextField, field.label)
+		if !ok || info.Value != field.value {
+			t.Fatalf("%s after swap: %+v", field.label, info)
+		}
 	}
 }
 

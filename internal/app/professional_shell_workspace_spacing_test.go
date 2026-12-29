@@ -111,11 +111,11 @@ func TestProfessionalWorkspaceSpacingAcrossWidths(t *testing.T) {
 	}
 }
 
-func TestProfessionalCompactChineseNavigationShowsText(t *testing.T) {
+func TestProfessionalNarrowChineseNavigationShowsText(t *testing.T) {
 	before := currentLanguage
 	currentLanguage = "zh-Hans"
 	t.Cleanup(func() { currentLanguage = before })
-	_, tt, updates, _, project := parityReviewFixture(t, false, 1024, 660)
+	_, tt, updates, _, project := parityReviewFixture(t, false, 740, 660)
 	clickProfessionalButton(t, tt, tr("Workspace"))
 	updates.pump(t, tt, "workspace", func() bool {
 		return project.app.workspaceTab == sectionCode && project.app.professionalWorkspace.loaded
@@ -123,7 +123,7 @@ func TestProfessionalCompactChineseNavigationShowsText(t *testing.T) {
 	theme := themeForSettings(project.app.settings, true)
 	for _, label := range []string{"Workspace", "Changes navigation", "History"} {
 		button := professionalButtonBounds(t, tt, tr(label))
-		if button.W != 94 {
+		if button.W != 90 {
 			t.Fatalf("Chinese navigation %q: button=%+v", label, button)
 		}
 		professionalNavigationTextInk(t, tt, button, theme, label == "Workspace", label)

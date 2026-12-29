@@ -142,8 +142,11 @@ func TestChangesToolbarAfterDividerDrag(t *testing.T) {
 				saveScreenshot(t, dir, fmt.Sprintf("changes-divider-%.0f", width), h.tester)
 			}
 			field, ok := h.tester.AccessByRole(ui.RoleTextField, "Search files")
-			if !ok || field.Offscreen || field.UnclippedBounds.W < 70 {
-				t.Fatalf("missing usable search field in %vpx pane", width)
+			// In the centered mode the idle search is the magnifier. The same
+			// text field expands when focused or when a query is present.
+			compact := width >= 350 && query == ""
+			if !ok || field.Offscreen || compact && (field.UnclippedBounds.W != 32 || field.UnclippedBounds.H != 26) || !compact && field.UnclippedBounds.W < 70 {
+				t.Fatalf("missing usable search field in %vpx pane (query %q): %+v", width, query, field.UnclippedBounds)
 			}
 			requireRectInside(t, "search", field.UnclippedBounds, bar)
 			labels := []string{"File filters", "Collapse file list"}

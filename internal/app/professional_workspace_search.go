@@ -52,9 +52,9 @@ func (a *app) professionalWorkspaceTreeSearch() {
 			a.ensureCodeFiles()
 		}
 	})
-	ui.Row().Style(st.Width(st.Fill), st.Height(36), st.Padding(3, 8), st.Align(st.Center)).Children(func() {
+	ui.Row().Style(st.Width(st.Fill), st.Height(31), st.NoShrink(true), st.Padding(1, 5, 5, 5), st.Align(st.Center)).Children(func() {
 		input := searchField(query).Placeholder(tr("Search"))
-		input.Style(st.Grow(1), st.MinWidth(0), st.Height(28))
+		input.Style(st.Grow(1), st.MinWidth(0), st.MinHeight(0), st.Height(25), st.Padding(3, 26, 3, 28))
 		recordedField(input.Element).Label(tr("Search directory tree")).OnKey(safeEventBool(func(e ui.KeyEvent) bool {
 			if e.Key == ui.KeyEscape && e.Mods == 0 && query.Peek() != "" {
 				query.Set("")

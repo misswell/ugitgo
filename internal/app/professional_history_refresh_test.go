@@ -71,9 +71,7 @@ func TestProfessionalHistoryPreviewReloadsOptionsForPinnedFile(t *testing.T) {
 			a.commitDiffState != nil && !a.commitDiffLoading
 	})
 	hash := a.commitDiffHash
-	if err := h.tester.Click("Find a file"); err != nil {
-		t.Fatal(err)
-	}
+	clickProfessionalHistoryFinder(t, h.tester)
 	h.refresh()
 	h.tester.Type("one*")
 	h.refresh()

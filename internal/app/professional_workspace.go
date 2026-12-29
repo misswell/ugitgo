@@ -22,7 +22,7 @@ const (
 	professionalWorkspacePathBarHeight  float32 = 30
 	professionalWorkspaceTableHeader    float32 = 30
 	professionalWorkspaceListRowHeight  float32 = 30
-	professionalWorkspaceTreeRowHeight  float32 = 26
+	professionalWorkspaceTreeRowHeight  float32 = 24
 	professionalWorkspaceDirLimit               = 10000
 	professionalWorkspaceTreeRowLimit           = 10000
 	professionalWorkspaceGridCardWidth  float32 = 100
@@ -30,7 +30,7 @@ const (
 	professionalWorkspaceGridRowHeight          = professionalWorkspaceGridCardHeight + 12
 	professionalWorkspaceGridGap        float32 = 0
 	professionalWorkspaceGridMaxColumns         = 64
-	professionalWorkspaceTreeIndentStep float32 = 14
+	professionalWorkspaceTreeIndentStep float32 = 16
 )
 
 type professionalWorkspaceSort int
@@ -1647,19 +1647,19 @@ func (a *app) professionalWorkspaceTreePane() {
 			redraw()
 		}
 	})
-	// Keep the title centered on the first path row, excluding the separator.
-	const headerHeight = professionalWorkspaceTopInset + professionalWorkspacePathBarHeight + 1
+	// The tree has a 30px heading, followed by the search field. Its
+	// first row starts 61px below the repository toolbar.
+	const headerHeight = 30
 	pane.Children(func() {
 		ui.Row().Style(st.Width(st.Fill), st.Height(headerHeight), st.NoShrink(true), st.Align(st.Center),
-			st.Padding(professionalWorkspaceTopInset, 8, 0, 8), st.Gap(4), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
-			ui.Icon(folderIcon).Style(st.FontSize(14), st.TextColor(st.Palette.TextMuted), st.NoShrink(true))
-			ui.Text(tr("Directory tree")).Tooltip(tr("Directory tree")).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…"), st.FontWeight(st.Bold))
+			st.Padding(0, 5, 0, 9), st.Gap(4)).Children(func() {
+			ui.Text(tr("Directory tree")).Tooltip(tr("Directory tree")).Style(st.FontSize(12), st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…"), st.FontWeight(st.Bold))
 			if _, ok := a.session.(workspaceIndexSession); ok {
 				headerMoreButton(a.workspaceFilterMenu)
 			}
 			flatIconButton("Refresh", "Refresh", refreshIcon, 13, 3,
 				func() bool { return s.tree.loading[""] }, a.refreshProfessionalWorkspaceTree).
-				Style(st.Width(28), st.Height(28), st.NoShrink(true))
+				Style(st.Width(24), st.Height(24), st.NoShrink(true))
 		})
 		a.professionalWorkspaceTreeSearch()
 	})
@@ -1741,7 +1741,7 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 	}
 	ui.Row().Style(st.Width(st.Fill), st.Height(professionalWorkspaceTreeRowHeight), st.Align(st.Center),
 		st.Dynamic(func() st.Attr {
-			return st.Padding(0, 6, 0, 6+professionalWorkspaceTreeIndent(row.Depth, rowSize.Get().Width))
+			return st.Padding(0, 6, 0, 2+professionalWorkspaceTreeIndent(row.Depth, rowSize.Get().Width))
 		}), st.Gap(4)).Children(func() {
 		if !row.Root && row.Entry.IsDir {
 			icon := chevronRightIcon
@@ -1759,7 +1759,7 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 		} else {
 			fileTypeMark(row.Entry.Path, 14, listed.Selected)
 		}
-		ui.Text(label).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…")).Tooltip(row.Entry.Path)
+		ui.Text(label).Style(st.FontSize(12), st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…")).Tooltip(row.Entry.Path)
 		if row.Loading {
 			ui.Spinner().Style(st.Width(12), st.Height(12), st.NoShrink(true))
 		}

@@ -8,6 +8,48 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestProfessionalScheduleReferenceListAndForm(t *testing.T) {
+	for _, lang := range []string{"en", "zh-Hans"} {
+		t.Run(lang, func(t *testing.T) {
+			before := currentLanguage
+			currentLanguage = lang
+			t.Cleanup(func() { currentLanguage = before })
+			a := newApp(fakeOpener{})
+			a.pathUserData = t.TempDir()
+			tt := ui.NewTester(func() { newUI(); a.professionalSchedulePage() }, 1024, 615)
+			t.Cleanup(tt.Close)
+			tt.Frame()
+			finishFrames(tt)
+			create := professionalButtonBounds(t, tt, tr("New scheduled task"))
+			header, ok := tt.Find(tr("Name"))
+			empty, emptyOK := tt.Find(tr("No scheduled tasks yet."))
+			if !ok || !emptyOK || absF(create.X-20) > 1 || absF(create.Y-20) > 1 || create.H != 28 ||
+				absF(header.X-28) > 1 || absF(header.Y+header.H/2-137) > 1 ||
+				absF(empty.X+empty.W/2-512) > 1 || absF(empty.Y+empty.H/2-203) > 1 {
+				t.Fatalf("reference list: create=%+v header=%+v empty=%+v", create, header, empty)
+			}
+			if !tt.HasText(tr("App runtime scheduling only")) || !tt.HasText(tr("Starting a task gives it permission to write to the selected local repository for this app session.")) {
+				t.Fatal("runtime and repository permission information must remain visible")
+			}
+			clickProfessionalButton(t, tt, tr("New scheduled task"))
+			finishFrames(tt)
+			close := professionalButtonBounds(t, tt, tr("Close"))
+			if absF(close.Y+close.H/2-25) > 1 || absF(close.Center().X-998) > 1 {
+				t.Fatalf("form close control is not in the 50 DIP header: %+v", close)
+			}
+			name, ok := tt.AccessByRole(ui.RoleTextField, tr("Task name"))
+			if !ok || name.Offscreen || absF(name.UnclippedBounds.X-40) > 1 {
+				t.Fatalf("form name field is not inset 40 DIP: %+v", name)
+			}
+			clickProfessionalButton(t, tt, tr("Close"))
+			finishFrames(tt)
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tr("Task name")); ok {
+				t.Fatal("closing the form did not return to the list")
+			}
+		})
+	}
+}
+
 func TestProfessionalScheduleActionsVisibleWithoutHorizontalScroll(t *testing.T) {
 	for _, lang := range []string{"en", "zh-Hans"} {
 		t.Run(lang, func(t *testing.T) {
@@ -33,7 +75,7 @@ func TestProfessionalScheduleActionsVisibleWithoutHorizontalScroll(t *testing.T)
 				tt.Resize(w, 700)
 				finishFrames(tt)
 				name, ok := tt.Find(tr("Name"))
-				if !ok || absF(name.X-29) > 1.5 || absF(name.H-20) > 1 {
+				if !ok || absF(name.X-28) > 1.5 || absF(name.H-20) > 1 {
 					t.Fatalf("width %.0f: Name inset/line height %+v", w, name)
 				}
 				for _, pair := range [][2]string{{"Name", task.Name}, {"Address", task.Address}, {"Local path", task.Repository}, {"Last sync", "2026-12-27 15:30"}} {
@@ -46,7 +88,7 @@ func TestProfessionalScheduleActionsVisibleWithoutHorizontalScroll(t *testing.T)
 				heading, ok := tt.Find(tr("Actions"))
 				start := professionalButtonBounds(t, tt, trf("Start scheduled task %s", task.Name))
 				remove := professionalButtonBounds(t, tt, trf("Delete scheduled task %s", task.Name))
-				if !ok || absF(start.X-heading.X) > 1 || absF(start.Y-remove.Y) > 1 || remove.X+remove.W > min(w, float32(1280))-24 {
+				if !ok || absF(start.X-heading.X) > 1 || absF(start.Y-remove.Y) > 1 || remove.X+remove.W > w-20 {
 					t.Fatalf("width %.0f: actions require scrolling: header=%+v start=%+v delete=%+v", w, heading, start, remove)
 				}
 			}
@@ -79,7 +121,7 @@ func TestProfessionalScheduleFormPinnedFooter(t *testing.T) {
 					finishFrames(tt)
 					save := professionalButtonBounds(t, tt, tr("Save"))
 					cancel := professionalButtonBounds(t, tt, tr("Cancel"))
-					if absF(save.X-28) > 1 || absF(h-save.Y-save.H-8) > 1 || absF(save.H-30) > 1 || absF(cancel.Y-save.Y) > 1 || absF(cancel.X-save.X-save.W-4) > 1 {
+					if absF(save.X-40) > 1 || absF(h-save.Y-save.H-8) > 1 || absF(save.H-33) > 1 || absF(cancel.Y-save.Y) > 1 || absF(cancel.X-save.X-save.W-10) > 1 {
 						t.Fatalf("%.0fx%.0f after scrolling %.0f: save=%+v cancel=%+v", w, h, dy, save, cancel)
 					}
 					if dy < 0 {

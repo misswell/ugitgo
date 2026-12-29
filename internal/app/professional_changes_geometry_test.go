@@ -82,6 +82,117 @@ func TestProfessionalChangesGroupPitch(t *testing.T) {
 	}
 }
 
+func TestProfessionalChangesCenteredFileModesAndSearch(t *testing.T) {
+	h, _ := changesTestAppIn(t, unstagedTrackedFile(), 1864, 1050)
+	h.app.professionalChangesWidthDragged = true
+	h.app.fileTreeMode = false
+	for _, width := range []float32{350, 360, 520, 980, 1200} {
+		h.app.professionalChangesPaneWidth = width
+		h.refresh()
+		finishFrames(h.tester)
+		bar := requireRect(t, h.tester, "Changes toolbar")
+		flat := requireRect(t, h.tester, "Show files as a flat list")
+		tree := requireRect(t, h.tester, "Show files as tree")
+		search, ok := h.tester.AccessByRole(ui.RoleTextField, "Search files")
+		if !ok || search.Offscreen {
+			t.Fatalf("width %v: search field unavailable", width)
+		}
+		field := search.UnclippedBounds
+		if bar.H != 35 || flat.W != 50 || tree.W != 50 || flat.H != 25 || tree.H != 25 ||
+			math.Abs(float64(tree.X-flat.X-flat.W)) > 0.5 ||
+			math.Abs(float64(flat.X+50-bar.X-bar.W/2)) > 0.5 {
+			t.Errorf("width %v: toolbar %+v, modes %+v / %+v", width, bar, flat, tree)
+		}
+		if field.X < tree.X+tree.W-0.5 {
+			t.Errorf("width %v: search overlaps the modes: %+v / %+v", width, field, tree)
+		}
+		for _, label := range []string{"Sort changed files", "File filters", "Collapse file list"} {
+			rect := requireRect(t, h.tester, label)
+			requireRectInside(t, label, rect, bar)
+		}
+	}
+	h.app.professionalChangesPaneWidth = 350
+	h.refresh()
+	finishFrames(h.tester)
+	searchField, ok := h.tester.AccessByRole(ui.RoleTextField, "Search files")
+	if !ok || searchField.Offscreen {
+		t.Fatal("compact search field unavailable")
+	}
+	h.tester.ClickAt(searchField.Bounds.Center())
+	h.refresh()
+	finishFrames(h.tester)
+	if !h.app.sectionSearch[sectionChanges].Focused() {
+		t.Fatal("expanding the compact search must keep its focus")
+	}
+	expanded, ok := h.tester.AccessByRole(ui.RoleTextField, "Search files")
+	if !ok || expanded.UnclippedBounds.W <= searchField.UnclippedBounds.W {
+		t.Fatalf("focused search did not expand: compact=%+v focused=%+v", searchField.UnclippedBounds, expanded.UnclippedBounds)
+	}
+	h.tester.Type("work")
+	h.refresh()
+	finishFrames(h.tester)
+	if h.app.fileSearch != "work" || !h.app.sectionSearch[sectionChanges].Focused() {
+		t.Fatalf("search lost its query or focus: %q", h.app.fileSearch)
+	}
+	bar := requireRect(t, h.tester, "Changes toolbar")
+	search, ok := h.tester.AccessByRole(ui.RoleTextField, "Search files")
+	if !ok || search.Offscreen {
+		t.Fatal("focused search field unavailable")
+	}
+	requireRectInside(t, "search", search.UnclippedBounds, bar)
+	for _, label := range []string{"Previous file search result", "Next file search result", "File filters", "Collapse file list"} {
+		requireRectInside(t, label, requireRect(t, h.tester, label), bar)
+	}
+	openChangesToolbarMoreActions(t, h)
+	h.requireMenuLabels(t, "Show files as tree", "Sort changed files", "Sections and files")
+	h.chooseMenuItem(t, "Show files as tree")
+	if !h.app.fileTreeMode || h.app.fileSearch != "work" {
+		t.Fatalf("menu did not switch mode while preserving search: tree=%v query=%q", h.app.fileTreeMode, h.app.fileSearch)
+	}
+}
+
+func TestProfessionalChangesDirectoryTreeReferenceWidth(t *testing.T) {
+	before := currentLanguage
+	currentLanguage = "en"
+	t.Cleanup(func() { currentLanguage = before })
+	_, tt, updates, _, project := parityReviewFixture(t, false, 1040, 700)
+	a := project.app
+	if !a.professionalWorkspace.treeOpen {
+		clickProfessionalButton(t, tt, tr("Directory tree"))
+	}
+	a.openProfessionalPage(sectionChanges)
+	a.changed()
+	updates.pump(t, tt, "changes with directory tree", func() bool {
+		return a.workspaceTab == sectionChanges && !a.diffLoading && a.diffState != nil
+	})
+	for _, width := range []float32{1040, 1024, 720} {
+		tt.Resize(width, 700)
+		redraw()
+		tt.Frame()
+		finishFrames(tt)
+		bar := requireRect(t, tt, tr("Changes toolbar"))
+		details := requireRect(t, tt, tr("File details"))
+		if details.X < bar.X+bar.W-1 || details.W < 259 {
+			t.Fatalf("window %v: changes %+v crowds file details %+v", width, bar, details)
+		}
+		if width >= 1024 {
+			flat := requireRect(t, tt, tr("Show files as a flat list"))
+			tree := requireRect(t, tt, tr("Show files as tree"))
+			if math.Abs(float64(bar.W-350)) > 1 || details.W < 400 || flat.W != 50 || tree.W != 50 ||
+				math.Abs(float64(flat.X+50-bar.X-bar.W/2)) > 0.5 || math.Abs(float64(tree.X-flat.X-flat.W)) > 0.5 {
+				t.Errorf("window %v: changes %+v, modes %+v / %+v, details %+v", width, bar, flat, tree, details)
+			}
+			search, ok := tt.AccessByRole(ui.RoleTextField, tr("Search files"))
+			if !ok || search.Offscreen {
+				t.Fatalf("window %v: search unavailable", width)
+			}
+			requireRectInside(t, "search", search.UnclippedBounds, bar)
+		} else if bar.X >= 200 && bar.W >= 350 {
+			t.Errorf("window %v: narrow directory layout did not reduce changes width: %+v", width, bar)
+		}
+	}
+}
+
 func TestProfessionalChangesDiffToolbarGeometry(t *testing.T) {
 	before := currentLanguage
 	t.Cleanup(func() { currentLanguage = before })

@@ -49,3 +49,49 @@ func TestProfessionalHomeReferenceDesktop(t *testing.T) {
 		}
 	}
 }
+
+func TestProfessionalHomeReferenceAt1024(t *testing.T) {
+	previous := currentLanguage
+	t.Cleanup(func() { currentLanguage = previous })
+	s, tt, updates, home, _ := parityReviewFixture(t, false, 1024, 660)
+	s.settings.Language = "zh-Hans"
+	s.activeApp().settings.Language = "zh-Hans"
+	s.activate(s.indexOf(home))
+	updates.pump(t, tt, "home", func() bool { return s.activeTab() == home && tt.HasText(tr("Clone repository")) })
+	finishFrames(tt)
+	search := homeLayoutRect(t, tt, tr("Search recent folders"), ui.RoleTextField)
+	if search.X != 280 || search.Y != 95 || search.H != 36 || !homeLayoutAligned(search.W, 307.5) {
+		t.Fatalf("search %+v", search)
+	}
+	for i, label := range []string{"Clone repository", "Open repository", "New repository", "Restore", "Settings", "Scheduled tasks", "Table compare"} {
+		r := homeLayoutRect(t, tt, tr(label), ui.RoleButton)
+		y := []float32{95, 151, 207, 263, 319, 474, 530}[i]
+		if r.X != 50 || r.Y != y || r.W != 180 || r.H != 36 {
+			t.Errorf("%s: %+v, expected (50,%v) 180x36", label, r, y)
+		}
+	}
+	resource, ok := tt.Find(tr("Resource links"))
+	if !ok || !homeLayoutAligned(resource.X, 895) {
+		t.Errorf("resource %+v, found=%v", resource, ok)
+	}
+	learn := homeLayoutRect(t, tt, tr("Learn Git"))
+	feedback := homeLayoutRect(t, tt, tr("Feedback"))
+	if learn.X != resource.X || feedback.X != resource.X || learn.H != 28 || feedback.H != 28 || !homeLayoutAligned(feedback.Center().Y, 238) {
+		t.Errorf("resource links learn=%+v feedback=%+v", learn, feedback)
+	}
+	if err := tt.Click(tr("Open repository")); err != nil {
+		t.Fatal(err)
+	}
+	settledTitleTabs(tt)
+	for i, label := range []string{"Clone", "Open", "Add"} {
+		r := homeLayoutRect(t, tt, tr(label))
+		if r.X != 20 || r.Y != float32(108+45*i) || r.W != 100 || r.H != 39 {
+			t.Errorf("sidebar %s %+v", label, r)
+		}
+	}
+	close := homeLayoutRect(t, tt, tr("Close repository manager"))
+	filter := homeLayoutRect(t, tt, tr("Search recent folders"), ui.RoleTextField)
+	if close.Center().X != 998 || close.Center().Y != 70 || filter.X != 302 || filter.Y != 136 || filter.H != 32 || !tt.HasExactText("最近使用的仓库") || !tt.HasExactText("新增") {
+		t.Errorf("manager header: close=%+v filter=%+v", close, filter)
+	}
+}

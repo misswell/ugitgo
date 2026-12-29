@@ -101,6 +101,10 @@ func (a *app) professionalChangesToolbar() {
 		s.Background(s.Palette.Background))
 	size := toolbar.Size()
 	wide := func() bool { return size.Get().Width >= 980 }
+	searchFocused := ui.NewSignal(false)
+	centered := live(func() bool {
+		return size.Get().Width >= 350 && !searchFocused.Get() && strings.TrimSpace(a.fileSearch) == ""
+	})
 	// Keep the search field mounted while dragging the divider. On narrow
 	// panes the trailing actions move below it, leaving room for both arrows.
 	stacked := func() bool {
@@ -112,24 +116,33 @@ func (a *app) professionalChangesToolbar() {
 		return width < 360 || width < 380 && strings.TrimSpace(a.fileSearch) != ""
 	})
 	toolbar.Style(s.When(compact, s.Padding(0, 4)),
-		s.When(stacked, s.Height(2*professionalChangesToolbarHeight), s.Padding(0, 4, professionalChangesToolbarHeight, 4)))
-	toolbar.Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true), s.When(wide, s.Width(s.Percent(47)))).Children(func() {
+		s.When(stacked, s.Height(2*professionalChangesToolbarHeight), s.Padding(0, 4, professionalChangesToolbarHeight, 4)),
+		s.When(centered, s.Padding(0), s.Gap(0)))
+	// The compact search expands between two sets of buttons. Traverse
+	// the buttons together before focusing the field and reflowing the bar.
+	recordKeyGroup(toolbar, true).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true), s.When(wide, s.Width(s.Percent(47))),
+			s.Dynamic(func() s.Attr {
+				if centered() {
+					return s.Of(s.Width((size.Get().Width-100)/2), s.Padding(0, 5))
+				}
+				return s.Of()
+			})).Children(func() {
 			// With both search arrows visible at 160 DIP, give the decorative
 			// icon's width to the query, keeping the native input mounted.
-			ui.Show(live(func() bool { return size.Get().Width >= 180 || strings.TrimSpace(a.fileSearch) == "" }), func() {
+			ui.Show(live(func() bool { return !centered() && (size.Get().Width >= 180 || strings.TrimSpace(a.fileSearch) == "") }), func() {
 				ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 			})
 			// Search navigation takes the title's space when the localized
 			// label would push the final collapse control outside the pane.
 			ui.Show(live(func() bool {
 				width := size.Get().Width
-				return width >= 380 || width >= 320 && strings.TrimSpace(a.fileSearch) == ""
+				return !centered() && (width >= 380 || width >= 320 && strings.TrimSpace(a.fileSearch) == "")
 			}), func() {
 				ui.Text(tr("Changes")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
 			})
 			ui.Show(live(func() bool {
-				return len(a.snapshot.Files) > 0 && (size.Get().Width >= 400 || size.Get().Width >= 180 && strings.TrimSpace(a.fileSearch) == "")
+				return !centered() && len(a.snapshot.Files) > 0 && (size.Get().Width >= 400 || size.Get().Width >= 180 && strings.TrimSpace(a.fileSearch) == "")
 			}), func() {
 				count := func() int { return len(a.snapshot.Files) }
 				pillBadge(live(func() string {
@@ -149,22 +162,26 @@ func (a *app) professionalChangesToolbar() {
 			})
 			// Sorting is only applied to professional Git rows. Do not expose a
 			// control that silently has no effect in a jj repository.
-			ui.Show(live(func() bool { return size.Get().Width >= 520 && !a.jjMode() }), a.professionalChangeSortButton)
+			ui.Show(live(func() bool { return (centered() || size.Get().Width >= 520) && !a.jjMode() }), a.professionalChangeSortButton)
+			ui.Show(centered, a.changesFilterPopover)
 		})
-		ui.Show(wide, func() {
-			ui.Spacer()
-			ui.Row().Style(s.Position(s.Absolute), s.Left(func() float32 { return (size.Get().Width - 100) / 2 }),
-				s.Top(5), s.Width(100), s.Height(25), s.Gap(0)).Children(func() {
-				flatToggleIconButton("Show files as a flat list", "Show every full file path", diffUnifiedIcon, 14, 5,
-					func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false }).Style(s.Width(50), s.Height(25), s.Align(s.Center), s.Justify(s.Center))
-				flatToggleIconButton("Show files as tree", "Group files by directory", folderIcon, 14, 5,
-					func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true }).Style(s.Width(50), s.Height(25), s.Align(s.Center), s.Justify(s.Center))
-			})
-		})
+		ui.Show(centered, a.professionalFileViewModes)
 		field := searchField(bind(&a.fileSearch))
 		fitSearchHint(field, tr("Search files"))
 		a.sectionSearch[sectionChanges] = recordedField(field.Element).Label(tr("Search files")).
-			Style(s.Width(190), s.MinWidth(80), s.Shrink(1), s.When(stacked, s.MinWidth(72), s.Grow(1)))
+			Style(s.Width(190), s.MinWidth(80), s.Shrink(1), s.When(stacked, s.MinWidth(72), s.Grow(1)),
+				s.Dynamic(func() s.Attr {
+					if centered() {
+						// Keep the native text input and its focus, but show just
+						// the centered magnifier until it is activated.
+						const searchWidth = 32
+						pad := min(float32(16), max(float32(0), (size.Get().Width-100)/2-searchWidth-2*iconButtonWidth-iconButtonGap-8))
+						return s.Of(s.Width(searchWidth), s.Height(26), s.MinHeight(0), s.Padding(3, 0, 3, 28), s.Margin(0, 4, 0, pad),
+							s.MinWidth(0), s.NoShrink(true), s.Background(s.Transparent), s.BorderWidth(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
+					}
+					return s.Of()
+				}))
+		a.sectionSearch[sectionChanges].OnFocus(safeEvent(func(focused bool) { searchFocused.Set(focused) }))
 		a.searchNavigationButtons(live(func() bool { return strings.TrimSpace(a.fileSearch) != "" }))
 		// Six commands plus More and Collapse. At reference width the
 		// search and filter stay next to this group instead of a wide spacer.
@@ -174,11 +191,34 @@ func (a *app) professionalChangesToolbar() {
 			s.When(wide, s.Grow(0), s.Basis(wideActions), s.NoShrink(true)),
 			s.When(compact, s.Gap(4), s.MinWidth(3*iconButtonWidth+iconButtonGap+4)),
 			s.When(stacked, s.Position(s.Absolute), s.Left(4), s.Right(4), s.Bottom(0), s.Height(professionalChangesToolbarHeight)),
+			s.When(centered, s.Grow(1), s.Basis(0), s.MinWidth(2*iconButtonWidth+iconButtonGap), s.Gap(0), s.Padding(0, 5, 0, 0)),
 		).Children(func() {
-			a.changesFilterPopover()
-			a.changesHeaderActions(busy, func() bool { return !wide() })
+			ui.Show(live(func() bool { return !centered() }), a.changesFilterPopover)
+			a.changesHeaderActions(busy, func() bool { return !centered() })
 		})
 	})
+}
+
+// The changes and commit panes switch the same preference. Use the same
+// pair of adjoining controls so neither the hit area nor the icon moves.
+func (a *app) professionalFileViewModes() {
+	ui.Row().Style(s.Width(100), s.Height(25), s.NoShrink(true), s.Align(s.Center), s.Gap(0)).Children(func() {
+		professionalFileModeButton("List", "Show files as a flat list", "Show every full file path", diffUnifiedIcon,
+			func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false })
+		professionalFileModeButton("Tree", "Show files as tree", "Group files by directory", folderIcon,
+			func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true })
+	})
+}
+
+func professionalFileModeButton(text, label, tooltip string, icon *ui.SVG, active func() bool, run func()) {
+	on := liveBool(active)
+	button := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).
+		Style(s.Width(50), s.Height(25), s.NoShrink(true), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(3), cockpitRadius(0), selectedButtonLook(on))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(12), s.NoShrink(true))
+		ui.Text(tr(text)).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+	})
+	button.OnClick(handler(run))
 }
 
 func (a *app) professionalChangesFilterBadges() {
@@ -207,7 +247,7 @@ func (a *app) professionalChangesWorkspace() {
 		}
 	}
 	autoWidth := func(available float32) float32 {
-		return max(float32(160), min(float32(320), available-260), available-professionalDiffWidthDefault)
+		return max(float32(160), min(float32(350), available-260), available-professionalDiffWidthDefault)
 	}
 	host.Children(func() {
 		var applied float32

@@ -186,7 +186,7 @@ func TestProfessionalManagerCompactColumnsAndCloneForm(t *testing.T) {
 	if !firstOK || !secondOK || !urlOK || !destOK || !confirmOK || !advancedOK {
 		t.Fatalf("clone form lost controls: %q", tt.Texts())
 	}
-	if first.X != 20 || first.W != 100 || first.H != 39 || second.X != 161 || second.W != 111 || second.H != 37 || second.Y-first.Y != 44 {
+	if first.X != 20 || first.W != 100 || first.H != 39 || second.X != 161 || second.W != 111 || second.H != 37 || second.Y-first.Y != 43 {
 		t.Fatalf("navigation columns: first=%+v second=%+v", first, second)
 	}
 	if url.X != 313 || destination.X != url.X || confirm.X != url.X {

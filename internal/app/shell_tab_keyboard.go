@@ -45,7 +45,9 @@ func (s *shell) tabKeyboard(pill ui.Element, t *tab) {
 			if at < 0 || len(s.tabs) == 0 {
 				return
 			}
-			s.tabHandle(s.tabs[(at+delta+len(s.tabs))%len(s.tabs)]).Focus()
+			next := s.tabHandle(s.tabs[(at+delta+len(s.tabs))%len(s.tabs)])
+			next.Focus()
+			next.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
 		}
 	}
 	s.onElementShortcut(pill, 0, ui.KeyLeft, shortcut("tabs/focus-previous", "Left", tr("Move to the previous tab")), move(-1))

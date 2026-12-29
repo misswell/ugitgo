@@ -57,6 +57,10 @@ func TestProfessionalSettingsAccountColumnsAndRealPlatforms(t *testing.T) {
 	if absF(platform.X-210) > 2 || absF(platform.Y-59) > 2 || absF(platform.W-150) > 2 || absF(platform.H-36) > 2 {
 		t.Fatalf("platform column geometry = %+v", platform)
 	}
+	add := professionalButtonBounds(t, tester, "Add a Git host")
+	if absF(add.X-platform.X) > 1 || absF(add.W-150) > 1 || absF(add.H-32) > 1 {
+		t.Fatalf("add host geometry = %+v", add)
+	}
 	if !tester.HasText("Personal") || tester.HasText("Team") {
 		t.Fatalf("wrong selected platform: %q", tester.Texts())
 	}
@@ -269,7 +273,7 @@ func TestProfessionalSettingsAccountNarrowSearchNavigation(t *testing.T) {
 func TestProfessionalSettingsAccountWideSpacingAndAddRow(t *testing.T) {
 	_, tester := professionalAccountSettingsFixtureAtWidth(t, nil, 1280)
 	search, ok := tester.AccessByRole(ui.RoleTextField, "Search settings")
-	if !ok || absF(search.Bounds.X-400) > 1.5 || absF(search.Bounds.Y-59) > 1.5 {
+	if !ok || absF(search.Bounds.X-402) > 1.5 || absF(search.Bounds.Y-59) > 1.5 {
 		t.Fatalf("search should start after both account rails: %+v", search.Bounds)
 	}
 	for _, column := range []struct {
@@ -299,6 +303,55 @@ func TestProfessionalSettingsAccountWideSpacingAndAddRow(t *testing.T) {
 	}
 	if err := tester.Click("Add a Git host"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestProfessionalSettingsAccountEmptyActionsReferenceGeometry(t *testing.T) {
+	_, tester := professionalAccountSettingsFixtureAtWidth(t, nil, 1280)
+	for _, width := range []float32{1280, 1024, 720} {
+		tester.Resize(width, 660)
+		finishFrames(tester)
+		search := settingsReviewField(t, tester, "Search settings")
+		selector, ok := tester.AccessByRole(ui.RolePopUpButton, "Hosting provider")
+		if !ok || selector.Offscreen {
+			t.Fatalf("width %.0f: missing platform selector: %+v", width, selector)
+		}
+		platform := selector.Bounds
+		add := professionalButtonBounds(t, tester, "Add Git host")
+		if absF(platform.X-search.X) > 1 || absF(add.X-search.X) > 1 ||
+			absF(platform.H-28) > 1 || absF(add.W-50) > 1 || absF(add.H-28) > 1 ||
+			absF(add.Y-platform.Y-platform.H-10) > 1 || platform.X+platform.W > width-19 {
+			t.Fatalf("width %.0f: search=%+v platform=%+v add=%+v", width, search, platform, add)
+		}
+		if width >= 1024 && (absF(platform.X-402) > 1 || absF(platform.W-500) > 1) {
+			t.Fatalf("width %.0f: expected 500px platform control at x=402, got %+v", width, platform)
+		}
+		if width == 720 && (platform.W >= 500 || platform.W < 180) {
+			t.Fatalf("narrow platform control did not shrink to available width: %+v", platform)
+		}
+	}
+}
+
+func TestProfessionalSettingsAccountSelectorAddsSelectedHost(t *testing.T) {
+	page, tester := professionalAccountSettingsFixture(t, nil)
+	if err := tester.Click("Hosting provider"); err != nil {
+		t.Fatal(err)
+	}
+	finishFrames(tester)
+	popup, ok := tester.AccessByRole(ui.RolePopUpButton, "Hosting provider")
+	if !ok || !popup.Expanded {
+		t.Fatalf("platform selector did not open: %+v", popup)
+	}
+	// Use the active popup. The navigation column has another gitlab.com.
+	tester.Key(0, ui.KeyHome)
+	tester.Key(0, ui.KeyDown)
+	tester.Key(0, ui.KeyEnter)
+	finishFrames(tester)
+	clickProfessionalButton(t, tester, "Add Git host")
+	finishFrames(tester)
+	if !page.hostingAccess.open || !page.hostingAccess.editing || page.hostingAccess.provider != hostingProviderGitLab ||
+		page.hostingAccess.url != "https://gitlab.com" || len(page.settings.HostingAccounts) != 0 {
+		t.Fatal("selector and add must open a GitLab draft without creating an account")
 	}
 }
 

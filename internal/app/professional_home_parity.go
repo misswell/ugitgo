@@ -159,19 +159,25 @@ func (a *app) professionalHomeView(home *professionalHomeState, topInset float32
 			// before letting the links or the recent row's actions get clipped.
 			inset := func() float32 { return min(50, max(20, (window.Size().Get().Width-740)/8+20)) }
 			available := func() float32 { return window.Size().Get().Width - 4*inset() - professionalHomeLeftWidth }
+			// The resource headings keep their right inset while the
+			// repository list grows. Keep narrow and translated lists usable.
+			endColumn := func() bool {
+				width := window.Size().Get().Width
+				return width >= 1100 || width >= 980 && (currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant")
+			}
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start),
 				s.Dynamic(func() s.Attr {
 					right := inset()
-					if window.Size().Get().Width >= 1100 {
+					if endColumn() {
 						right = 0
 					}
-					bottom := min(float32(71), max(float32(24), window.Size().Get().Height-620))
+					bottom := min(float32(71), max(float32(24), window.Size().Get().Height-575))
 					return s.Of(s.Padding(top(), right, bottom, inset()), s.Gap(inset()))
 				})).Children(func() {
 				a.professionalHomeActions(home, false)
 				centerWidth := func() float32 { return min(professionalHomeCenterWidth, available()-132) }
 				a.professionalHomeCenter(home, true, centerWidth)
-				ui.DynamicOn(live(func() bool { return window.Size().Get().Width >= 1100 }), func(large bool) {
+				ui.DynamicOn(live(endColumn), func(large bool) {
 					if large {
 						ui.Box().Style(s.Grow(1))
 						a.professionalHomeRight(home, true, func() float32 { return 129 })
@@ -260,7 +266,7 @@ func (a *app) professionalHomeActions(home *professionalHomeState, compact bool)
 func (a *app) professionalHomeAction(label, accessible, tooltip string, icon *ui.SVG, enabled bool, run func()) ui.Element {
 	button := navButtonBase().Key("professional-home-"+label).Label(tr(accessible)).Tooltip(tr(tooltip)).
 		Style(s.Width(professionalHomeLeftWidth), s.Height(professionalHomeActionHeight), s.NoShrink(true),
-			s.Padding(0, 20), s.Gap(5), s.Align(s.Center), s.Justify(s.Start), s.BorderWidth(1),
+			s.Padding(0, 19), s.Gap(4), s.Align(s.Center), s.Justify(s.Start), s.BorderWidth(1),
 			cornerRadius(6),
 			restyled(func(t *ui.Theme) s.Attr {
 				if !enabled {
@@ -271,13 +277,13 @@ func (a *app) professionalHomeAction(label, accessible, tooltip string, icon *ui
 					s.Hover(s.Background(t.Surface.Mix(t.Accent, 0.17)), s.BorderColor(t.Accent)))
 			})).Disabled(!enabled)
 	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(15), s.NoShrink(true), restyled(func(t *ui.Theme) s.Attr {
+		ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), restyled(func(t *ui.Theme) s.Attr {
 			if !enabled {
 				return s.TextColor(t.TextMuted.Alpha(0.55))
 			}
 			return s.TextColor(t.Accent)
 		}))
-		ui.Text(tr(label)).Style(s.FontSize(13), s.SingleLine(true))
+		ui.Text(tr(label)).Style(s.FontSize(14), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 	})
 	if enabled && run != nil {
 		button.OnClick(handler(run))
@@ -319,6 +325,14 @@ func (a *app) professionalHomeCenter(home *professionalHomeState, wide bool, wid
 		home.homeSearch = recordedInput(input.Element).Label(tr("Search recent folders")).
 			Style(s.Width(s.Fill), s.Height(36), s.NoShrink(true), s.Padding(0, 26, 0, 28), s.Background(s.Palette.Surface),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(6), classicBevel(false))
+		if wide && (currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant") {
+			home.homeSearch.Style(s.Dynamic(func() s.Attr {
+				w := size.Get().Width
+				// The search field occupies half the space to the right
+				// column. Rows below it keep room for repository actions.
+				return s.Width(min(width(), max(float32(248), (w-409)/2)))
+			}))
+		}
 
 		a.professionalSearchKeys(home, input)
 		ui.Box().Style(s.Height(0), s.NoShrink(true))
@@ -577,13 +591,13 @@ func (a *app) professionalCompactRecentRow(home *professionalHomeState, key rece
 		}))
 		ui.DynamicOn(live(repositoryFor), func(repo recentRepository) {
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 0, 0, 8), s.Gap(6)).Children(func() {
-				ui.Text(repo.displayName()).Tooltip(repo.Description).Style(s.FontSize(13), s.FontWeight(s.Semibold),
-					s.TextColor(s.Palette.Accent), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(42), s.MaxWidth(156))
+				ui.Text(repo.displayName()).Tooltip(repo.Description).Style(s.FontSize(14),
+					s.TextColor(s.Palette.Accent), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(20), s.MaxWidth(156))
 				if repo.Pinned {
 					ui.Icon(pinIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.Accent)).
 						Label(tr("Pinned")).Tooltip(tr("Pinned to the top"))
 				}
-				ui.Text(repo.Path).Tooltip(repo.Path).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted),
+				ui.Text(repo.Path).Tooltip(repo.Path).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted),
 					s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(36), s.Grow(1))
 				if group := strings.TrimSpace(repo.Group); group != "" {
 					ui.Text(group).Style(s.MaxWidth(76), s.MinWidth(0), s.FontSize(11), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(s.Palette.TextMuted)).Tooltip(group)
@@ -710,11 +724,11 @@ func (a *app) professionalHomeRight(home *professionalHomeState, wide bool, widt
 	column := recordGroup(ui.Column().Key("professional-home-links")).Style(
 		s.Dynamic(func() s.Attr { return s.Width(width()) }), s.NoShrink(true), s.Gap(4))
 	if wide {
-		column.Style(s.Height(s.Fill))
+		column.Style(s.Height(s.Fill), s.Gap(0))
 	}
 	column.Children(func() {
 		if wide {
-			ui.Text(tr("Resource links")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(5, 0, 0, 0))
+			ui.Text(tr("Resource links")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
 			a.professionalHomeLink("ugitgo help", "ugitgo help", externalLinkIcon, func() {
 				page := "/README.md"
 				if currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant" {
@@ -727,7 +741,7 @@ func (a *app) professionalHomeRight(home *professionalHomeState, wide bool, widt
 			currentServices().OpenURL("https://git-scm.com/book/zh/v2")
 		})
 		if wide {
-			ui.Text(tr("Feedback & support")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text(tr("Feedback & support")).Style(s.Margin(30, 0, 7, 0), s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"))
 		}
 		a.professionalHomeLink("Feedback", "Report an issue or request a feature", inboxIcon, func() {
 			currentServices().OpenURL(projectRepositoryURL + "/issues")
@@ -797,7 +811,14 @@ func (a *app) professionalHomeLinkButton(label, tooltip string, icon *ui.SVG) ui
 			s.BorderWidth(0), s.Background(s.Transparent), cornerRadius(5),
 			homeButtonHover(s.Palette.SurfaceHover))
 	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+		if currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant" {
+			button.Style(s.Padding(0))
+			if label == tr("ugitgo help") {
+				button.Style(s.Margin(3, 0, 0, 0))
+			}
+		} else {
+			ui.Icon(icon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+		}
 		display := label
 		if currentLanguage == "zh-Hans" {
 			switch label {
@@ -966,13 +987,13 @@ func (a *app) professionalRepositoryManagerView(home *professionalHomeState) {
 		// Give layoutKeys the full header and body as rows so its column-first
 		// ordering also places Close before the sidebar, not in the right column.
 		recordGroup(ui.Row()).Style(s.Width(s.Fill), s.Height(professionalManagerHeaderHeight), s.NoShrink(true),
-			s.Padding(0, 20), s.Align(s.Center), s.Gap(10)).Children(func() {
+			s.Padding(0, 13, 0, 20), s.Align(s.Center), s.Gap(10)).Children(func() {
 			ui.Text(tr("Repository manager")).Style(s.FontSize(14), s.FontWeight(s.Bold),
 				s.TextColor(s.Palette.Accent),
 				s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 			iconButton("Close repository manager", tr("Close repository manager"), closeIcon, nil, func() {
 				a.closeProfessionalManager(home)
-			})
+			}).Style(s.BorderWidth(0), s.Background(s.Transparent))
 		})
 		ui.Divider()
 		recordGroup(ui.Row()).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(0, 20, 0, 0),
@@ -987,6 +1008,13 @@ func (a *app) professionalRepositoryManagerView(home *professionalHomeState) {
 }
 
 func (a *app) professionalManagerSidebar(home *professionalHomeState) {
+	window := ui.Current()
+	rowGap := func() float32 {
+		if window.Size().Get().Width >= professionalHeaderWideMinWidth {
+			return 7
+		}
+		return 6
+	}
 	ui.Row().Key("professional-manager-sidebar").Style(
 		s.Width(func() float32 {
 			if home.managerSection.Get() == professionalManagerClone {
@@ -997,7 +1025,7 @@ func (a *app) professionalManagerSidebar(home *professionalHomeState) {
 		s.Align(s.Start)).Children(func() {
 		// Keep each column in its own keyboard group. Otherwise buttons at
 		// the same height (Open and Open…) share a single Tab stop.
-		recordGroup(ui.Column()).Style(s.Width(141), s.Height(s.Fill), s.Gap(7), s.Padding(12, 20, 0, 20),
+		recordGroup(ui.Column()).Style(s.Width(141), s.Height(s.Fill), s.Gap(rowGap), s.Padding(12, 20, 0, 20),
 			s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border), s.Align(s.Start)).Children(func() {
 			a.professionalManagerSidebarButton("Clone", "Clone repository", downloadIcon,
 				func() bool { return home.managerSection.Peek() == professionalManagerClone }, true,
@@ -1015,12 +1043,7 @@ func (a *app) professionalManagerSidebar(home *professionalHomeState) {
 					return 152
 				}
 				return 141
-			}), s.Height(s.Fill), s.Gap(func() float32 {
-				if home.managerSection.Get() == professionalManagerClone {
-					return 7
-				}
-				return 7
-			}), s.Padding(12, 20, 0, 20),
+			}), s.Height(s.Fill), s.Gap(rowGap), s.Padding(12, 20, 0, 20),
 				s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border), s.Align(s.Start)).Children(func() {
 				switch section {
 				case professionalManagerClone:
@@ -1089,6 +1112,8 @@ func (a *app) professionalManagerSidebarButton(label, tooltip string, _ *ui.SVG,
 		caption := tr(label)
 		if label == "Hosted services" {
 			caption = tr("Hosting")
+		} else if label == "Add" && currentLanguage == "zh-Hans" {
+			caption = "新增"
 		}
 		ui.Text(caption).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.SingleLine(true),
 			s.Ellipsis("…"), s.MinWidth(0))
@@ -1411,7 +1436,11 @@ func (a *app) professionalManagerRecentList(home *professionalHomeState, title s
 	services := currentServices()
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(860), s.Height(s.Fill), s.MinHeight(0), s.Gap(8), s.Padding(0, 0, 12, 0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			ui.Text(tr(title)).Style(s.Height(20), s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent),
+			heading := tr(title)
+			if title == "Recent repositories" && currentLanguage == "zh-Hans" {
+				heading = "最近使用的仓库"
+			}
+			ui.Text(heading).Style(s.Height(20), s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text),
 				s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 			filter := searchField(bind(&a.recentFilter))
 			filter.Label(tr("Search recent folders"))
@@ -1622,8 +1651,8 @@ func (a *app) professionalManagerRecentRow(home *professionalHomeState, key rece
 			return s.Background(s.Transparent)
 		}))
 		ui.DynamicOn(live(repositoryFor), func(repo recentRepository) {
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 10, 0, 12),
-				s.Gap(10)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 10, 0, 20),
+				s.Gap(15)).Children(func() {
 				ui.Box().Style(s.Width(30), s.Height(30), s.NoShrink(true), cornerRadius(6),
 					s.Align(s.Center), s.Justify(s.Center),
 					s.Background(s.Palette.Accent.Alpha(0.12))).Children(func() {
@@ -1631,14 +1660,14 @@ func (a *app) professionalManagerRecentRow(home *professionalHomeState, key rece
 				})
 				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
-						ui.Text(repo.displayName()).Tooltip(repo.Description).Style(s.FontSize(13), s.FontWeight(s.Semibold),
+						ui.Text(repo.displayName()).Tooltip(repo.Description).Style(s.FontSize(14), s.FontWeight(s.Semibold),
 							s.TextColor(s.Palette.Accent), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 						if repo.Pinned {
 							ui.Icon(pinIcon).Style(s.FontSize(11), s.NoShrink(true),
 								s.TextColor(s.Palette.Accent)).Label(tr("Pinned")).Tooltip(tr("Pinned to the top"))
 						}
 					})
-					ui.Text(repo.Path).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted),
+					ui.Text(repo.Path).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted),
 						s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(repo.Path)
 					// Keep the fixed 60px row to three lines even for grouped worktrees.
 					group, identity := strings.TrimSpace(repo.Group), professionalRecentIdentityLabel(repo)

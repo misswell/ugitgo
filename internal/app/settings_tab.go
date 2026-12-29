@@ -26,13 +26,13 @@ const (
 const (
 	settingsTabRailWidth         float32 = 190
 	settingsTabOptionWidth       float32 = 150
-	settingsTabOptionHeight      float32 = 37
+	settingsTabOptionHeight      float32 = 36
 	settingsTabOptionGap         float32 = 7
 	settingsTabOptionStep        float32 = settingsTabOptionHeight + settingsTabOptionGap
 	settingsAccountOptionHeight  float32 = 36
 	settingsAccountTopPadding    float32 = 14
 	settingsTabContentGap        float32 = 21
-	settingsTabContentTopPadding float32 = 20
+	settingsTabContentTopPadding float32 = 14
 	settingsTabContentMaxWidth   float32 = 960
 )
 

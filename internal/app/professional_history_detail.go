@@ -103,112 +103,104 @@ func (a *app) requestHistoryDetailReads(commit repository.Commit, state commitDe
 
 func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDetailViewState, options *professionalHistoryDetailOptions) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
-		s.Gap(8), s.Padding(12, 12, 8, 10), s.Background(s.Palette.Background)).Children(func() {
-		// The toolbar and finder keep their measured height. Only the commit
-		// content yields space when actions wrap or the message is long.
+		s.Gap(8), s.Background(s.Palette.Background)).Children(func() {
 		ui.ScrollView().Label(tr("Commit details")).Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1),
-			s.Gap(8), restyled(func(*ui.Theme) s.Attr {
+			restyled(func(*ui.Theme) s.Attr {
 				if a.commitFilesCollapsed {
 					return s.Attr{}
 				}
 				return s.MaxHeight(s.Percent(70))
 			})).Children(func() {
-			// UGit centers the commit and its short hash at the top of the
-			// detail pane rather than showing a card title.
-			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(4), s.MinWidth(0)).Children(func() {
-					editable := a.canMutateGitWorkspace() && a.commitHistoryEditable(commit) && !a.jjMode()
-					if editable {
-						ui.Box().Style(s.Width(iconButtonWidth), s.NoShrink(true))
-					}
-					type titleState struct {
-						subject, raw string
-						plain        bool
-					}
-					ui.DynamicOn(live(func() titleState {
-						current := commit
-						if selected, ok := a.selectedVisibleCommit(); ok && selected.Hash == commit.Hash {
-							current = selected
+			ui.Column().Label(tr("Commit header")).Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text("commit: " + historyShortHash(commit)).Style(s.SingleLine(true)).Selectable()
+				})
+				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(s.Palette.Border))
+			})
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 10, 0, 10), s.Gap(8)).Children(func() {
+				ui.Column().Label(tr("Commit message")).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(40),
+					s.Padding(10), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+					s.BorderColor(s.Palette.Border), cornerRadius(0)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(4)).Children(func() {
+						type titleState struct {
+							subject, raw string
+							plain        bool
 						}
-						return titleState{commitSubject(current), current.Subject, a.settings.HideCommitTypeTags}
-					}), func(shown titleState) {
-						// Give long subjects a second line without pushing the file list
-						// out of the pane. Apply the limit to the text after a type tag too.
-						title := a.taggedSubject(shown.subject, nil, smallText(0), []s.Attr{
-							s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(false), s.MaxLines(2), s.TextAlign(s.Center),
-						}).Style(s.MinWidth(0), s.Shrink(1))
-						services := currentServices()
-						title.OnPointer(safeEvent(func(event ui.PointerEvent) {
-							if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
-								a.notifyCopied(services, "title", shown.raw)
-								redraw()
+						ui.DynamicOn(live(func() titleState {
+							current := commit
+							if selected, ok := a.selectedVisibleCommit(); ok && selected.Hash == commit.Hash {
+								current = selected
 							}
-						}))
+							return titleState{commitSubject(current), current.Subject, a.settings.HideCommitTypeTags}
+						}), func(shown titleState) {
+							title := a.taggedSubject(shown.subject, nil, smallText(0), []s.Attr{
+								s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(false),
+							}).Style(s.MinWidth(0), s.Grow(1))
+							services := currentServices()
+							title.OnPointer(safeEvent(func(event ui.PointerEvent) {
+								if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
+									a.notifyCopied(services, "title", shown.raw)
+									redraw()
+								}
+							}))
+						})
+						if a.canMutateGitWorkspace() && a.commitHistoryEditable(commit) && !a.jjMode() {
+							flatIconButton("Edit commit message", "Edit this commit message", editIcon, 13, 3,
+								func() bool {
+									return a.session == nil || a.actionBusy || a.snapshot.Operation != "" || a.snapshot.Branch == "" || !a.commitHistoryEditable(commit)
+								},
+								func() { a.openCommitRewordForm(commit) })
+						}
 					})
-					if editable {
-						flatIconButton("Edit commit message", "Edit this commit message", editIcon, 13, 3,
-							func() bool {
-								return a.session == nil || a.actionBusy || a.snapshot.Operation != "" || a.snapshot.Branch == "" || !a.commitHistoryEditable(commit)
-							},
-							func() { a.openCommitRewordForm(commit) })
-					}
-				})
-				ui.Text(historyShortHash(commit)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Selectable()
-			})
-
-			// Keep the original direct actions and diff controls available in the
-			// professional detail pane, including while the file preview is closed.
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-				a.keyboardBar("history-actions", ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)),
-					s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Wrap(true)), func() {
-					a.commitActionBar(commit, a.commitHistoryEditable(commit))
-				})
-				a.diffViewOptionsWith(a.commitDetailsLayoutControl, true)
-			})
-			a.customPatchBar()
-			a.commitHashRowWith(commit, "Copy commit hash", func() {
-				a.commitDescriptionButton(commit, state.message)
-				a.commitInfoToggle()
-			})
-			ui.Show(liveBool(func() bool { return !a.settings.CommitInfoCollapsed }), func() {
-				ui.DynamicOn(live(func() string {
-					if state.message.hash != commit.Hash {
-						return ""
-					}
-					if strings.TrimSpace(state.message.message.Description) != "" {
-						return state.message.message.Description
-					}
-					if state.message.error != "" {
-						return state.message.error
-					}
-					return ""
-				}), func(description string) {
-					if strings.TrimSpace(description) == "" {
-						return
-					}
-					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6, 8),
-						s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-						cornerRadius(4)).Children(func() {
-						ui.Text(description).Selectable().Style(s.Width(s.Fill), s.TextColor(s.Palette.Text))
+					ui.Show(liveBool(func() bool { return !a.settings.CommitInfoCollapsed }), func() {
+						ui.DynamicOn(live(func() string {
+							if state.message.hash != commit.Hash {
+								return ""
+							}
+							if strings.TrimSpace(state.message.message.Description) != "" {
+								return state.message.message.Description
+							}
+							return state.message.error
+						}), func(description string) {
+							if strings.TrimSpace(description) != "" {
+								ui.Text(description).Selectable().Style(s.Width(s.Fill), s.TextColor(s.Palette.Text))
+							}
+						})
 					})
 				})
-
-				a.historyCommitMetadata(commit, state, options)
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					a.keyboardBar("history-actions", ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)),
+						s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Wrap(true)), func() {
+						a.commitActionBar(commit, a.commitHistoryEditable(commit))
+					})
+					a.diffViewOptionsWith(a.commitDetailsLayoutControl, true)
+				})
+				a.customPatchBar()
+				a.commitHashRowWith(commit, "Copy commit hash", func() {
+					a.commitDescriptionButton(commit, state.message)
+					a.commitInfoToggle()
+				})
+				ui.Show(liveBool(func() bool { return !a.settings.CommitInfoCollapsed }), func() {
+					a.historyCommitMetadata(commit, state, options)
+				})
 			})
 		})
-		ui.DynamicOn(live(func() bool { return a.commitFilesCollapsed }), func(collapsed bool) {
-			if collapsed {
-				ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
-					ui.Text(tr("Commit files")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
-					ui.Spacer()
-					navButton(tr("Expand changed files")).OnClick(handler(func() {
-						a.commitFilesCollapsed = false
-						redraw()
-					}))
-				})
-				return
-			}
-			options.fileColumn(commit, state)
+		// The expanded column needs a heading, an actions row, the search
+		// field, a complete file row and the bottom inset. Let the metadata
+		// scroll sooner on a short window instead of clipping that first file.
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(40), s.Padding(0, 10, 8, 10),
+			s.When(liveBool(func() bool { return a.commitFilesCollapsed }), s.NoShrink(true)),
+			s.When(liveBool(func() bool { return !a.commitFilesCollapsed }), s.MinHeight(2*iconButtonHeight+2*2+27+32+8))).Children(func() {
+			ui.DynamicOn(live(func() bool { return a.commitFilesCollapsed }), func(collapsed bool) {
+				if collapsed {
+					ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+						ui.Text(tr("Commit files")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Shrink(1), s.Ellipsis("…"))
+						navButton(tr("Expand changed files")).Style(s.MaxWidth(s.Percent(92)), s.MinWidth(0)).OnClick(handler(func() { a.commitFilesCollapsed = false; redraw() }))
+					})
+					return
+				}
+				options.fileColumn(commit, state)
+			})
 		})
 	})
 }
@@ -221,7 +213,7 @@ func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetail
 				// Keep the picture outside the author button's labelled group,
 				// so assistive technology still identifies the avatar itself.
 				ui.Box().Style(s.NoShrink(true)).Children(func() {
-					a.authorAvatarSized(commit, a.avatarSize)
+					a.authorAvatarSized(commit, func() float32 { return 36 })
 				})
 				// A button's descendants are presentational to assistive
 				// technology. Keep this clickable group as a group so the
@@ -423,6 +415,27 @@ func (a *app) historyFileFinderButton(state commitDetailViewState) {
 	finderButton(state.fileSearchOpen, state.fileSearchQuery, state.fileSearchFocus,
 		"Find a file", "Search changed files by path or wildcard",
 		"Close file finder", "Close the file search and show every file")
+}
+
+func (a *app) professionalHistoryFileFinderButton(state commitDetailViewState) {
+	on := liveBool(func() bool { return *state.fileSearchOpen })
+	button := compactIconButton(navButton("")).Checked(on).
+		Label(func() string {
+			if on() {
+				return tr("Close file finder")
+			}
+			return tr("Find a file")
+		}).Tooltip(tr("Search changed files by path or wildcard"))
+	button.Style(selectedButtonLook(on))
+	button.Children(func() { ui.Icon(searchIcon).Style(s.FontSize(14)) })
+	button.OnClick(handler(func() {
+		*state.fileSearchOpen = !*state.fileSearchOpen
+		if *state.fileSearchOpen {
+			state.fileSearchFocus.Focus()
+		} else {
+			*state.fileSearchQuery = ""
+		}
+	}))
 }
 
 func (a *app) historyFileFinderRow(state commitDetailViewState, files func() []repository.CommitFile) {

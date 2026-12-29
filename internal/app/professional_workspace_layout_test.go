@@ -31,7 +31,7 @@ func TestProfessionalWorkspaceTreeAndPathCentersAcrossWidths(t *testing.T) {
 		list := professionalButtonBounds(t, h.tester, tr("List view"))
 		editor := professionalButtonBounds(t, h.tester, tr("Editor"))
 		center := func(r ui.Rect) float32 { return r.Y + r.H/2 }
-		if refresh.W != 28 || refresh.H != 28 || math.Abs(float64(center(refresh)-center(toggle))) > 0.5 ||
+		if refresh.W != 24 || refresh.H != 24 || math.Abs(float64(center(refresh)-tree.Y-15)) > 0.5 ||
 			center(toggle) != tree.Y+25 {
 			t.Errorf("width %v: tree=%+v refresh=%+v toggle=%+v", width, tree, refresh, toggle)
 		}

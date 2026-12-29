@@ -138,7 +138,7 @@ func TestParityTableCompareHomeButtonAndFallback(t *testing.T) {
 		newUI()
 		gotRender(a)
 	}, 1440, 1400)
-	if !pageTT.HasText("Source and target files") || !pageTT.HasText("Difference settings") {
+	if _, ok := professionalControlInfo(pageTT, "Difference settings"); !ok {
 		t.Fatal("the home callback did not render the table compare page")
 	}
 	pageTT.Close()
@@ -164,12 +164,14 @@ func TestParityTableComparePageValidationAndReturn(t *testing.T) {
 	source := filepath.Join(dir, "source.txt")
 	target := filepath.Join(dir, "target.txt")
 
-	for _, label := range []string{"Table compare", "Source and target files", "Difference settings", "Compare", "Compare tables", "Back"} {
+	for _, label := range []string{"Table compare", "Difference settings", "Compare tables", "Back"} {
 		_, found := tt.AccessByRole(ui.RoleButton, label)
 		if !tt.HasText(label) && !found {
 			t.Fatalf("page is missing %q", label)
 		}
 	}
+	clickProfessionalButton(t, tt, "Difference settings")
+	finishFrames(tt)
 	for _, label := range []string{"Source file path", "Target file path", "Key columns (optional)"} {
 		if _, ok := tt.AccessByRole(ui.RoleTextField, label); !ok {
 			t.Fatalf("page is missing text field %q", label)
@@ -344,6 +346,8 @@ func TestParityTableComparePageRealFilesCompareExport(t *testing.T) {
 		t.Fatalf("target chooser options = %+v", gotOpen)
 	}
 
+	clickProfessionalButton(t, tt, "Difference settings")
+	finishFrames(tt)
 	if err := tt.Click("Key columns (optional)"); err != nil {
 		t.Fatalf("focus Key columns: %v", err)
 	}

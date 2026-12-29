@@ -837,7 +837,7 @@ func (s *shell) reindex(active *tab) {
 	s.refreshTitle()
 }
 
-// togglePin pins a page to the front, or lets it back among the others.
+// Professional tabs pin in place. The classic strip groups pins at the front.
 func (s *shell) togglePin(t *tab) {
 	i := s.indexOf(t)
 	if i < 0 {
@@ -846,18 +846,17 @@ func (s *shell) togglePin(t *tab) {
 	wasActive := s.activeTab()
 	s.pullSettings()
 	t.pinned = !t.pinned
-	pinned := make([]*tab, 0, len(s.tabs))
-	for _, candidate := range s.tabs {
-		if candidate.pinned {
-			pinned = append(pinned, candidate)
+	if s.settings.ClassicLayout {
+		ordered := make([]*tab, 0, len(s.tabs))
+		for _, pin := range []bool{true, false} {
+			for _, candidate := range s.tabs {
+				if candidate.pinned == pin {
+					ordered = append(ordered, candidate)
+				}
+			}
 		}
+		s.tabs = ordered
 	}
-	for _, candidate := range s.tabs {
-		if !candidate.pinned {
-			pinned = append(pinned, candidate)
-		}
-	}
-	s.tabs = pinned
 	s.active = s.indexOf(t)
 	if t != wasActive {
 		s.refreshForegroundTab()

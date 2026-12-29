@@ -137,9 +137,9 @@ func TestParitySettingsLayoutAndAdvancedReachability(t *testing.T) {
 	}
 	account := professionalButtonBounds(t, tt, tr("Account"))
 	git := professionalButtonBounds(t, tt, tr("Git"))
-	if absF(account.X-20) > 1.5 || absF(account.Y-65) > 1.5 ||
+	if absF(account.X-20) > 1.5 || absF(account.Y-59) > 1.5 ||
 		absF(account.W-settingsTabOptionWidth) > 1.5 || absF(account.H-settingsTabOptionHeight) > 1.5 {
-		t.Fatalf("Settings category geometry = %+v, want x=20 y=65 150x37", account)
+		t.Fatalf("Settings category geometry = %+v, want x=20 y=59 150x36", account)
 	}
 	if absF(git.Y-account.Y-settingsTabOptionStep) > 1.5 {
 		t.Fatalf("Settings category vertical step = %v, want %v", git.Y-account.Y, settingsTabOptionStep)
@@ -148,8 +148,8 @@ func TestParitySettingsLayoutAndAdvancedReachability(t *testing.T) {
 	if !ok {
 		t.Fatal("Settings content is missing the search field")
 	}
-	if absF(search.Bounds.X-settingsTabRailWidth-settingsTabContentGap) > 1.5 || absF(search.Bounds.Y-65) > 1.5 {
-		t.Fatalf("Settings content starts at %+v, want x=%v y=65", search.Bounds, settingsTabRailWidth+settingsTabContentGap)
+	if absF(search.Bounds.X-settingsTabRailWidth-settingsTabContentGap) > 1.5 || absF(search.Bounds.Y-59) > 1.5 {
+		t.Fatalf("Settings content starts at %+v, want x=%v y=59", search.Bounds, settingsTabRailWidth+settingsTabContentGap)
 	}
 	closeButton := professionalButtonBounds(t, tt, tr("Close settings"))
 	contentRight := settingsTabRailWidth + settingsTabContentGap + settingsTabContentMaxWidth

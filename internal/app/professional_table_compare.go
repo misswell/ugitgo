@@ -449,43 +449,104 @@ func (a *app) professionalTableComparePage() {
 		redraw()
 	})
 	ui.OnCleanup(safeEvent0(state.close))
-
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Gap(0),
-		style.Background(style.Palette.Background)).Children(func() {
-		a.tableCompareHeader(state)
+	optionsOpen := ui.NewSignal(false)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Background(style.Palette.Background)).Children(func() {
+		a.tableCompareHeader(state, optionsOpen)
 		ui.Divider()
-		ui.ScrollView().Label(tr("Table compare")).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(1280), style.NoShrink(true), style.Gap(8), style.Padding(12)).Children(func() {
-				state.optionsView()
-				state.fileView()
-				state.statusView()
-				ui.DynamicOn(state.viewState.Get, func(snapshot tableCompareViewSnapshot) {
-					if snapshot.Report == nil {
-						return
-					}
-					state.resultView(snapshot.Report, snapshot.ShowUnchanged)
+		ui.Show(optionsOpen.Get, func() { state.optionsView() })
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+			state.statusView()
+			ui.Show(liveBool(func() bool {
+				return state.report.Get() == nil && !state.loading.Get() && state.problem.Get().Kind == tableCompareProblemNone
+			}), func() {
+				ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+					ui.Icon(compareIcon).Style(style.FontSize(32), style.TextColor(style.Palette.TextMuted))
+					ui.Text(tr("Choose a source file and a target file.")).Style(style.TextColor(style.Palette.TextMuted))
+				})
+			})
+			ui.Show(liveBool(func() bool { return state.report.Get() != nil }), func() {
+				ui.ScrollView().Label(tr("Table compare")).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.MaxWidth(1280), style.NoShrink(true), style.Padding(12)).Children(func() {
+						ui.DynamicOn(state.viewState.Get, func(snapshot tableCompareViewSnapshot) {
+							if snapshot.Report != nil {
+								state.resultView(snapshot.Report, snapshot.ShowUnchanged)
+							}
+						})
+					})
 				})
 			})
 		})
 	})
 }
 
-func (a *app) tableCompareHeader(state *tableComparePageState) {
-	ui.Row().Role(ui.RoleToolbar).Style(style.Width(style.Fill), style.Height(56), style.NoShrink(true),
-		style.Align(style.Center), style.Gap(8), style.Padding(0, 12)).Children(func() {
-		back := navButton(tr("Back")).Label(tr("Back")).Tooltip(tr("Return to the previous tab"))
-		back.OnClick(handler(state.leave))
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-			ui.Text(tr("Table compare")).Style(style.FontSize(17), style.FontWeight(style.Bold), style.SingleLine(true))
-			ui.Text(tr("Compare CSV, TSV, and XLSX tables without changing the original files.")).
-				Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+func (a *app) tableCompareHeader(state *tableComparePageState, optionsOpen *ui.Signal[bool]) {
+	ui.DynamicOn(func() bool { return state.window.Size().Get().Width < 1500 }, func(narrow bool) {
+		ui.Column().Role(ui.RoleToolbar).Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, 20)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(50), style.NoShrink(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Text(tr("Table compare")).Style(style.FontSize(15), style.FontWeight(style.Bold), style.NoShrink(true))
+				iconButton("Difference settings", "Options that control matching and which differences are shown.", settingsIcon, nil, func() { optionsOpen.Set(!optionsOpen.Peek()) }).Style(style.Width(34), style.Height(25), style.NoShrink(true))
+				if !narrow {
+					state.tableCompareToolbarFiles()
+				}
+				ui.Spacer()
+				navButton(tr("Back")).Tooltip(tr("Return to the previous tab")).Style(style.Height(25), style.NoShrink(true)).OnClick(handler(state.leave))
+				navPrimaryButton(tr("Export copy…")).Label(tr("Export copy")).Tooltip(tr("Save a separate merged copy without changing either original file.")).Style(style.Height(25), style.NoShrink(true)).Disabled(liveBool(func() bool { return state.report.Get() == nil || state.loading.Get() || state.exporting.Get() })).OnClick(handler(state.exportMerged))
+			})
+			if narrow {
+				ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Align(style.Center), style.Gap(8)).Children(state.tableCompareToolbarFiles)
+			}
 		})
-		export := navPrimaryButton(tr("Export copy…")).Label(tr("Export copy")).
-			Tooltip(tr("Save a separate merged copy without changing either original file.")).
-			Disabled(liveBool(func() bool {
-				return state.report.Get() == nil || state.loading.Get() || state.exporting.Get()
-			}))
-		export.OnClick(handler(state.exportMerged))
+	})
+}
+
+func (s *tableComparePageState) tableCompareToolbarFiles() {
+	s.tableCompareToolbarField(true)
+	swapLabel := tr("Source file") + " ↔ " + tr("Target file")
+	iconButton(swapLabel, swapLabel, swapIcon, nil, func() {
+		source, target := s.sourcePath.Peek(), s.targetPath.Peek()
+		s.sourcePath.Set(target)
+		s.targetPath.Set(source)
+	}).Style(style.Width(38), style.Height(25), style.NoShrink(true))
+	s.tableCompareToolbarField(false)
+	iconButton("Compare tables", "Read both files and compare their rows and cells.", refreshIcon, func() bool { return s.loading.Get() }, s.compare).Style(style.Width(34), style.Height(25), style.NoShrink(true))
+	ui.Show(liveBool(func() bool { return s.loading.Get() || s.pending.Get() }), func() {
+		navButton(tr("Cancel comparison")).Style(style.NoShrink(true), style.Height(25)).OnClick(handler(func() {
+			s.cancelCompare()
+			s.sourcePickSeq.Add(1)
+			s.targetPickSeq.Add(1)
+			s.loading.Set(false)
+		}))
+	})
+}
+
+func (s *tableComparePageState) tableCompareToolbarField(source bool) {
+	label, fieldLabel, chooseLabel, chooseTip, signal := tr("Target file"), tr("Target file path"), tr("Choose target file"), tr("Choose the target table."), s.targetPath
+	if source {
+		label, fieldLabel, chooseLabel, chooseTip, signal = tr("Source file"), tr("Source file path"), tr("Choose source file"), tr("Choose the source table."), s.sourcePath
+	}
+	ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.Gap(4)).Children(func() {
+		// The labels have different lengths in both Chinese and English.
+		// Reserve the same column on both sides before distributing space.
+		ui.Text(label).Style(style.NoShrink(true), style.SingleLine(true), style.Ellipsis("…"), style.Width(func() float32 {
+			theme := s.window.Theme()
+			font := style.Of(style.Font(theme.Font), style.FontSize(theme.FontSize), style.SingleLine(true))
+			left := s.window.ShapeText(tr("Source file"), font, 0).Width
+			right := s.window.ShapeText(tr("Target file"), font, 0).Width
+			return min(max(left, right)+1, s.window.Size().Get().Width/8)
+		}))
+		input := textInput(signal)
+		input.Label(fieldLabel).Placeholder(tr("Path to a local CSV, TSV, or XLSX file"))
+		input.OnSubmit(handler(s.compare))
+		recordedField(input.Element).Label(fieldLabel).Style(style.Grow(1), style.Basis(0), style.MaxWidth(300), style.MinWidth(0), style.Height(25), style.MinHeight(0), style.Padding(3, 6))
+		ui.DynamicOn(func() bool { return s.window.Size().Get().Width < 700 }, func(compact bool) {
+			if compact {
+				button := navButtonBase().Label(chooseLabel).Tooltip(chooseTip).OnClick(handler(func() { s.choose(source) }))
+				button.Style(style.Width(32), style.Height(25), style.Padding(0), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center))
+				button.Children(func() { ui.Icon(folderOpenIcon).Style(style.FontSize(15)) })
+				return
+			}
+			navButton(tr("Choose file")).Label(chooseLabel).Tooltip(chooseTip).Style(style.NoShrink(true), style.Height(25), style.Padding(0, 8)).OnClick(handler(func() { s.choose(source) }))
+		})
 	})
 }
 
@@ -495,70 +556,6 @@ func tableCompareCard() ui.Element {
 		style.Radius(0))
 }
 
-func (s *tableComparePageState) fileView() {
-	tableCompareCard().Children(func() {
-		ui.Text(tr("Source and target files")).Style(style.FontSize(14), style.FontWeight(style.Bold))
-		ui.DynamicOn(func() bool { return s.window.Size().Get().Width < 720 }, func(narrow bool) {
-			fields := func() { s.fileField(true, narrow); s.fileField(false, narrow) }
-			if narrow {
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(fields)
-			} else {
-				ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Start)).Children(fields)
-			}
-		})
-		ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center), style.Wrap(true)).Children(func() {
-			ui.Text(tr("The original files are only read. Export creates a separate merged copy.")).
-				Style(style.Grow(1), style.Basis(0), style.MinWidth(180), smallText(1), style.TextColor(style.Palette.TextMuted))
-			ui.Show(liveBool(func() bool { return s.loading.Get() || s.pending.Get() }), func() {
-				navButton(tr("Cancel comparison")).Style(style.NoShrink(true), style.Height(30)).OnClick(handler(func() {
-					s.cancelCompare()
-					s.sourcePickSeq.Add(1)
-					s.targetPickSeq.Add(1)
-					s.loading.Set(false)
-				}))
-			})
-			compare := navPrimaryButton(tr("Compare")).Style(style.Height(30)).Label(tr("Compare tables")).
-				Tooltip(tr("Read both files and compare their rows and cells.")).
-				Disabled(liveBool(func() bool { return s.loading.Get() }))
-			compare.OnClick(handler(s.compare))
-		})
-	})
-}
-
-func (s *tableComparePageState) fileField(source, narrow bool) {
-	side := "B"
-	label := tr("Target file")
-	fieldLabel := tr("Target file path")
-	placeholder := tr("Path to a local CSV, TSV, or XLSX file")
-	chooseLabel := tr("Choose target file")
-	chooseTip := tr("Choose the target table.")
-	signal := s.targetPath
-	if source {
-		side = "A"
-		label = tr("Source file")
-		fieldLabel = tr("Source file path")
-		chooseLabel = tr("Choose source file")
-		chooseTip = tr("Choose the source table.")
-		signal = s.sourcePath
-	}
-	field := ui.Field(label, func() {
-		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(4)).Children(func() {
-			ui.Text(side).Style(style.Width(16), style.TextAlign(style.Center), style.FontWeight(style.Bold), style.NoShrink(true))
-			input := textInput(signal)
-			input.Label(fieldLabel).Placeholder(placeholder)
-			input.OnSubmit(handler(s.compare))
-			recordedField(input.Element).Label(fieldLabel).Style(style.Grow(1), style.Basis(0), style.Height(30), style.MinWidth(0))
-			choose := navButton(tr("Choose file")).Label(chooseLabel).Tooltip(chooseTip).Style(style.NoShrink(true), style.Height(30))
-			choose.OnClick(handler(func() { s.choose(source) }))
-		})
-	}).Style(style.Grow(1), style.MinWidth(0))
-	if narrow {
-		field.Style(style.Width(style.Fill))
-	} else {
-		field.Style(style.Basis(0))
-	}
-}
-
 func tableCompareCheckbox(signal *ui.Signal[bool], label, tooltip string) ui.Element {
 	box := recordedInput(ui.Checkbox(signal, tr(label)))
 	return box.Label(tr(label)).Tooltip(tr(tooltip)).Style(style.NoShrink(true))
@@ -566,19 +563,7 @@ func tableCompareCheckbox(signal *ui.Signal[bool], label, tooltip string) ui.Ele
 
 func (s *tableComparePageState) optionsView() {
 	tableCompareCard().Children(func() {
-		expanded := ui.NewSignal(true)
-		navButton("").Label(tr("Difference settings")).Style(style.Radius(0), style.Height(28), style.Padding(0, 8), style.Gap(4), style.Justify(style.Start)).Checked(expanded.Get).
-			Tooltip(tr("Options that control matching and which differences are shown.")).OnClick(handler(func() { expanded.Set(!expanded.Peek()) })).Children(func() {
-			ui.DynamicOn(expanded.Get, func(open bool) {
-				arrow := chevronRightIcon
-				if open {
-					arrow = chevronDownIcon
-				}
-				ui.Icon(arrow).Style(style.FontSize(12), style.NoShrink(true))
-			})
-			ui.Text(tr("Difference settings")).Style(style.FontWeight(style.Bold))
-		})
-		ui.Show(expanded.Get, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
 				tableCompareCheckbox(s.firstRowHeader, "First row contains column names",
 					"Treat the first row as column headers instead of data.")
