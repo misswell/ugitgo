@@ -21,8 +21,9 @@ var registerProfessionalNavigationHan = sync.OnceValue(func() error {
 	return ui.RegisterFont(professionalNavigationHan, "")
 })
 
-func professionalNavigationLabel(label string) ui.Element {
-	text := ui.Text(tr(label))
+// Use the displayed wording, which may differ from the accessibility label.
+func professionalNavigationText(localized string) ui.Element {
+	text := ui.Text(localized)
 	// Pango can measure missing glyphs even when MyGo paints no ink for
 	// them. Keep the user's font first and supply the missing Han glyphs.
 	if runtime.GOOS == "linux" && (currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant") &&

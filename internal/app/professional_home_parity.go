@@ -468,7 +468,7 @@ func (a *app) professionalHomeTab(home *professionalHomeState, label, tooltip st
 				return s.Of(s.TextColor(t.TextMuted), s.Hover(s.TextColor(t.Text)))
 			}))
 	button.Children(func() {
-		ui.Text(professionalHomeTabText(label)).Style(s.FontSize(12), s.SingleLine(true))
+		professionalNavigationText(professionalHomeTabText(label)).Style(s.FontSize(12), s.SingleLine(true))
 		// Keep the selection indicator out of the label's centering calculation.
 		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0),
 			s.Height(2), restyled(func(t *ui.Theme) s.Attr {

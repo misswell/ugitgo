@@ -186,3 +186,10 @@ v0.1.7 标签对应的 Linux 验证未通过，未发布安装包。保留原标
 - 首次支持自动更新。预览版用 MyGo 的 SetPrereleases(true) 选择公开的最高版本，忽略草稿。GitHub 的 latest 接口会遗漏预览版。发布后用公开的 v 前缀标签核对 darwin-universal 更新清单、对应归档与应用内版本，确认签名有效且损坏包被拒绝。不能将测试密钥的验证记录当成正式更新附件验收。
 - 关闭更新偏好、切换标签与正常退出时保留用户选择和未保存内容。覆盖 TestAutomaticUpdatesRespectSavedPreference、TestUpdateSettings、TestShellUpdateButton、TestReleaseConfigUsesUgitgoIdentity 和退出保护。早于 v0.1.10 的版本不带该更新通道，首次需要手动安装。
 - 见 [尺寸记录](ugitgo-layout-review-CN.md)。TestProfessionalDesktopHeaderReference、TestProfessionalWorkspaceWideNativeGeometry、TestProfessionalHistoryReference、TestProfessionalChangesGroupPitch 对照主导航与工具栏。TestProfessionalManagerReferenceGeometry、TestProfessionalGitHubDesktopReference、TestProfessionalNewRepositoryFormDefaultsAndPicker 检查新建路径预览、初始化选项和克隆表单。保留 720 宽及长文本用例。
+
+## v0.1.11 中文导航回归
+
+v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包。首次安装自动更新版请下载 v0.1.11 的 DMG。
+
+- 新版首页显示“最近使用的”和“收藏的”，旧导航字体只覆盖“最近”和“收藏”。在缺少中文字体的 Linux 环境，补齐“使用的”三个字，首页与仓库栏共用系统字体优先的回退路径。TestProfessionalNavigationHanGlyphs 按界面实际显示的简繁体文案逐字检查轮廓，TestProfessionalControlAlignment 检查 1024、1280 和 1864 宽窗口的前景像素。保留原有 1.5 像素容差。
+- 从新标签全量回归并重新签名、公证和生成更新包，检查可执行文件和框架的强化运行时、装订、发行清单的版本和签名，禁止复用上一标签的产物。

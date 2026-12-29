@@ -453,7 +453,7 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 			return s.TextColor(s.Palette.TextMuted)
 		}))
 		if showText {
-			professionalNavigationLabel(label).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.FontSize(13), s.Dynamic(func() s.Attr {
+			professionalNavigationText(tr(label)).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.FontSize(13), s.Dynamic(func() s.Attr {
 				if isSelected() {
 					return s.TextColor(s.Palette.AccentText)
 				}
