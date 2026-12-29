@@ -97,16 +97,25 @@ func TestProfessionalBranchCheckoutChineseDimensionsAndCancel(t *testing.T) {
 		saveScreenshot(t, dir, "branch-switch-choices-zh", tt)
 	}
 	dialog := parityBranchSwitchAccessible(t, tt, ui.RoleDialog, "请选择")
-	if dialog.Bounds.W != 500 || dialog.Bounds.H != 315 || dialog.Bounds.Y != titleBarHeight+50 {
+	if dialog.Bounds.W != 500 || dialog.Bounds.Y != titleBarHeight+50 {
 		t.Fatalf("branch dialog: %+v", dialog.Bounds)
 	}
-	var bottom float32
-	for _, label := range []string{"保留我的修改在“储藏的变更”中", "把我的修改带到release", "放弃变更"} {
+	bottom := dialog.Bounds.Y + 39 + 20 // Header and top inset.
+	for i, label := range []string{"保留我的修改在“储藏的变更”中", "把我的修改带到release", "放弃变更"} {
 		row := parityBranchSwitchAccessible(t, tt, ui.RoleRadio, label).Bounds
-		if row.W != 460 || row.H < 57 || bottom > 0 && row.Y != bottom {
+		// The first description takes one or two 18-point lines depending
+		// on the available Chinese font. Only this row has a top border.
+		validHeight := row.H == 57
+		if i == 0 {
+			validHeight = row.H == 58 || row.H == 76
+		}
+		if row.X != dialog.Bounds.X+20 || row.W != 460 || !validHeight || row.Y != bottom {
 			t.Fatalf("%s row: %+v previous bottom %v", label, row, bottom)
 		}
 		bottom = row.Y + row.H
+	}
+	if bottom+20+46 != dialog.Bounds.Y+dialog.Bounds.H {
+		t.Fatalf("unexpected bottom inset or footer height: list bottom=%v dialog=%+v", bottom, dialog.Bounds)
 	}
 	close := parityBranchSwitchAccessible(t, tt, ui.RoleButton, "关闭").Bounds
 	ok := parityBranchSwitchAccessible(t, tt, ui.RoleButton, "确定").Bounds

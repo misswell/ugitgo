@@ -208,7 +208,9 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 - 变更页的分区标题在 Linux 字体下按文字加内边距算出 26.3 像素，操作按钮高 26 像素。专业布局采用相同的 26 像素命中高度。TestProfessionalChangesEmptyHeaderReferenceSpacing 检查两个分区的标题、操作与右侧留白，窄栏和经典布局继续跑原有回归。
 - 首次启动发版脚本时若将私有签名目录的 umask 077 带入测试进程，操作撤销和 OpenSSH 传输样本在创建时就会丢失权限位。仅 go test 子进程使用常规 umask 022，签名文件和工作目录仍受保护。保留 TestOperationWorkspaceUndoRestoresIgnoredPayloadAndIndex、TestUndoCheckoutHeadAndWorkspaceShapes 和 TestLocalOpenSSHWorkspace 对实际权限的断言。
 
-## v0.1.14 分支切换与储藏回归
+## v0.1.15 分支切换与储藏回归
+
+- 保留 v0.1.14 标签，该版本未发布安装包。[Linux Race app 1/4](https://github.com/misswell/ugitgo/actions/runs/52537134780) 的首项中文说明占一行，弹窗高度为 297。macOS 上说明换行后高度为 315。逐行核对第一项高度 58 或 76、其余两项高度 57、上下内边距各 20、标题栏 39 和按钮栏 46，避免将字体差异误判为布局偏移。
 
 - 从有本地修改的分支切换到会覆盖修改的分支。验证关闭和 Esc 不写入，重开默认储藏，携带修改时可解决冲突，放弃仅作用于已确认的修改。检查已有储藏、暂存区、忽略文件、确认后工作区变化和其他工作树占用。运行 TestBranchSwitch、TestProfessionalBranchCheckout 系列。
 - 目标分支有同名未跟踪文件时，从“查看备份”进入本次储藏并检查内容。验证切换文件、固定标签、全屏及退出后的预览和导出对象一致。运行 TestProfessionalStashDrawerDiffTabsFollowTheSavedFile。
