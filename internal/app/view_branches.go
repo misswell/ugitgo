@@ -95,7 +95,7 @@ func (a *app) branchFormModal() {
 			input.OnSubmit(handler(create))
 			recordedField(input.Element).Label(tr("Branch name")).AutoFocus()
 			fieldProblem(func() string { return refNameProblem(a.newBranchName) })
-			ui.Row().Style(s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Gap(4), s.Wrap(true)).Children(func() {
 				offered := a.branchNamePrefixes()
 				for _, prefix := range offered {
 					compactTextButton(navButton(prefix)).OnClick(handler(func() {
@@ -110,7 +110,7 @@ func (a *app) branchFormModal() {
 			if a.newBranchBase != "" && !slices.Contains(names, a.newBranchBase) {
 				names = append([]string{a.newBranchBase}, names...)
 			}
-			recordedInput(selectField(bind(&a.newBranchBase), names)).Label(tr("Base branch")).Style(s.Grow(1))
+			recordedInput(selectField(bind(&a.newBranchBase), names)).Label(tr("Base branch")).Style(s.Width(s.Fill), s.MinWidth(0))
 			if professional {
 				a.professionalBranchBaseFilter(&baseFilter)
 			}
@@ -1219,7 +1219,7 @@ func (a *app) branchListView() {
 // actions, the rename form, and the upstream state.
 func (a *app) branchHeaderView(branch repository.Branch) {
 	if !a.canMutateGitWorkspace() {
-		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true))
+		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Ellipsis("…")).Tooltip(branchDisplay(branch))
 		jjBookmarkBadges(branch.JJBookmark, false, nil)
 		if branch.Subject != "" {
 			ui.Text(branch.Subject).Style(s.TextColor(s.Palette.TextMuted))
@@ -1231,7 +1231,7 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 	// The name, the Current mark, where the branch stands against its upstream and
 	// the actions share a row (wrapping when the pane is narrow), not a row each.
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).
+		ui.Text(branchDisplay(branch)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Ellipsis("…")).
 			Tooltip(branchDisplay(branch)).
 			OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", branchDisplay(branch)) })))
 		// The rename button sits by the name, so a long note after the badges

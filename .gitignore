@@ -7,3 +7,6 @@ mygo_windows_*.syso
 /.claude/
 # macOS
 .DS_Store
+
+# Never add local MyGo signing keys.
+mygo-update*.key

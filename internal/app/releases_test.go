@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -21,7 +23,7 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	}
 	var config struct {
 		Name, Slug, Identifier, Version, Main string
-		Updates                               json.RawMessage `json:"updates"`
+		Updates                               struct{ GitHub, PublicKey, PrivateKey, URL string } `json:"updates"`
 		Windows                               struct{ DisplayName, InstallDirName string }
 		Linux                                 struct{ Command string }
 	}
@@ -44,11 +46,13 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	if config.Identifier != "dev.misswell.ugitgo" {
 		t.Errorf("bundle identifier = %q, want dev.misswell.ugitgo", config.Identifier)
 	}
-	if config.Version != "0.1.9" {
-		t.Errorf("version = %q, want 0.1.9", config.Version)
+	if config.Version != "0.1.10" {
+		t.Errorf("version = %q, want 0.1.10", config.Version)
 	}
-	if len(config.Updates) != 0 {
-		t.Errorf("updates = %s; automatic installation must stay disabled until an independent key is configured", config.Updates)
+	key, err := base64.StdEncoding.DecodeString(config.Updates.PublicKey)
+	if err != nil || len(key) != ed25519.PublicKeySize || config.Updates.GitHub != "misswell/ugitgo" ||
+		config.Updates.PrivateKey != "" || config.Updates.URL != "" {
+		t.Fatal("expected the ugitgo update feed and only its Ed25519 public key")
 	}
 	if projectRepositoryURL != fork ||
 		latestReleaseAPI != "https://api.github.com/repos/misswell/ugitgo/releases/latest" ||
@@ -114,16 +118,19 @@ func TestDefaultDataDirectoryUsesUgitgoName(t *testing.T) {
 	}
 }
 
-func TestUpdatesRemainManualUntilASignedFeedIsConfigured(t *testing.T) {
-	s := newShell(nil)
-	watchUpdater(s)
-	if s.packageUpdate.install != nil || s.updaterEnabled {
-		t.Fatalf("automatic installation enabled without a signed update feed: install=%v enabled=%v", s.packageUpdate.install != nil, s.updaterEnabled)
+func TestAutomaticUpdatesRespectSavedPreference(t *testing.T) {
+	dir := t.TempDir()
+	if !firstUpdateRun(dir) || firstUpdateRun("") {
+		t.Fatal("only a new update profile should default to automatic updates")
 	}
-	if s.checkForUpdates == nil {
-		t.Fatal("manual release page action is missing")
+	for _, state := range []string{`{"automaticDownloads":false}`, "invalid"} {
+		if err := os.WriteFile(filepath.Join(dir, "updater.json"), []byte(state), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if firstUpdateRun(dir) {
+			t.Fatal("existing preference must not be overwritten")
+		}
 	}
-	s.checkForUpdates()
 }
 
 func TestReleaseWorkflowOnlyVerifiesTags(t *testing.T) {
@@ -178,7 +185,7 @@ func TestCurrentAppVersionIsNeverEmpty(t *testing.T) {
 	if appVersionFallback == "" {
 		t.Fatal("the fallback version is empty")
 	}
-	if appVersionFallback != "0.1.9" {
-		t.Fatalf("fallback version = %q, want 0.1.9", appVersionFallback)
+	if appVersionFallback != "0.1.10" {
+		t.Fatalf("fallback version = %q, want 0.1.10", appVersionFallback)
 	}
 }

@@ -145,11 +145,23 @@ func (o *professionalHistoryDetailOptions) toggleSizes() {
 func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, state commitDetailViewState) {
 	a := o.a
 	files := func() []repository.CommitFile { return *state.files }
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(6)).Children(func() {
-		toolbar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapX(4), s.GapY(6), s.Wrap(true))
+	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(4)).Children(func() {
+		toolbar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true))
 		size := toolbar.Size()
+		// The compact toolbar has six icons. Keep Collapse beside the
+		// heading when it would otherwise occupy a third row on its own.
+		collapseByTitle := func() bool {
+			width := size.Get().Width
+			return width > 0 && width < 6*iconButtonWidth+5*4
+		}
+		collapse := func() { paneCollapseButton(state.filesCollapsed, "Collapse changed files") }
 		a.keyboardBar("files", toolbar, func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0), s.Dynamic(func() s.Attr {
+				if collapseByTitle() {
+					return s.MaxWidth(max(0, size.Get().Width-iconButtonWidth-8))
+				}
+				return s.MaxWidth(s.Percent(100))
+			})).Children(func() {
 				ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 				ui.Text(tr("Commit files")).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.FontWeight(s.Bold))
 				pillBadge(live(func() string { return fmt.Sprintf("%d", len(files())) }))
@@ -171,60 +183,70 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 				return counted{commit.Hash, large, shown[0].LinesSkipped}
 			}), func(counted) { a.largeCommitBadge(commit, ui.Untrack(files), state) })
 			ui.Spacer()
-			typeButton := compactIconButton(navButton("")).Label(tr("History file type")).Tooltip(tr("Filter changed files by type"))
-			typeButton.Children(func() { ui.Icon(filterIcon).Style(s.FontSize(14)) })
-			typeButton.PopoverMenuButton(safeEvent(func(m *ui.Menu) { o.typeMenu(m, state) }))
-			keepStopArrows(typeButton)
-			ui.Show(liveBool(func() bool {
-				width := size.Get().Width
-				return width == 0 || width >= 370
-			}), func() {
-				flatToggleIconButton("Show branches", "Show branches", branchIcon, 14, 5, func() bool { return o.showBranches }, o.toggleBranches)
-				size := flatToggleIconButton("Show file sizes", "Show committed file sizes", fileIcon, 14, 5, func() bool { return o.showSizes }, o.toggleSizes)
-				size.Tooltip(live(func() string {
+			ui.Show(collapseByTitle, collapse)
+			ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
+				typeButton := compactIconButton(navButton("")).Label(tr("History file type")).Tooltip(tr("Filter changed files by type"))
+				typeButton.Children(func() { ui.Icon(filterIcon).Style(s.FontSize(14)) })
+				typeButton.PopoverMenuButton(safeEvent(func(m *ui.Menu) { o.typeMenu(m, state) }))
+				keepStopArrows(typeButton)
+				ui.Show(liveBool(func() bool {
+					width := size.Get().Width
+					return width == 0 || width >= 370
+				}), func() {
+					flatToggleIconButton("Show branches", "Show branches", branchIcon, 14, 5, func() bool { return o.showBranches }, o.toggleBranches)
+					size := flatToggleIconButton("Show file sizes", "Show committed file sizes", fileIcon, 14, 5, func() bool { return o.showSizes }, o.toggleSizes)
+					size.Tooltip(live(func() string {
+						if o.showSizes && o.failed {
+							return tr("File sizes unavailable")
+						}
+						return tr("Show committed file sizes")
+					}))
+				})
+				ui.Show(live(func() bool { return size.Get().Width >= 500 }), func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(0), s.NoShrink(true)).Children(func() {
+						historyFileModeButton("List", "Show files as a flat list", "Show every full file path",
+							func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false; redraw() })
+						historyFileModeButton("Tree", "Show files as tree", "Group files by directory",
+							func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true; redraw() })
+					})
+				}, func() {
+					flatToggleIconButton("Show files as a flat list", "Show every full file path", diffUnifiedIcon, 14, 5,
+						func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false; redraw() })
+					flatToggleIconButton("Show files as tree", "Group files by directory", folderIcon, 14, 5,
+						func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true; redraw() })
+				})
+				a.historyFileFinderButton(state)
+				more := compactIconButton(navButton("")).Label(tr("More history detail actions")).Tooltip(tr("More history detail actions"))
+				more.Children(func() { ui.Icon(moreIcon).Style(s.FontSize(14)) })
+				more.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
+					m.Submenu(tr("History file type"), func(sub *ui.Menu) { o.typeMenu(sub, state) })
+					m.Item(tr("Show branches")).Checked(o.showBranches).OnClick(handler(o.toggleBranches))
+					m.Item(tr("Show file sizes")).Checked(o.showSizes).OnClick(handler(o.toggleSizes))
 					if o.showSizes && o.failed {
-						return tr("File sizes unavailable")
+						m.Item(tr("File sizes unavailable")).Disabled(true)
 					}
-					return tr("Show committed file sizes")
+					m.Item(tr("Show files as a flat list")).Radio(!a.fileTreeMode).OnClick(handler(func() { a.fileTreeMode = false; redraw() }))
+					m.Item(tr("Show files as tree")).Radio(a.fileTreeMode).OnClick(handler(func() { a.fileTreeMode = true; redraw() }))
+					m.Item(tr("Find a file")).OnClick(handler(func() { *state.fileSearchOpen = true; redraw() }))
+					m.Separator()
+					m.Submenu(tr("Commit actions"), func(sub *ui.Menu) {
+						a.commitRowMenuWithHistory(sub, commit, currentServices(), a.commitHistoryEditable(commit))
+					})
+					m.Submenu(tr("More commit actions"), func(sub *ui.Menu) { a.commitMoreMenu(sub, commit, a.commitHistoryEditable(commit)) })
+					m.Item(tr("Collapse changed files")).OnClick(handler(func() { *state.filesCollapsed = true; redraw() }))
 				}))
+				keepStopArrows(more)
+				ui.Show(func() bool { return !collapseByTitle() }, collapse)
 			})
-			flatToggleIconButton("Show files as a flat list", "Show every full file path", diffUnifiedIcon, 14, 5,
-				func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false; redraw() })
-			flatToggleIconButton("Show files as tree", "Group files by directory", folderIcon, 14, 5,
-				func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true; redraw() })
-			a.historyFileFinderButton(state)
-			ui.Show(liveBool(func() bool { return *state.fileSearchOpen }), func() {
-				ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					finderRow(state.fileSearchOpen, state.fileSearchQuery, state.fileSearchFocus,
-						"Find a file", "Clear file search", "Show every file", func() (int, int) {
-							all := files()
-							query := strings.ToLower(a.commitFileQueryForState(state))
-							return historyMatchingFileCount(all, query, o.fileType), len(all)
-						})
-				})
-			})
-			more := compactIconButton(navButton("")).Label(tr("More history detail actions")).Tooltip(tr("More history detail actions"))
-			more.Children(func() { ui.Icon(moreIcon).Style(s.FontSize(14)) })
-			more.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
-				m.Submenu(tr("History file type"), func(sub *ui.Menu) { o.typeMenu(sub, state) })
-				m.Item(tr("Show branches")).Checked(o.showBranches).OnClick(handler(o.toggleBranches))
-				m.Item(tr("Show file sizes")).Checked(o.showSizes).OnClick(handler(o.toggleSizes))
-				if o.showSizes && o.failed {
-					m.Item(tr("File sizes unavailable")).Disabled(true)
-				}
-				m.Item(tr("Show files as a flat list")).Radio(!a.fileTreeMode).OnClick(handler(func() { a.fileTreeMode = false; redraw() }))
-				m.Item(tr("Show files as tree")).Radio(a.fileTreeMode).OnClick(handler(func() { a.fileTreeMode = true; redraw() }))
-				m.Item(tr("Find a file")).OnClick(handler(func() { *state.fileSearchOpen = true; redraw() }))
-				m.Separator()
-				m.Submenu(tr("Commit actions"), func(sub *ui.Menu) {
-					a.commitRowMenuWithHistory(sub, commit, currentServices(), a.commitHistoryEditable(commit))
-				})
-				m.Submenu(tr("More commit actions"), func(sub *ui.Menu) { a.commitMoreMenu(sub, commit, a.commitHistoryEditable(commit)) })
-				m.Item(tr("Collapse changed files")).OnClick(handler(func() { *state.filesCollapsed = true; redraw() }))
-			}))
-			keepStopArrows(more)
-			paneCollapseButton(state.filesCollapsed, "Collapse changed files")
 		})
+		professionalHistoryFinderRow(state.fileSearchOpen, state.fileSearchQuery, state.fileSearchFocus, func() (int, int) {
+			all := files()
+			query := strings.ToLower(a.commitFileQueryForState(state))
+			return historyMatchingFileCount(all, query, o.fileType), len(all)
+		})
+	})
+	// Leave at least one complete file row below the fixed controls.
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(32)).Children(func() {
 		ui.Show(live(func() bool {
 			return len(*state.fileRows) == 0 && (a.commitFileQueryForState(state) != "" || o.fileType != "")
 		}), func() {
@@ -249,6 +271,41 @@ func (o *professionalHistoryDetailOptions) fileColumn(commit repository.Commit, 
 
 // Match each side of a rename separately. A glob is anchored to a single
 // path, so even an empty previous name must not add a trailing separator.
+// The wide History detail uses a compact segmented control; narrow panes retain
+// the original icon controls so that the advanced actions stay reachable.
+func historyFileModeButton(text, label, tooltip string, active func() bool, run func()) {
+	on := liveBool(active)
+	button := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).
+		Style(s.Width(50), s.Height(25), s.NoShrink(true), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), selectedButtonLook(on))
+	button.Children(func() {
+		ui.Text(tr(text)).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+	})
+	button.OnClick(handler(run))
+}
+
+func professionalHistoryFinderRow(open *bool, query *string, focus *ui.Element, counts func() (int, int)) {
+	ui.Show(live(func() bool { return *open }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Margin(0, 8, 0, 0)).Children(func() {
+			input := searchField(bind(query)).Placeholder(tr("Find a file"))
+			field := recordedField(input.Element).Label(tr("Find a file")).AutoFocus()
+			field.Style(s.Grow(1), s.MinWidth(0), s.Height(27))
+			*focus = field
+			field.OnKey(safeEventBool(func(key ui.KeyEvent) bool {
+				if key.Key != ui.KeyEscape || key.Mods != 0 {
+					return false
+				}
+				*open, *query = false, ""
+				redraw()
+				return true
+			}))
+			ui.Show(live(func() bool { return strings.TrimSpace(*query) != "" }), func() {
+				ui.Text(live(func() string { matches, total := counts(); return trf("%d / %d", matches, total) })).
+					Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			})
+		})
+	})
+}
+
 func historyFileMatches(file repository.CommitFile, query, fileType string) bool {
 	if fileType != "" {
 		ext := strings.ToLower(path.Ext(file.Path))

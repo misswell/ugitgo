@@ -11,16 +11,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Keep common controls on the first line even in the narrow professional
-// drawer. The full-page panels retain their existing responsive toolbars.
+// Match the branch drawer's inset and let actions wrap at the drag limit.
 func (a *app) repositoryDrawerHeader(section int, title string, count func() int, actions []headerAction) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(34), s.MinWidth(0), s.Align(s.Center), s.Gap(3), s.Padding(0, 6)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true), s.NoShrink(true)).Children(func() {
 		ui.Text(live(func() string {
 			if count == nil {
 				return tr(title)
 			}
 			return fmt.Sprintf("%s (%d)", tr(title), count())
-		})).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(s.Bold)).Tooltip(tr(title))
+		})).Style(s.Grow(1), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(s.Bold)).Tooltip(tr(title))
 		if section == sectionTags {
 			actions[1].button()
 			actions[2].button()
@@ -57,7 +56,13 @@ func (a *app) repositoryDrawerHeader(section int, title string, count func() int
 func (a *app) repositoryListColumn(drawer bool) ui.Element {
 	pane := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
 	if drawer {
-		return pane.Style(s.Gap(4), s.Padding(0, 4), s.Background(s.Palette.Surface))
+		size := pane.Size()
+		return pane.Style(s.Gap(8), s.Background(s.Palette.Surface), s.Dynamic(func() s.Attr {
+			if size.Get().Width < iconButtonWidth+18 {
+				return s.Padding(8, 2)
+			}
+			return s.Padding(8)
+		}))
 	}
 	return islandCard(pane.Style(s.Gap(8), s.Padding(12)))
 }
@@ -111,7 +116,7 @@ func (a *app) professionalSubmoduleRow(sub repository.Submodule, row ui.ListRow)
 	menu := func(m *ui.Menu) { choose(); a.submoduleRowMenu(m, row.Index()); redraw() }
 	row.Element().PopoverMenu(safeEvent(menu))
 	row.Element().ObserveInput(a.rightClickChooses(handler(choose)))
-	ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Align(s.Center), s.Gap(5), s.Padding(0, 4)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Align(s.Center), s.Gap(4), s.Padding(0, 6)).Children(func() {
 		ui.Icon(submodulesIcon).Style(s.FontSize(14), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
 		ui.Text(sub.Path).Tooltip(sub.Name+" · "+sub.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		headerMoreButton(menu)

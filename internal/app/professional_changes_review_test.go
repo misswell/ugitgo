@@ -63,3 +63,22 @@ func TestProfessionalChangesStashToggleDescribesNextAction(t *testing.T) {
 		}
 	}
 }
+
+func TestProfessionalChangesSortButtonMatchesRepositoryMode(t *testing.T) {
+	h, _ := changesTestAppIn(t, unstagedTrackedFile(), 1864, 1050)
+	h.refresh()
+	if _, ok := h.tester.Find("Sort changed files"); !ok {
+		t.Fatal("Git changes should offer the working sort button")
+	}
+	gitSession := h.app.session
+	h.app.session = jjFakeSession{Session: gitSession}
+	h.refresh()
+	if _, ok := h.tester.Find("Sort changed files"); ok {
+		t.Fatal("jj changes must not offer sorting that its rows ignore")
+	}
+	h.app.session = gitSession
+	h.refresh()
+	if _, ok := h.tester.Find("Sort changed files"); !ok {
+		t.Fatal("switching back to Git should restore the sort button")
+	}
+}

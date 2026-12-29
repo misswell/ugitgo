@@ -1559,6 +1559,12 @@ func paneTitle(icon *ui.SVG, title string) {
 	})
 }
 
+// Use one inset for the heading, form fields and action row. Keep a
+// little more room at the sides than between the rows of a short form.
+func dialogPanelSpacing() s.Attr {
+	return s.Of(s.Padding(16, 20), s.Gap(12))
+}
+
 // dialogSecondaryButton keeps dismissal and alternative actions quiet while
 // keeping their button border, hit target, and keyboard focus ring.
 func dialogSecondaryButton(label string) ui.Element {
@@ -1599,7 +1605,7 @@ func (a *app) repositoryFormModalUnder(open *bool, covered func() bool, width fl
 		back.OverlayShortcut(0, ui.KeyEscape, handler(closeForm))
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title))
-			panel.Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16),
+			panel.Style(s.Width(width), s.MaxWidth(s.Percent(92)), dialogPanelSpacing(),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(func() {
@@ -1609,12 +1615,12 @@ func (a *app) repositoryFormModalUnder(open *bool, covered func() bool, width fl
 			}))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
+					ui.Box().Style(s.Width(32), s.Height(32), s.NoShrink(true), cornerRadius(8), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 						ui.Icon(icon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-						ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
+					ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(tr(title)).Style(s.FontSize(16), s.FontWeight(s.Bold))
 						if subtitle != "" {
 							ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted),
 								themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) }))

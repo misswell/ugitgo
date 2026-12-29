@@ -455,7 +455,7 @@ func (a *app) professionalTableComparePage() {
 		a.tableCompareHeader(state)
 		ui.Divider()
 		ui.ScrollView().Label(tr("Table compare")).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(1280), style.Gap(14), style.Padding(16, 18)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(1280), style.NoShrink(true), style.Gap(8), style.Padding(12)).Children(func() {
 				state.optionsView()
 				state.fileView()
 				state.statusView()
@@ -472,7 +472,7 @@ func (a *app) professionalTableComparePage() {
 
 func (a *app) tableCompareHeader(state *tableComparePageState) {
 	ui.Row().Role(ui.RoleToolbar).Style(style.Width(style.Fill), style.Height(56), style.NoShrink(true),
-		style.Align(style.Center), style.Gap(10), style.Padding(0, 14)).Children(func() {
+		style.Align(style.Center), style.Gap(8), style.Padding(0, 12)).Children(func() {
 		back := navButton(tr("Back")).Label(tr("Back")).Tooltip(tr("Return to the previous tab"))
 		back.OnClick(handler(state.leave))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
@@ -490,7 +490,7 @@ func (a *app) tableCompareHeader(state *tableComparePageState) {
 }
 
 func tableCompareCard() ui.Element {
-	return ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(14), style.Background(style.Palette.Surface),
+	return ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.Padding(12), style.Background(style.Palette.Surface),
 		style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.75)),
 		style.Radius(0))
 }
@@ -501,23 +501,23 @@ func (s *tableComparePageState) fileView() {
 		ui.DynamicOn(func() bool { return s.window.Size().Get().Width < 720 }, func(narrow bool) {
 			fields := func() { s.fileField(true, narrow); s.fileField(false, narrow) }
 			if narrow {
-				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(fields)
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(fields)
 			} else {
 				ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Start)).Children(fields)
 			}
 		})
-		ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center), style.Wrap(true)).Children(func() {
 			ui.Text(tr("The original files are only read. Export creates a separate merged copy.")).
-				Style(style.Grow(1), style.MinWidth(220), smallText(1), style.TextColor(style.Palette.TextMuted))
+				Style(style.Grow(1), style.Basis(0), style.MinWidth(180), smallText(1), style.TextColor(style.Palette.TextMuted))
 			ui.Show(liveBool(func() bool { return s.loading.Get() || s.pending.Get() }), func() {
-				navButton(tr("Cancel comparison")).Style(style.NoShrink(true)).OnClick(handler(func() {
+				navButton(tr("Cancel comparison")).Style(style.NoShrink(true), style.Height(30)).OnClick(handler(func() {
 					s.cancelCompare()
 					s.sourcePickSeq.Add(1)
 					s.targetPickSeq.Add(1)
 					s.loading.Set(false)
 				}))
 			})
-			compare := navPrimaryButton(tr("Compare")).Label(tr("Compare tables")).
+			compare := navPrimaryButton(tr("Compare")).Style(style.Height(30)).Label(tr("Compare tables")).
 				Tooltip(tr("Read both files and compare their rows and cells.")).
 				Disabled(liveBool(func() bool { return s.loading.Get() }))
 			compare.OnClick(handler(s.compare))
@@ -542,13 +542,13 @@ func (s *tableComparePageState) fileField(source, narrow bool) {
 		signal = s.sourcePath
 	}
 	field := ui.Field(label, func() {
-		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
-			ui.Text(side).Style(style.FontWeight(style.Bold), style.NoShrink(true))
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(4)).Children(func() {
+			ui.Text(side).Style(style.Width(16), style.TextAlign(style.Center), style.FontWeight(style.Bold), style.NoShrink(true))
 			input := textInput(signal)
 			input.Label(fieldLabel).Placeholder(placeholder)
 			input.OnSubmit(handler(s.compare))
-			recordedField(input.Element).Label(fieldLabel).Style(style.Grow(1), style.MinWidth(0))
-			choose := navButton(tr("Choose file")).Label(chooseLabel).Tooltip(chooseTip).Style(style.NoShrink(true))
+			recordedField(input.Element).Label(fieldLabel).Style(style.Grow(1), style.Basis(0), style.Height(30), style.MinWidth(0))
+			choose := navButton(tr("Choose file")).Label(chooseLabel).Tooltip(chooseTip).Style(style.NoShrink(true), style.Height(30))
 			choose.OnClick(handler(func() { s.choose(source) }))
 		})
 	}).Style(style.Grow(1), style.MinWidth(0))
@@ -567,10 +567,19 @@ func tableCompareCheckbox(signal *ui.Signal[bool], label, tooltip string) ui.Ele
 func (s *tableComparePageState) optionsView() {
 	tableCompareCard().Children(func() {
 		expanded := ui.NewSignal(true)
-		navButton(tr("Difference settings")).Style(style.Radius(0)).Checked(expanded.Get).
-			Tooltip(tr("Options that control matching and which differences are shown.")).OnClick(handler(func() { expanded.Set(!expanded.Peek()) }))
+		navButton("").Label(tr("Difference settings")).Style(style.Radius(0), style.Height(28), style.Padding(0, 8), style.Gap(4), style.Justify(style.Start)).Checked(expanded.Get).
+			Tooltip(tr("Options that control matching and which differences are shown.")).OnClick(handler(func() { expanded.Set(!expanded.Peek()) })).Children(func() {
+			ui.DynamicOn(expanded.Get, func(open bool) {
+				arrow := chevronRightIcon
+				if open {
+					arrow = chevronDownIcon
+				}
+				ui.Icon(arrow).Style(style.FontSize(12), style.NoShrink(true))
+			})
+			ui.Text(tr("Difference settings")).Style(style.FontWeight(style.Bold))
+		})
 		ui.Show(expanded.Get, func() {
-			ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Wrap(true), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
 				tableCompareCheckbox(s.firstRowHeader, "First row contains column names",
 					"Treat the first row as column headers instead of data.")
 				tableCompareCheckbox(s.ignoreEmptyRows, "Ignore empty rows",
@@ -678,8 +687,8 @@ func (s *tableComparePageState) resultView(report *tableCompareReport, showUncha
 						more++
 						continue
 					}
-					ui.Text(trf("Column %s: source %q, target %q",
-						tableCompareColumnLetters(column.Index+1), column.SourceHeader, column.TargetHeader))
+					description := trf("Column %s: source %q, target %q", tableCompareColumnLetters(column.Index+1), column.SourceHeader, column.TargetHeader)
+					ui.Text(description).Tooltip(tableCompareTooltipText(description)).Style(style.Width(style.Fill), style.SingleLine(true), style.Ellipsis("…"))
 					shown++
 				}
 				if more > 0 {
@@ -711,11 +720,18 @@ func tableCompareTableColumns(report *tableCompareReport) []ui.TableColumn {
 		{Title: tr("Target row"), ID: "target-row", Width: 110},
 		{Title: tr("Difference"), ID: "change", Width: 140},
 	}
+	// Two pairs plus the metadata fit the 820 DIP view when the four
+	// value columns share the remaining space. Larger sheets keep their
+	// readable default widths and horizontal scrolling.
+	valueWidth, minWidth := float32(190), float32(0)
+	if len(report.Columns) == 2 {
+		valueWidth, minWidth = 0, 98
+	}
 	for _, column := range report.Columns {
 		index := strconv.Itoa(column.Index)
 		columns = append(columns,
-			ui.TableColumn{Title: tableCompareColumnTitle(column, false), ID: "source-" + index, Width: 190},
-			ui.TableColumn{Title: tableCompareColumnTitle(column, true), ID: "target-" + index, Width: 190},
+			ui.TableColumn{Title: tableCompareColumnTitle(column, false), ID: "source-" + index, Width: valueWidth, MinWidth: minWidth},
+			ui.TableColumn{Title: tableCompareColumnTitle(column, true), ID: "target-" + index, Width: valueWidth, MinWidth: minWidth},
 		)
 	}
 	return columns

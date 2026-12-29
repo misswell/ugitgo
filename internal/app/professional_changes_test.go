@@ -422,30 +422,36 @@ func TestParityProfessionalChangesCommitAreaMatchesLargeReferenceLayout(t *testi
 	}
 
 	stash := requireRect(t, h.tester, "Stashed Changes")
-	if stash.Y < 770 || stash.Y > 774 {
-		t.Fatalf("stash bar y = %v, want 772 in a 1864x1050 window", stash.Y)
+	if stash.H != 30 || math.Abs(float64(stash.Y+stash.H-803)) > 1 {
+		t.Fatalf("stash bar = %+v, want height 30 and bottom y=803", stash)
 	}
 	commit := requireRect(t, h.tester, "Commit area")
-	if commit.H < 224.5 || commit.H > 225.5 {
-		t.Fatalf("commit area height = %v, want 225", commit.H)
+	if math.Abs(float64(commit.H-professionalCommitBoxHeight)) > 0.5 {
+		t.Fatalf("commit area height = %v, want %v", commit.H, professionalCommitBoxHeight)
 	}
 	push, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Push to the remote")
 	if !ok || push.Bounds.Y < commit.Y ||
 		push.Bounds.Y+push.Bounds.H > commit.Y+professionalCommitOptionsHeight+0.5 {
-		t.Fatalf("push checkbox %+v is outside the 35px options row in %+v", push.Bounds, commit)
+		t.Fatalf("push checkbox %+v is outside the options row in %+v", push.Bounds, commit)
 	}
 	amend, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Amend commit")
 	if !ok || amend.Bounds.Y < commit.Y ||
 		amend.Bounds.Y+amend.Bounds.H > commit.Y+professionalCommitOptionsHeight+0.5 {
-		t.Fatalf("amend checkbox %+v is outside the 35px options row in %+v", amend.Bounds, commit)
+		t.Fatalf("amend checkbox %+v is outside the options row in %+v", amend.Bounds, commit)
 	}
 	message := requireRect(t, h.tester, "Commit message")
 	if message.H < professionalCommitMessageHeight-1 || message.H > professionalCommitMessageHeight+1 {
 		t.Fatalf("commit message height = %v, want %v", message.H, professionalCommitMessageHeight)
 	}
+	if math.Abs(float64(message.Y-837)) > 1 || math.Abs(float64(message.X-commit.X-10)) > 0.5 || math.Abs(float64(commit.X+commit.W-message.X-message.W-10)) > 0.5 {
+		t.Fatalf("commit message %+v is not at y=837 with 10px side margins in %+v", message, commit)
+	}
 	button := requireRect(t, h.tester, "Commit to main")
 	if button.H < professionalCommitActionHeight-1 || button.H > professionalCommitActionHeight+1 {
 		t.Fatalf("commit button height = %v, want %v", button.H, professionalCommitActionHeight)
+	}
+	if math.Abs(float64(button.Y-message.Y-message.H-10)) > 0.5 {
+		t.Fatalf("commit button %+v should be 10px below message %+v", button, message)
 	}
 	if button.Y+button.H > commit.Y+commit.H-professionalCommitLastHeight+1 {
 		t.Fatalf("commit button %+v overlaps the 44px last-commit row in %+v", button, commit)
@@ -481,6 +487,10 @@ func TestParityProfessionalChangesAutoSplitReservesDefaultGroup(t *testing.T) {
 	redraw()
 	tt.Frame()
 	finishFrames(tt)
+	toolbar := requireRect(t, tt, tr("Changes toolbar"))
+	if math.Abs(float64(toolbar.X-50)) > 1 || math.Abs(float64(toolbar.Y-102)) > 1 || toolbar.H != 35 {
+		t.Fatalf("changes toolbar %+v, want x=50 y=102 and height 35", toolbar)
+	}
 
 	body, ok := tt.Find(tr("Changes sections"))
 	if !ok {

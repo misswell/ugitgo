@@ -20,9 +20,9 @@ func (a *app) commitHashRow(commit repository.Commit, copyLabel string) {
 // commitHashRowWith is commitHashRow with a control at the row's right end.
 func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trailing func()) {
 	services := currentServices()
-	a.keyboardBar("hash", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)), func() {
+	a.keyboardBar("hash", ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)), func() {
 		ui.Text(commit.Hash).Tooltip(commit.Hash).Selectable().
-			Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+			Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
 		control := navButtonBase().Label(tr(copyLabel)).Tooltip(tr("Copy the full commit hash")).
 			Disabled(liveBool(func() bool { return a.actionBusy })).
 			OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit.Hash) }))

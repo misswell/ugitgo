@@ -151,11 +151,11 @@ func (a *app) professionalWorkspacePreview() {
 		if p == nil {
 			return
 		}
-		ui.Row().Style(st.Width(st.Fill), st.MinWidth(0), st.Height(34), st.Align(st.Center), st.Gap(6), st.Padding(0, 6)).Children(func() {
+		ui.Row().Style(st.Width(st.Fill), st.MinWidth(0), st.Height(34), st.NoShrink(true), st.Align(st.Center), st.Gap(4), st.Padding(0, 8)).Children(func() {
 			fileTypeMark(p.path, 14, func() bool { return false })
 			ui.Text(path.Base(p.path)).Tooltip(p.path).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…"))
 			if p.encoding != "" && p.state != nil {
-				ui.Text(p.encoding).Style(smallText(1), st.SingleLine(true), st.TextColor(st.Palette.TextMuted))
+				ui.Text(p.encoding).Style(smallText(1), st.NoShrink(true), st.SingleLine(true), st.TextColor(st.Palette.TextMuted))
 			}
 			flatIconButton("Blame", "Blame", blameIcon, 14, 4, nil, func() { a.openGitFileBlameInBuiltInEditor(a.snapshot.Root, p.path) })
 			flatIconButton("View File History", "View File History", historyIcon, 14, 4, nil, func() { a.openFileHistory(p.path) })

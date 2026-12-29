@@ -152,12 +152,12 @@ func (a *app) professionalSettingsAccountAdd(domain string) {
 func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 	ui.DynamicOn(func() string { trackUI(); return selected.Get() + "\x00" + a.professionalSettingsAccountKey() }, func(string) {
 		domain := selected.Peek()
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
 				revealSetting(ui.Text(tr("Git hosting settings")).Style(s.FontWeight(s.Bold), s.MinWidth(0)), "Git hosting settings")
 				iconButton("Git hosting settings", "Git hosting settings", settingsIcon, nil, a.openHostingAccess)
 			})
-			ui.Text(domain).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+			ui.Text(domain).Tooltip(domain).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			var matching int
 			for _, account := range a.settings.HostingAccounts {
 				if strings.EqualFold(hostingHostname(account.URL), domain) {
@@ -165,7 +165,7 @@ func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 				}
 			}
 			if matching == 0 {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(520), s.Gap(10), s.Padding(14), settingsCard(0.45, 3)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(520), s.Gap(8), s.Padding(16), settingsCard(0.45, 3)).Children(func() {
 					message := "No configurations for this host"
 					if len(a.settings.HostingAccounts) == 0 {
 						message = "No Git hosts yet"
@@ -195,16 +195,17 @@ func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 					continue
 				}
 				account := account
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Padding(10), settingsCard(0.55, 3)).Children(func() {
-					ui.Text(account.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Padding(12), settingsCard(0.55, 3)).Children(func() {
+					ui.Text(account.Name).Tooltip(account.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"))
 					ui.Text(hostingProviderName(account.Provider)+" · "+account.URL).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
-					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
 						if a.session != nil && a.remoteWebRepositoryKey() != "" {
 							binding, ok := a.hostingBindingForRepository(a.remoteWebRepositoryKey())
 							if ok && binding.ProfileID == account.ID {
 								ui.Text(tr("Used by this repository")).Style(s.TextColor(s.Palette.Success))
 							}
-							navButton(trf("Use configuration %s", account.Name)).OnClick(handler(func() {
+							useLabel := trf("Use configuration %s", account.Name)
+							navButton(useLabel).Tooltip(useLabel).Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Shrink(1)).OnClick(handler(func() {
 								a.openHostingAccess()
 								current, hasCurrent := a.hostingBindingForRepository(a.remoteWebRepositoryKey())
 								if !hasCurrent || current.ProfileID != account.ID {
@@ -212,11 +213,13 @@ func (a *app) professionalSettingsAccountDetails(selected *ui.Signal[string]) {
 								}
 							}))
 						}
-						iconButton(trf("Edit configuration %s", account.Name), "", editIcon, nil, func() {
-							a.hostingAccess = hostingAccessUIState{open: true, seq: a.hostingAccess.seq + 1}
-							a.selectHostingProfile(account.ID)
+						ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+							iconButton(trf("Edit configuration %s", account.Name), "", editIcon, nil, func() {
+								a.hostingAccess = hostingAccessUIState{open: true, seq: a.hostingAccess.seq + 1}
+								a.selectHostingProfile(account.ID)
+							})
+							iconButton(trf("Delete configuration %s", account.Name), "", trashIcon, nil, func() { a.confirmDeleteHostingProfile(account.ID) })
 						})
-						iconButton(trf("Delete configuration %s", account.Name), "", trashIcon, nil, func() { a.confirmDeleteHostingProfile(account.ID) })
 					})
 				})
 			}

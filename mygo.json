@@ -2,7 +2,7 @@
   "name": "ugitgo",
   "slug": "ugitgo",
   "identifier": "dev.misswell.ugitgo",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "main": "./cmd/lazygitGo",
   "out": "build",
   "macos": {
@@ -34,5 +34,10 @@
     "formats": [
       "deb"
     ]
+  },
+  "updates": {
+    "github": "misswell/ugitgo",
+    "publicKey": "90ahowjzai12yxMcqW4UPQDWCDGYnE/Lg9JKoG0R1uw=",
+    "deltas": 0
   }
 }

@@ -236,7 +236,15 @@ func requireClean(t *testing.T, tt *ui.Tester) {
 
 func saveScreenshot(t *testing.T, dir, name string, tt *ui.Tester) {
 	t.Helper()
+	// A fixture can change a tab or open an overlay outside the event
+	// loop. Invalidate before capture so the PNG and bounds describe that
+	// state, including layout updates triggered by its first frame.
+	redraw()
 	tt.Frame()
+	finishFrames(tt)
+	if os.Getenv("UGITGO_LAYOUT_SHOTS") != "" {
+		saveLayoutControls(t, dir, name, tt)
+	}
 	path := filepath.Join(dir, name+".png")
 	f, err := os.Create(path)
 	if err != nil {

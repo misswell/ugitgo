@@ -247,7 +247,7 @@ func (a *app) professionalDiffMetadataSides(result *ui.Signal[professionalDiffMe
 		return a.diffSplit && a.diffState != nil && a.diffKey == key && !a.diffLoading &&
 			a.diffError == "" && !a.blameLoading && a.blameState == nil
 	}), func() {
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(24), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			heading := func(text func() string) {
 				ui.Text(text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextColor(s.Palette.TextMuted),
 					s.SingleLine(true), s.Ellipsis("…")).Tooltip(text)

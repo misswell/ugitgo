@@ -1190,6 +1190,8 @@ func (a *app) terminalSessionView(id uint64) {
 			}
 			return ""
 		}))
+	cardSize := card.Size()
+	card.Style(s.When(func() bool { return cardSize.Get().Width < 150 }, s.Padding(6, 3)))
 	card.OnDrop(safeEvent2(func(dragged terminalTabDrag, _ ui.Point) {
 		targeted.Set(false)
 		if index, _ := a.terminalSessionByID(id); index >= 0 {
@@ -1240,8 +1242,12 @@ func (a *app) terminalSessionHeader(id uint64) {
 			return ""
 		})
 	}
-	ui.Row().Style(s.Align(s.Center)).Children(func() {
-		tab := ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(2), s.Padding(2, 4), radius,
+	host := ui.Row().Style(s.Align(s.Center), s.MinWidth(0), s.Height(30), s.NoShrink(true))
+	size := host.Size()
+	compact := func() bool { return size.Get().Width < 138 }
+	tiny := func() bool { return size.Get().Width < 56 }
+	host.Children(func() {
+		tab := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(2), s.Padding(2, 4), s.When(compact, s.Padding(2, 0)), radius,
 			s.Hover(s.Background(s.Palette.SurfaceHover)), s.Dynamic(func() s.Attr {
 				trackUI()
 				if index, _ := a.terminalSessionByID(id); index == a.term.active {
@@ -1251,7 +1257,7 @@ func (a *app) terminalSessionHeader(id uint64) {
 			})).Drag(terminalTabDrag{id: id})
 		tab.Label(tr("Select terminal") + fmt.Sprintf(" %d", number)).Tooltip(tr("Drag to reorder terminals"))
 		tab.Children(func() {
-			button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(2), radius).
+			button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Basis(0), s.Height(26), s.Align(s.Center), s.Gap(6), s.Padding(2), s.When(compact, s.Gap(3), s.Padding(0)), s.When(tiny, s.Justify(s.Center)), radius).
 				Label(tr("Focus terminal") + fmt.Sprintf(" %d", number)).
 				OnClick(handler(func() {
 					index, _ := a.terminalSessionByID(id)
@@ -1270,28 +1276,47 @@ func (a *app) terminalSessionHeader(id uint64) {
 			// it would not reach the header's drag: it is a source itself.
 			button.Drag(terminalTabDrag{id: id})
 			button.Children(func() {
-				ui.Icon(terminalIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-				ui.Text(text(terminalSessionLabel)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-				ui.Text(text(terminalSessionDetail)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
+				ui.Icon(terminalIcon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+				ui.Show(func() bool { return size.Get().Width >= 84 }, func() {
+					ui.Text(text(terminalSessionLabel)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).TooltipTruncated()
+				})
+				ui.Show(func() bool { return size.Get().Width >= 220 }, func() {
+					ui.Text(text(terminalSessionDetail)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Ellipsis("…")).TooltipTruncated()
+				})
 			})
-			searchLabel := fmt.Sprintf("%s %d", tr("Search terminal"), number)
-			search := tabIconButton(searchLabel, "Search terminal scrollback", searchIcon, 13, func() bool {
-				_, session := a.terminalSessionByID(id)
-				return session == nil || session.pane == nil
-			}, func() { a.openTerminalSearchByID(id) })
-			renameLabel := fmt.Sprintf("%s %d", tr("Rename terminal"), number)
-			rename := tabIconButton(renameLabel, renameLabel, editIcon, 13, nil, func() { a.openTerminalRename(id) })
-			closeLabel := fmt.Sprintf("%s %d", tr("Close terminal"), number)
-			closer := tabIconButton(closeLabel, closeLabel, closeIcon, 13, nil, closeSession)
-			onMiddleClick(nil, closeSession, tab, button, search, rename, closer)
+			onMiddleClick(nil, closeSession, tab, button)
+			// Preserve the local split ratios. Keep focus and the context menu
+			// available even when the pane is only wide enough for its icon.
+			ui.Show(func() bool { return compact() && !tiny() }, func() {
+				more := quietButton(4).Label(tr("More actions") + fmt.Sprintf(" %d", number)).Tooltip(tr("More actions"))
+				more.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.terminalSessionMenu(m, id) }))
+				more.Children(func() { ui.Icon(moreIcon).Style(s.FontSize(14)) })
+				onMiddleClick(nil, closeSession, more)
+			})
+			ui.Show(func() bool { return !compact() }, func() {
+				searchLabel := fmt.Sprintf("%s %d", tr("Search terminal"), number)
+				search := tabIconButton(searchLabel, "Search terminal scrollback", searchIcon, 13, func() bool {
+					_, session := a.terminalSessionByID(id)
+					return session == nil || session.pane == nil
+				}, func() { a.openTerminalSearchByID(id) })
+				renameLabel := fmt.Sprintf("%s %d", tr("Rename terminal"), number)
+				rename := tabIconButton(renameLabel, renameLabel, editIcon, 13, nil, func() { a.openTerminalRename(id) })
+				closeLabel := fmt.Sprintf("%s %d", tr("Close terminal"), number)
+				closer := tabIconButton(closeLabel, closeLabel, closeIcon, 13, nil, closeSession)
+				onMiddleClick(nil, closeSession, search, rename, closer)
+			})
 		})
 	})
 }
 
 func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {
-	if _, session := a.terminalSessionByID(id); session == nil {
+	_, session := a.terminalSessionByID(id)
+	if session == nil {
 		return
 	}
+	m.Item(tr("Search terminal scrollback")).Disabled(session.pane == nil).OnClick(handler(func() {
+		a.openTerminalSearchByID(id)
+	}))
 	m.Item(tr("Rename terminal")).OnClick(handler(func() {
 		a.openTerminalRename(id)
 	}))

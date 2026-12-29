@@ -181,27 +181,27 @@ func (a *app) professionalSettingsSearchResults() {
 			listSearchEmpty(tr("No settings match your search"))
 			return
 		}
-		rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+		square := s.Radius(0)
 		muted := s.TextColor(s.Palette.TextMuted)
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(2, 8, 8, 2), s.NoShrink(true)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 0, 8, 0), s.NoShrink(true)).Children(func() {
 			for _, match := range matches {
 				match := match
 				pageTitle := tr(match.pageTitle)
 				categoryTitle := professionalSettingsCategoryTitle(match.category)
 				button := navButtonBase().Label(tr(match.option.label) + " — " + pageTitle).
 					OnClick(handler(func() { a.chooseProfessionalSettingsSearchResult(match) }))
-				button.Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(10, 12),
-					s.NoShrink(true), rounded, s.Hover(s.Background(s.Palette.SurfaceHover)))
+				button.Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(8, 12),
+					s.NoShrink(true), square, s.Hover(s.Background(s.Palette.SurfaceHover)))
 				if match.option.hint != "" {
 					button.Tooltip(tr(match.option.hint))
 				}
 				button.Children(func() {
-					ui.Box().Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center),
-						rounded, s.Background(s.Palette.Accent.Alpha(0.1))).Children(func() {
+					ui.Box().Style(s.Width(30), s.Height(30), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+						square, s.Background(s.Palette.Accent.Alpha(0.1))).Children(func() {
 						ui.Icon(professionalSettingsPageGlyph(match)).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
-						ui.Text(tr(match.option.label)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+					ui.Column().Style(s.Gap(2), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+						ui.Text(tr(match.option.label)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"))
 						if match.option.hint != "" {
 							ui.Text(tr(match.option.hint)).Style(muted, smallText(1), s.SingleLine(true), s.Ellipsis("…"))
 						}

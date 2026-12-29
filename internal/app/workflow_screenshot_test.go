@@ -4,8 +4,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -21,44 +19,64 @@ func TestWorkflowScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Enter through the repository manager. The old standalone clone
+	// flags alone can leave a perfectly rendered but unrelated home page.
+	cloneForm := func(t *testing.T) *harness {
+		t.Helper()
+		(&fakeHost{}).use(t)
+		h := cloneTestApp(t, fakeOpener{})
+		h.app.settings.Theme = "System"
+		h.tester.SetDark(false)
+		h.app.pathUserData = ""
+		h.app.cloneParent = "/work"
+		for _, label := range []string{"Clone repository", "URL (Git)"} {
+			if err := h.tester.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			h.refresh()
+		}
+		if !testControlFullyVisible(h.tester, "Remote repository URL") {
+			t.Fatal("clone form URL field is missing")
+		}
+		return h
+	}
 	t.Run("clone-form-light", func(t *testing.T) {
-		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
-		a.settings.Theme = "System"
-		tt := ui.NewTester(a.view, 1280, 800)
-		t.Cleanup(tt.Close)
-		tt.SetDark(false)
-		a.openCloneForm()
+		h := cloneForm(t)
+		a := h.app
 		a.cloneURL = "https://example.com/team/project.git"
 		a.cloneBranch = "main"
-		a.cloneParent = "/work"
 		a.updateCloneDestination()
-		saveScreenshot(t, dir, "clone-form-light", tt)
+		h.refresh()
+		saveScreenshot(t, dir, "clone-form-light", h.tester)
 	})
 
 	t.Run("clone-form-validation-light", func(t *testing.T) {
-		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
-		a.settings.Theme = "System"
-		tt := ui.NewTester(a.view, 1280, 800)
-		t.Cleanup(tt.Close)
-		tt.SetDark(false)
-		a.openCloneForm()
-		a.cloneURL = "https://user:secret@example.com/team/project.git"
+		h := cloneForm(t)
+		a := h.app
+		a.cloneURL = "https://"
 		a.cloneBranch = "bad\nbranch"
-		a.beginClone()
-		saveScreenshot(t, dir, "clone-form-validation-light", tt)
+		if a.validateCloneFields() || a.cloneURLError == "" {
+			t.Fatal("invalid clone URL did not produce a validation error")
+		}
+		h.refresh()
+		saveScreenshot(t, dir, "clone-form-validation-light", h.tester)
 	})
 
 	t.Run("clone-progress-dark", func(t *testing.T) {
-		a := newApp(screenshotOpener{snapshot: repository.Snapshot{}})
+		h := cloneTestApp(t, fakeOpener{})
+		a := h.app
 		a.settings.Theme = "System"
-		tt := ui.NewTester(a.view, 1280, 800)
-		t.Cleanup(tt.Close)
-		tt.SetDark(true)
-		a.state = stateCloning
+		h.tester.SetDark(true)
+		a.state, a.cloneOutputOpen = stateCloning, true
 		a.cloneURL = "git@example.com:team/project.git"
 		a.cloneDestination = "/work/project"
+		a.path = a.cloneDestination
 		a.cloneProgress = repository.CloneProgress{Phase: "Receiving objects", Current: 640, Total: 1000, Percent: 64, Fraction: 0.64, Known: true}
-		saveScreenshot(t, dir, "clone-progress-dark", tt)
+		h.refresh()
+		if !testControlFullyVisible(h.tester, "Cancel Git task") {
+			t.Fatal("clone progress panel is missing")
+		}
+		saveScreenshot(t, dir, "clone-progress-dark", h.tester)
 	})
 
 	for _, preview := range []bool{false, true} {

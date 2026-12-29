@@ -728,10 +728,10 @@ func (a *app) changeSectionsBody(sections changeSections) {
 			return fit{size.Get().Height, len(a.mergeRows), len(a.stagedRows), len(a.changesRows)}
 		}), func(now, _ fit) {
 			theme := ui.Untrack(window.Theme)
-			limit, known := changeTopLimit(theme, now.height, now.changes, a.listRowHeight())
+			limit, known := changeTopLimit(theme, now.height, now.changes, a.changeListRowHeight())
 			next := a.changesTopHeight
 			if a.changesTopAuto {
-				next = changeTopHeight(theme, a.changeSectionsOf(a.changeRows), a.mergeExpanded, a.stagedExpanded, a.listRowHeight())
+				next = changeTopHeight(theme, a.changeSectionsOf(a.changeRows), a.mergeExpanded, a.stagedExpanded, a.changeListRowHeight())
 			}
 			if known {
 				next = min(next, limit)
@@ -757,7 +757,7 @@ func (a *app) mergeSectionSplit(sections changeSections, available func() float3
 	// The staged section keeps its header and, while it is open, its first
 	// row or the line shown in place of files: the line stops above them
 	// whether it sits at its automatic height or where the user dragged it.
-	stagedMin := changeSectionHeight(ui.Untrack(window.Theme), min(len(sections.staged), 1), 1, a.stagedExpanded, a.listRowHeight())
+	stagedMin := changeSectionHeight(ui.Untrack(window.Theme), min(len(sections.staged), 1), 1, a.stagedExpanded, a.changeListRowHeight())
 	var applied float32
 	type room struct {
 		available, height float32
@@ -769,7 +769,7 @@ func (a *app) mergeSectionSplit(sections changeSections, available func() float3
 		}
 		next := now.height
 		if a.mergeAuto {
-			next = changeSectionHeight(ui.Untrack(window.Theme), now.conflicts, maxRows, a.mergeExpanded, a.listRowHeight())
+			next = changeSectionHeight(ui.Untrack(window.Theme), now.conflicts, maxRows, a.mergeExpanded, a.changeListRowHeight())
 		}
 		if now.available > 0 {
 			next = min(next, max(changeHeaderHeight, now.available-changeDividerHeight-stagedMin))
@@ -829,6 +829,25 @@ func changeSectionOf(change changeRow) changeSection {
 // changeRowGap is the space between a section's rows, so the fill of the
 // chosen row and of the hovered one next to it stay apart.
 const changeRowGap = batchRowGap
+
+// In the professional Git view list and tree rows share a 25 point pitch.
+// Preserve custom heights and the font-dependent minimum.
+func (a *app) changeListRowHeight() float32 {
+	h := a.listRowHeight()
+	if !a.settings.ClassicLayout && !a.jjMode() && (a.settings.ListRowHeight == 0 || a.settings.ListRowHeight == defaultListRowHeight) && a.settings.FontSize*1.5+2 <= 25 {
+		return 25
+	}
+	return h
+}
+
+// Keep professional file and folder rows on the same pitch. The guides
+// cross the inter-row gap, so their spacing must follow the list's spacing.
+func (a *app) changeListGap() float32 {
+	if !a.settings.ClassicLayout && !a.jjMode() {
+		return 0
+	}
+	return changeRowGap
+}
 
 // changeDividerHeight is the room a line between two of the changes sections
 // takes: one DIP, as the split lays it out.
@@ -966,10 +985,10 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 						}
 						return a.changeGuides(section, rows)
 					})
-				}).RowHeight(a.listRowHeight())
-				ui.Watch(live(a.listRowHeight), func(height, _ float32) { list.RowHeight(height) })
+				}).RowHeight(a.changeListRowHeight())
+				ui.Watch(live(a.changeListRowHeight), func(height, _ float32) { list.RowHeight(height) })
 				list.Style(restyled(func(*ui.Theme) s.Attr {
-					return s.Of(s.Gap(changeRowGap))
+					return s.Of(s.Gap(a.changeListGap()))
 				}))
 				if customSelection {
 					list.SelectionColor(selection.background).
@@ -988,7 +1007,7 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 					list.Style(s.Dynamic(func() s.Attr {
 						trackUI()
 						shown := float32(min(len(items()), limit))
-						return s.Height(shown*a.listRowHeight() + max(shown-1, 0)*changeRowGap)
+						return s.Height(shown*a.changeListRowHeight() + max(shown-1, 0)*a.changeListGap())
 					}))
 				}
 			}
@@ -1336,9 +1355,22 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 	}
 	header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(32), s.NoShrink(true),
 		s.Align(s.Center), s.Background(s.Palette.Surface), cockpitRadius(0))
+	size := header.Size()
+	professional := !a.settings.ClassicLayout && !a.jjMode()
+	compact := func() bool { return size.Get().Width < 280 && professional }
+	// The three-section fallback in changeSectionsBody reserves 32 DIPs
+	// per header, even when folding Merge removes all of its file rows.
+	// Only the two-pane Changes layout can stack the trailing actions.
+	twoPane := professional && a.changeSectionsOf(a.changeRows).mergeBase < 0
+	stacked := func() bool {
+		return professionalChangeHeaderStacked(size.Get().Width) && twoPane
+	}
+	if professional && (twoPane || a.mergeInProgress()) {
+		header.Style(s.Height(professionalSectionTitleHeight), s.When(stacked, s.Height(professionalStackedHeaderHeight), s.Padding(0, 0, 28, 0)))
+	}
 	header.Children(func() {
 		navButtonBase().Label(label).Tooltip(label).Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center),
-			s.Padding(5, 8)).OnClick(handler(func() {
+			s.Padding(5, 8), s.When(compact, s.Padding(2, 4), s.Gap(4))).OnClick(handler(func() {
 			switch section {
 			case changeSectionMerge:
 				a.mergeExpanded = !a.mergeExpanded
@@ -1356,7 +1388,10 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 			if section == changeSectionChanges && !a.jjMode() {
 				ui.Show(live(func() bool { return !a.professionalHasChangeGroups() }), func() {
-					ui.Text(tr("Default")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					group := ui.Text(tr("Default")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					if professional {
+						group.Style(s.MinWidth(0), s.Ellipsis("…"))
+					}
 				})
 			}
 			// The count of files sits by the title, and makes way for the count
@@ -1371,9 +1406,14 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 		if section == changeSectionMerge {
 			return
 		}
-		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Padding(5, 8, 5, 0)).Children(func() {
+		actions := ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Padding(5, 8, 5, 0))
+		if professional {
+			actions.Style(s.NoShrink(true), s.Padding(0, 8, 0, 0),
+				s.When(compact, s.Padding(0, 4, 0, 0)),
+				s.When(stacked, s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.End), s.Bottom(0), s.Height(28)))
+		}
+		actions.Children(func() {
 			staged := section == changeSectionStaged
-			size := header.Size()
 			ui.DynamicOn(func() bool {
 				width := size.Get().Width
 				return width <= 0 || width >= changeHeaderRoomyWidth
@@ -1472,6 +1512,23 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		return
 	}
 	item := change.fileTreeRow()
+	professional := !a.settings.ClassicLayout && !a.jjMode()
+	rowSize := row.Element().Size()
+	narrow := func() bool { return professional && rowSize.Get().Width < 280 }
+	// Deep folders must leave room for the filename, status, and all row
+	// actions. Stop drawing guides that would otherwise run over the text.
+	inset := func() float32 {
+		return min(float32(8+treeIndentStep*item.depth), max(8, rowSize.Get().Width-148))
+	}
+	if professional && item.depth > 0 {
+		allGuides := guides
+		guides = func() treeGuideLayout {
+			if inset() < float32(8+treeIndentStep*item.depth) {
+				return nil
+			}
+			return allGuides()
+		}
+	}
 	choose := func() {
 		rows, _, _ := a.changeSectionRows(state)
 		if i := row.Index(); i >= 0 && i < len(rows) && rows[i] == change {
@@ -1487,9 +1544,12 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 			// As low as the file rows, which the list gives one height.
 			directory.Style(s.Dynamic(func() s.Attr {
 				trackUI()
-				return s.Height(a.listRowHeight())
+				return s.Height(a.changeListRowHeight())
 			}), s.Padding(0, 8, 0, float32(8+treeIndentStep*item.depth)))
-			guides.decorateSpaced(directory, change.guideItem(item), row, func() float32 { return changeRowGap })
+			if professional {
+				directory.Style(s.Dynamic(func() s.Attr { return s.Padding(0, 8, 0, inset()) }))
+			}
+			guides.decorateSpaced(directory, change.guideItem(item), row, a.changeListGap)
 			directory.ObserveInput(a.rightClickChooses(handler(func() {
 				choose()
 				a.resetFileDiff()
@@ -1501,12 +1561,18 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 	window := ui.Current()
 	element := ui.Row().Label(file.Path).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Dynamic(func() s.Attr {
 		trackUI()
-		return s.MinHeight(a.listRowHeight())
+		return s.MinHeight(a.changeListRowHeight())
 	}),
 		themed(func(theme *ui.Theme) s.Attr {
+			if professional {
+				return s.Padding(0, 8+scrollbarGutter(theme), 0, inset())
+			}
 			return s.Padding(1, 8+scrollbarGutter(theme), 1, float32(8+16*change.depth))
 		}))
-	guides.decorateSpaced(element, change.guideItem(item), row, func() float32 { return changeRowGap })
+	if professional {
+		element.Style(s.Gap(6), s.When(narrow, s.Gap(4)))
+	}
+	guides.decorateSpaced(element, change.guideItem(item), row, a.changeListGap)
 	if !a.settings.ClassicLayout && !a.jjMode() && changeCheckable(change) {
 		a.professionalPendingDragSource(element, change)
 	}
@@ -1520,7 +1586,11 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		a.changeSelectionCheckbox(change)
 		fileTypeMark(file.Path, 13, row.Selected)
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
-		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+		pathColumn := ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0))
+		if professional {
+			pathColumn.Style(s.Basis(0), s.Overflow(s.Clip))
+		}
+		pathColumn.Children(func() {
 			// A renamed file shows where it came from beside its name, on the
 			// same line: the list gives every row one height, so a second line
 			// would be cut off.
@@ -1534,7 +1604,10 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 					beside = directory
 				}
 				if beside == "" {
-					ui.Text(displayPathFor(tree, file.Path)).Style(s.SingleLine(true)).Tooltip(file.Path)
+					name := ui.Text(displayPathFor(tree, file.Path)).Style(s.SingleLine(true)).Tooltip(file.Path)
+					if professional {
+						name.Style(s.MinWidth(0), s.Ellipsis("…"))
+					}
 					return
 				}
 				name := displayPathFor(tree, file.Path)
@@ -1542,16 +1615,26 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 					name = path.Base(file.Path)
 				}
 				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
-					ui.Text(name).Style(s.SingleLine(true), s.NoShrink(true)).Tooltip(file.Path)
-					ui.Text(beside).Style(secondary, s.SingleLine(true), smallText(1)).Tooltip(beside)
+					base := ui.Text(name).Style(s.SingleLine(true)).Tooltip(file.Path)
+					context := ui.Text(beside).Style(secondary, s.SingleLine(true), smallText(1)).Tooltip(beside)
+					if professional {
+						base.Style(s.MinWidth(0), s.Ellipsis("…"))
+						context.Style(s.MinWidth(0), s.MaxWidth(s.Percent(40)), s.Ellipsis("…"))
+					} else {
+						base.Style(s.NoShrink(true))
+					}
 				})
 			})
 		})
 		a.changeFileReviewControls(row, file)
 		reveal := func() bool { return hover.Get() || row.Selected() }
+		actions := listRowActions
+		if professional {
+			actions = func(buttons func()) { ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(buttons) }
+		}
 		if file.HasMergeConflicts {
 			ui.Show(reveal, func() {
-				listRowActions(func() {
+				actions(func() {
 					listRowButton(trf("Use current %s", file.Path), "Resolve with the current side", useCurrentIcon,
 						row.Selected, false, func() { a.resolveConflictFile(file, true) })
 					listRowButton(trf("Use incoming %s", file.Path), "Resolve with the incoming side", useIncomingIcon,
@@ -1580,7 +1663,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 					})
 				})
 			})
-			ui.Show(reveal, func() { listRowActions(func() { a.changeFileRowButtons(row, change) }) })
+			ui.Show(reveal, func() { actions(func() { a.changeFileRowButtons(row, change) }) })
 		}
 		statusSlot(changeStatusLetter(change), s.Dynamic(func() s.Attr {
 			if row.Selected() {

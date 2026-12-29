@@ -1078,18 +1078,22 @@ translations to every catalog in `internal/app/i18n*.go`.
 
 ## Publishing signed updates
 
-```sh
-go tool mygo build -platform darwin/arm64,darwin/amd64,darwin/universal,linux/amd64,linux/arm64
-bash scripts/build-windows.sh windows/amd64,windows/arm64
-```
+The fork's tag workflow only verifies source. Publish each release from a
+trusted release build following the [release checklist](ugitgo-release-checklist-CN.md).
+The first client that supports updates must be installed manually.
 
-macOS signing and DMGs need macOS; Windows installers need NSIS (`makensis`).
-Build outputs are grouped by platform under `build/`.
-
-1. Bump `mygo.json`'s version and commit the change.
-2. Push the matching version tag to trigger the release workflow.
-3. Check installers, signed archives, deltas, and all platform `update-*.json` manifests before publishing the draft.
-
-The workflow needs the `MYGO_UPDATER_PRIVATE_KEY` repository secret. Keep the
-same signing key so existing installations accept new updates. In-app updates
-require write access to the installation folder.
+1. Keep the public verification key and the GitHub feed in `mygo.json`.
+   In an isolated release checkout, give MyGo the matching signing key
+   through its secure `MYGO_UPDATER_PRIVATE_KEY` environment input or set
+   `updates.privateKey` in the temporary configuration to the **path** of the
+   protected key outside the checkout. Never commit the path or the secret.
+2. For macOS, sign with Developer ID, notarize and staple the app before
+   MyGo packages the update. Do not use the production key for test builds.
+3. Inspect the signed archive, version, architecture, bundle identity and
+   notarization. Attach both `update-<platform>-<arch>.json` and the matching
+   `ugitgo-<version>-<platform>-<arch>.tar.gz` alongside the installer and
+   checksums. Confirm the published release serves both files. This preview tracks both public prereleases and stable releases tagged vX.Y.Z.
+4. Verify an upgrade from the previous update-enabled build on a disposable
+   installation. A failed signature must leave the existing app intact.
+   The installation parent must be writable. Debian packages use the
+   package manager and require explicit approval.

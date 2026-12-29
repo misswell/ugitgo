@@ -547,8 +547,8 @@ func TestParityWorkspaceLayoutMatchesUGitGeometry(t *testing.T) {
 	if editorButton.X+editorButton.W > 1280-20+1 {
 		t.Fatalf("editor control exceeds right padding: %+v", editorButton)
 	}
-	if treeButton.X < 60 || treeButton.X > 80 {
-		t.Fatalf("tree-closed content starts at x=%.1f, want about 69 after the 49 rail and 20 padding", treeButton.X)
+	if treeButton.X < 78.5 || treeButton.X > 79.5 {
+		t.Fatalf("tree toggle starts at x=%.1f, want 79 after rail, content padding and path border", treeButton.X)
 	}
 
 	nameHeader := professionalButtonBounds(t, h.tester, "Name")

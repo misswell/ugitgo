@@ -776,12 +776,17 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
 	}))
+	drawer := a.professionalStashDrawer()
+	if drawer {
+		element.Style(s.Gap(4), themed(func(t *ui.Theme) s.Attr {
+			return s.Padding(4, 4+scrollbarGutter(t), 4, 4)
+		}))
+	}
 	hover := ui.NewSignal(false)
 	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	tintChecked(row, func() bool { return a.stashSelectionMode && a.stashChecked[stash.Hash] })
 	element.Children(func() {
 		a.stashSelectionCheckbox(stash.Hash)
-		drawer := a.professionalStashDrawer()
 		if !drawer {
 			a.authorAvatarSized(stashCommit(stash), a.avatarSize)
 		}
@@ -790,10 +795,17 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 			return ui.Text(text).Style(secondary, s.SingleLine(true), s.MinWidth(0))
 		}
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(stash.Name).Style(s.SingleLine(true)).Tooltip(stash.Name)
-			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+			subject := ui.Text(stash.Name).Style(s.SingleLine(true)).Tooltip(stash.Name)
+			meta := ui.Row().Style(s.Gap(8), s.MinWidth(0))
+			if drawer {
+				subject.Style(s.MinWidth(0), s.Ellipsis("…"))
+				size := row.Element().Size()
+				meta.Style(s.Width(s.Fill), s.When(func() bool { return size.Get().Width < professionalStashMetadataWidth }, s.Direction(s.Vertical), s.Align(s.Start), s.Gap(2)))
+			}
+			meta.Children(func() {
 				if drawer {
-					detail(professionalStashTime(stash)).Style(s.NoShrink(true), smallText(1))
+					stamp := professionalStashTime(stash)
+					detail(stamp).Style(smallText(1), s.Ellipsis("…")).Tooltip(stamp)
 					a.professionalStashParent(stash, secondary)
 					return
 				}

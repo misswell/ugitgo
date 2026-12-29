@@ -2,6 +2,14 @@
 
 本清单补充 `docs/verification.md` 和 `docs/ugitgo-parity-CN.md`。目标是从同一 Git 提交交付可独立运行、经 Apple 公证的 macOS 应用和磁盘映像，并保留原有跨平台验证。只把已核验的提交、版本、架构和附件写入发布说明。
 
+## 自动更新发布检查
+
+- v0.1.9 已发布包仍需手工升级。首个支持自动更新的版本和后续版本均要发布同一 ugitgo 公钥对应的签名更新包。只推送标签不会生成附件。
+- 在隔离的发版工作区通过安全入口传入 MyGo 的更新签名密钥。若用临时配置，`updates.privateKey` 仅填写仓库外受保护的文件路径。禁止把路径、密钥或带私钥的配置提交到 Git。测试使用独立临时密钥。
+- macOS 使用正式 Developer ID 完成签名、公证和装订，再生成签名更新归档。核对归档内应用的签名、装订票据、架构、标识和版本。不得将未装订的中间产物作为更新发布。
+- 每个支持的平台发布 `update-<系统>-<架构>.json` 及对应的 `ugitgo-<版本>-<系统>-<架构>.tar.gz`。验证当前渠道下载地址、清单中的附件名、签名和校验和，缺一不可。仅上传 DMG 无法自动更新。
+- 隔离副本测试后台检查、关闭自动更新后重启、应用内立即检查、损坏包拒绝、保留未保存工作及正常退出后再次启动版本正确。记录用例结果和附件校验信息。
+
 ## 一、版本及更新来源
 
 1. 核对当前 fork 的所有者、默认分支、候选提交、版本和远端标签。只向当前授权的 fork 发布。版本必须在包元数据、关于窗口、发布说明和 Git 标签中一致。已有标签不得覆盖。
@@ -170,3 +178,9 @@ v0.1.7 标签对应的 Linux 验证未通过，未发布安装包。保留原标
 | 储藏范围与覆盖 | 完整列表和筛选结果分别试搜索、取消破坏性确认、只导出选中项。检查匹配数、选中项和归档路径，禁止覆盖已有文件 | TestProfessionalStashDrawerSearchAndEmpty、TestProfessionalStashDrawerMenuGuards、TestProfessionalStashBatchArchive |
 | 新建、翻译和表格 | 点击 Unity 自动选择 LFS 与 Ignore，单独覆盖预设。检查原位初始化、未安装 LFS 及取消行为，复核短窗口表格比较与差异定位 | TestProfessionalNewRepositoryUnityPreviewAndOverride、TestProfessionalLFSMissingLeavesNoTarget、TestProfessionalTableCompareAutoDebounceCancelAndViews、TestRawUIStringsAreTranslated |
 | 历史跳转后空闲 CPU 占用持续增长 | 连续定位分支、标签、文件历史，离开列表再返回。每次应只立即定位一次并修正两帧，之后不再触发滚动或重绘。实机观察停留时的 CPU 和交互响应 | TestProfessionalHistoryJumpStopsScrollingAfterLayout、TestProfessionalBranchDrawerClickLocatesHistoryWithoutCheckout、TestProfessionalTagDrawerSingleClickLocatesHistory、TestFileHistoryHoverOpensCommitInHistory |
+
+## v0.1.10 预览版升级与宽窄窗回归
+
+- 首次支持自动更新。预览版用 MyGo 的 SetPrereleases(true) 选择公开的最高版本，忽略草稿。GitHub 的 latest 接口会遗漏预览版。发布后用公开的 v 前缀标签核对 darwin-universal 更新清单、对应归档与应用内版本，确认签名有效且损坏包被拒绝。不能将测试密钥的验证记录当成正式更新附件验收。
+- 关闭更新偏好、切换标签与正常退出时保留用户选择和未保存内容。覆盖 TestAutomaticUpdatesRespectSavedPreference、TestUpdateSettings、TestShellUpdateButton、TestReleaseConfigUsesUgitgoIdentity 和退出保护。早于 v0.1.10 的版本不带该更新通道，首次需要手动安装。
+- 见 [尺寸记录](ugitgo-layout-review-CN.md)。TestProfessionalDesktopHeaderReference、TestProfessionalWorkspaceWideNativeGeometry、TestProfessionalHistoryReference、TestProfessionalChangesGroupPitch 对照主导航与工具栏。TestProfessionalManagerReferenceGeometry、TestProfessionalGitHubDesktopReference、TestProfessionalNewRepositoryFormDefaultsAndPicker 检查新建路径预览、初始化选项和克隆表单。保留 720 宽及长文本用例。

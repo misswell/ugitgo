@@ -46,7 +46,7 @@ func TestProfessionalCompactWorkspaceTreeAndGrid(t *testing.T) {
 	}
 	treeToggle := professionalButtonBounds(t, h.tester, "Hide directory tree")
 	tree, ok := h.tester.AccessByRole(ui.RoleRegion, tr("Directory tree"))
-	if !ok || tree.Offscreen || tree.Bounds.X < 48.5 || tree.Bounds.X > 49.5 || tree.Bounds.W < 199.5 || tree.Bounds.W > 200.5 {
+	if !ok || tree.Offscreen || tree.Bounds.X < 49.5 || tree.Bounds.X > 50.5 || tree.Bounds.W < 199.5 || tree.Bounds.W > 200.5 {
 		t.Fatalf("directory tree must begin after the rail and span 200px: found=%v bounds=%+v", ok, tree.Bounds)
 	}
 	// The path bar begins 20px after the tree's outer edge; its first

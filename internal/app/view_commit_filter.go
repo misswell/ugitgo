@@ -1020,16 +1020,16 @@ func (a *app) commitFilterModal() {
 		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeCommitFilter))
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title)).Style(s.Width(620), s.MaxWidth(s.Percent(92)),
-				s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(16), s.Background(s.Palette.Background),
+				s.MaxHeight(s.Percent(94)), s.Padding(20), s.Gap(16), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(a.closeCommitFilter))
 			panel.Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
+				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Box().Style(s.Width(34), s.Height(34), s.NoShrink(true), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 						ui.Icon(filterIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+					ui.Column().Style(s.Gap(4), s.Grow(1), s.MinWidth(0)).Children(func() {
 						ui.Text(tr(title)).Style(s.FontSize(19), s.FontWeight(s.Bold))
 						ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					})
@@ -1243,7 +1243,7 @@ func (a *app) commitFilterFooter() {
 		}
 		return a.commitQueryFor(a.filterTarget).loading
 	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 		saved := navButton("").Label(tr("Saved filters")).Tooltip(tr("Apply or keep filters you use often"))
 		saved.Style(s.Gap(6), s.Align(s.Center))
 		saved.Children(func() {
@@ -1255,16 +1255,18 @@ func (a *app) commitFilterFooter() {
 			navButton(tr(historyChangesLabel)).OnClick(handler(func() { a.openHistoryChanges(nil) }))
 		}
 		ui.Spacer().Style(s.Grow(1))
-		navButton(tr("Clear all")).Label(tr("Clear filters")).Tooltip(tr("Show every commit again")).
-			OnClick(handler(func() { a.clearCommitFilter(a.filterTarget) }))
-		apply := navPrimaryButton("").Label(tr("Search commits")).Tooltip(tr("Apply the filter")).
-			Disabled(liveBool(searching))
-		apply.Style(s.Gap(6), s.Align(s.Center))
-		apply.Children(func() {
-			ui.Icon(searchIcon).Style(s.FontSize(14))
-			ui.Text(tr("Apply")).Style(s.SingleLine(true))
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+			navButton(tr("Clear all")).Label(tr("Clear filters")).Tooltip(tr("Show every commit again")).
+				OnClick(handler(func() { a.clearCommitFilter(a.filterTarget) }))
+			apply := navPrimaryButton("").Label(tr("Search commits")).Tooltip(tr("Apply the filter")).
+				Disabled(liveBool(searching))
+			apply.Style(s.Gap(6), s.Align(s.Center))
+			apply.Children(func() {
+				ui.Icon(searchIcon).Style(s.FontSize(14))
+				ui.Text(tr("Apply")).Style(s.SingleLine(true))
+			})
+			apply.OnClick(handler(a.applyCommitFilter))
 		})
-		apply.OnClick(handler(a.applyCommitFilter))
 	})
 }
 

@@ -116,12 +116,13 @@ func TestProfessionalCommitBoxLayoutAndOptInPushControl(t *testing.T) {
 	}
 
 	avatar, ok := tt.Find("Ada")
-	if !ok || avatar.W < 24 || avatar.W > 32 || avatar.H < 24 || avatar.H > 32 {
+	if !ok || avatar.W < 24.5 || avatar.W > 25.5 || avatar.H < 24.5 || avatar.H > 25.5 {
 		t.Fatalf("commit author avatar = %+v found=%v: %q", avatar, ok, tt.Texts())
 	}
-	if avatar.Y < box.Y+professionalCommitOptionsHeight+professionalCommitMessageHeight-1 ||
-		avatar.Y+avatar.H > box.Y+professionalCommitOptionsHeight+professionalCommitMessageHeight+professionalCommitActionHeight+1 {
-		t.Fatalf("avatar %+v is outside the 46px action row in %+v", avatar, box)
+	actionsTop := box.Y + professionalCommitOptionsHeight + professionalCommitMessageHeight + professionalCommitActionGap
+	if avatar.Y < actionsTop-1 ||
+		avatar.Y+avatar.H > actionsTop+professionalCommitActionHeight+1 {
+		t.Fatalf("avatar %+v is outside the action row in %+v", avatar, box)
 	}
 
 	button := requireRect(t, tt, "Commit to main")
@@ -129,12 +130,22 @@ func TestProfessionalCommitBoxLayoutAndOptInPushControl(t *testing.T) {
 	if button.H < professionalCommitActionHeight-1 || button.H > professionalCommitActionHeight+1 {
 		t.Fatalf("commit button height = %v, want %v", button.H, professionalCommitActionHeight)
 	}
-	if button.Y < box.Y+professionalCommitOptionsHeight+professionalCommitMessageHeight-1 ||
-		button.Y+button.H > box.Y+professionalCommitOptionsHeight+professionalCommitMessageHeight+professionalCommitActionHeight+1 {
-		t.Fatalf("commit button %+v is outside the 46px action row in %+v", button, box)
+	if gap := button.Y - input.Y - input.H; gap < 9.5 || gap > 10.5 {
+		t.Fatalf("message-to-button gap = %v, want 10", gap)
 	}
-	if button.X <= avatar.X+avatar.W-1 || button.X+button.W < box.X+box.W-13 {
+	if button.Y < actionsTop-1 ||
+		button.Y+button.H > actionsTop+professionalCommitActionHeight+1 {
+		t.Fatalf("commit button %+v is outside the action row in %+v", button, box)
+	}
+	if gap := button.X - avatar.X - avatar.W; gap < 4.5 || gap > 5.5 {
+		t.Fatalf("avatar-to-button gap = %v, want 5", gap)
+	}
+	if input.X != box.X+10 || input.X+input.W != box.X+box.W-10 || button.X+button.W != box.X+box.W-10 {
 		t.Fatalf("commit button %+v does not fill the row after avatar %+v in %+v", button, avatar, box)
+	}
+	lastRow := requireRect(t, tt, "Last commit")
+	if lastRow.H != 44 || lastRow.Y != button.Y+button.H+professionalCommitLastGap {
+		t.Fatalf("last commit row %+v has wrong position or height after %+v", lastRow, button)
 	}
 	if !tt.HasText("Commit to main") {
 		t.Fatalf("commit button has no visible branch label: %q", tt.Texts())
@@ -148,20 +159,20 @@ func TestProfessionalCommitBoxLayoutAndOptInPushControl(t *testing.T) {
 		t.Fatalf("push checkbox = %+v found=%v, want unchecked and enabled", push, ok)
 	}
 	if push.Bounds.Y < box.Y || push.Bounds.Y+push.Bounds.H > box.Y+professionalCommitOptionsHeight+0.5 {
-		t.Fatalf("push checkbox %+v is outside the 35px options row in %+v", push.Bounds, box)
+		t.Fatalf("push checkbox %+v is outside the options row in %+v", push.Bounds, box)
 	}
 	amend, ok := tt.AccessByRole(ui.RoleCheckBox, "Amend commit")
 	if !ok || amend.Checked || amend.Disabled {
 		t.Fatalf("amend checkbox = %+v found=%v, want unchecked and enabled", amend, ok)
 	}
 	if amend.Bounds.Y < box.Y || amend.Bounds.Y+amend.Bounds.H > box.Y+professionalCommitOptionsHeight+0.5 {
-		t.Fatalf("amend checkbox %+v is outside the 35px options row in %+v", amend.Bounds, box)
+		t.Fatalf("amend checkbox %+v is outside the options row in %+v", amend.Bounds, box)
 	}
 	if !tt.HasText("Second commit") || !tt.HasText("ago") {
 		t.Fatalf("last commit time and summary are missing: %q", tt.Texts())
 	}
 	last, ok := tt.Find("Second commit")
-	if !ok || last.Y < box.Y+professionalCommitOptionsHeight+professionalCommitMessageHeight+professionalCommitActionHeight-1 ||
+	if !ok || last.Y < actionsTop+professionalCommitActionHeight-1 ||
 		last.Y+last.H > box.Y+professionalCommitBoxMaxHeight+0.5 {
 		t.Fatalf("last commit %+v is outside the 44px row in %+v", last, box)
 	}
@@ -169,7 +180,7 @@ func TestProfessionalCommitBoxLayoutAndOptInPushControl(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing safe undo entry: %q", tt.Texts())
 	}
-	if undo.Bounds.Y < box.Y+professionalCommitOptionsHeight+professionalCommitMessageHeight+professionalCommitActionHeight-1 ||
+	if undo.Bounds.Y < actionsTop+professionalCommitActionHeight-1 ||
 		undo.Bounds.Y+undo.Bounds.H > box.Y+professionalCommitBoxMaxHeight+0.5 {
 		t.Fatalf("undo button %+v is outside the 44px last-commit row in %+v", undo.Bounds, box)
 	}

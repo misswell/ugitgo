@@ -10,10 +10,16 @@ import (
 )
 
 const (
-	professionalCommitBoxMaxHeight  float32 = 225
-	professionalCommitOptionsHeight float32 = 35
+	professionalCommitBoxMaxHeight  float32 = 224
+	professionalCommitShortHeight   float32 = 134
+	professionalCommitShortAction   float32 = 32
+	professionalCommitShortLast     float32 = 28
+	professionalCommitOptionsHeight float32 = 34
 	professionalCommitMessageHeight float32 = 100
-	professionalCommitActionHeight  float32 = 46
+	professionalCommitActionHeight  float32 = 25
+	professionalCommitActionGap     float32 = 10
+	professionalCommitLastGap       float32 = 11
+	professionalCommitShortGap      float32 = 4
 	professionalCommitLastHeight    float32 = 44
 )
 
@@ -42,6 +48,10 @@ func professionalCommitDraftFields(text string) (summary, body string) {
 // scan and amend confirmation, and only its own submit may hand a successful
 // commit to the existing safe push flow.
 func (a *app) professionalCommitBox() {
+	a.professionalCommitBoxLayout(func() bool { return false })
+}
+
+func (a *app) professionalCommitBoxLayout(compact func() bool) {
 	a.syncCommitTemplateDraft()
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		if a.syncCommitTemplateDraft() {
@@ -73,16 +83,43 @@ func (a *app) professionalCommitBox() {
 			a.commitSummary, a.commitBody = lastSummary, lastBody
 		},
 	)
-	ui.Column().Style(s.Width(s.Fill), s.Height(professionalCommitBoxMaxHeight),
-		s.MinWidth(0), s.MinHeight(professionalCommitBoxMaxHeight),
-		s.MaxHeight(professionalCommitBoxMaxHeight), s.NoShrink(true),
+	// Reserve a full text line and the expand button even when the
+	// translated options wrap. With ordinary fonts the short box is 134 DIP.
+	optionsHeight := ui.NewSignal(float32(0))
+	boxHeight := func() float32 {
+		if compact() {
+			return max(professionalCommitShortHeight, optionsHeight.Get()+32+professionalCommitShortGap+professionalCommitShortAction+professionalCommitShortLast)
+		}
+		return professionalCommitBoxMaxHeight
+	}
+	actionHeight := func() float32 {
+		if compact() {
+			return professionalCommitShortAction
+		}
+		return professionalCommitActionHeight
+	}
+	lastHeight := func() float32 {
+		if compact() {
+			return professionalCommitShortLast
+		}
+		return professionalCommitLastHeight
+	}
+	avatarSize := func() float32 {
+		if compact() {
+			return 28
+		}
+		return 25
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(boxHeight), s.MinWidth(0), s.NoShrink(true),
 		s.Background(s.Palette.Background)).Children(func() {
 		// Keep each checkbox with its label. When the pane is too narrow
 		// for both, take the extra line from the editor, not the file list.
 		options := ui.Row().Style(s.Width(s.Fill), s.MinHeight(professionalCommitOptionsHeight),
-			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Wrap(true), s.GapX(12), s.GapY(5), s.Padding(5, 12))
+			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Wrap(true), s.GapX(12), s.GapY(5), s.Padding(5, 10))
 		optionsSize := options.Size()
-		options.Style(s.When(func() bool { return optionsSize.Get().Width < 180 }, s.Padding(5, 6)))
+		ui.Watch(func() float32 { return optionsSize.Get().Height }, func(height, _ float32) { optionsHeight.Set(height) })
+		options.Style(s.AlignContent(s.Center), s.When(func() bool { return optionsSize.Get().Width < 180 }, s.Padding(5, 6)),
+			s.When(compact, s.MinHeight(28), s.GapX(8), s.GapY(2), s.Padding(2, 6)))
 		options.Children(func() {
 			push := ui.Checkbox(bindFunc(
 				func() bool { return a.professionalPush && a.professionalPushAvailable() },
@@ -109,7 +146,7 @@ func (a *app) professionalCommitBox() {
 			})).Tooltip(tr("Amend the latest commit"))
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MaxHeight(professionalCommitMessageHeight),
-			s.MinHeight(0), s.MinWidth(0), s.Padding(0, 12)).Children(func() {
+			s.MinHeight(0), s.MinWidth(0), s.Padding(0, 10), s.When(compact, s.Padding(0, 8))).Children(func() {
 			ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 				field := textArea(message)
 				fieldSize := field.Element.Size()
@@ -122,22 +159,21 @@ func (a *app) professionalCommitBox() {
 				field.Disabled(busy)
 				recordedField(field.Element).Label(tr("Commit message")).Tooltip(live(func() string {
 					return trf("Commits on '%s'", a.professionalBranchLabel())
-				})).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(6, 36, 6, 10))
+				})).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(6, 36, 6, 10), s.When(compact, s.Padding(4, 32, 4, 8)))
 				expand := flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 4,
 					a.professionalCommitLocked, a.openProfessionalCommitForm)
-				expand.Style(s.Position(s.Absolute), s.Top(6), s.Right(6), s.Width(26), s.Height(26),
+				expand.Style(s.Position(s.Absolute), s.Top(6), s.Right(6), s.Width(26), s.Height(26), s.When(compact, s.Top(3), s.Right(3)),
 					s.Align(s.Center), s.Justify(s.Center))
 			})
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Height(professionalCommitActionHeight),
-			s.MinHeight(professionalCommitActionHeight), s.MaxHeight(professionalCommitActionHeight),
-			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(0, 12)).Children(func() {
-			ui.Box().Style(s.Width(28), s.Height(28), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(actionHeight), s.Margin(professionalCommitActionGap, 0, 0, 0), s.When(compact, s.Margin(professionalCommitShortGap, 0, 0, 0)),
+			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(5), s.Padding(0, 10), s.When(compact, s.Padding(0, 8), s.Gap(4))).Children(func() {
+			ui.Box().Style(s.Width(avatarSize), s.Height(avatarSize), s.NoShrink(true)).Children(func() {
 				ui.DynamicOn(live(func() professionalCommitAuthor {
 					name, email := a.professionalCommitAuthor()
 					return professionalCommitAuthor{name: name, email: email}
 				}), func(author professionalCommitAuthor) {
-					a.authorAvatar(repository.Commit{AuthorName: author.name, AuthorEmail: author.email}, 28)
+					a.authorAvatarSized(repository.Commit{AuthorName: author.name, AuthorEmail: author.email}, avatarSize)
 				})
 			})
 			commitText := func() string {
@@ -164,16 +200,14 @@ func (a *app) professionalCommitBox() {
 				return hint
 			})).Disabled(liveBool(func() bool { return !a.professionalCanCommit() })).
 				OnClick(handler(a.submitProfessionalCommit))
-			commit.Style(s.Grow(1), s.MinWidth(0), s.Height(professionalCommitActionHeight),
-				s.MinHeight(professionalCommitActionHeight), s.MaxHeight(professionalCommitActionHeight),
+			commit.Style(s.Grow(1), s.MinWidth(0), s.Height(actionHeight), s.MinHeight(actionHeight), s.MaxHeight(actionHeight),
 				s.Padding(4, horizontalPadding), s.Align(s.Center), s.Justify(s.Center))
 			commit.Children(func() {
 				ui.Text(live(commitText)).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextAlign(s.Center))
 			})
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Height(professionalCommitLastHeight),
-			s.MinHeight(professionalCommitLastHeight), s.MaxHeight(professionalCommitLastHeight),
-			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(0, 12)).Children(func() {
+		ui.Row().Label(tr("Last commit")).Style(s.Width(s.Fill), s.Height(lastHeight), s.Margin(professionalCommitLastGap, 0, 0, 0),
+			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(0, 10), s.When(compact, s.Margin(0, 0, 0, 0), s.Padding(0, 8), s.Gap(4))).Children(func() {
 			ui.Text(live(func() string {
 				commit, ok := a.professionalHeadCommit()
 				if !ok {

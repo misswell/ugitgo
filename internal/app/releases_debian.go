@@ -36,8 +36,8 @@ func runningDebianPackage() bool {
 	return err == nil && filepath.ToSlash(resolved) == debianExecutable
 }
 
-func usePackageUpdates(nativeEnabled bool) bool {
-	return runtime.GOOS == "linux" && !mygo.IsDev() && (runningDebianPackage() || !nativeEnabled)
+func usePackageUpdates() bool {
+	return runtime.GOOS == "linux" && !mygo.IsDev() && runningDebianPackage()
 }
 
 func debianInstallerAvailable() bool {

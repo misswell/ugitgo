@@ -138,19 +138,7 @@ func cornerRadius(radius float32) s.Attr {
 // themes: a light edge on one side and a dark one on the other. Other themes
 // get nothing.
 func classicBevel(raised bool) s.Attr {
-	return themed(func(t *ui.Theme) s.Attr {
-		if !currentChrome().bevel {
-			return s.Of()
-		}
-		highlight, shadow := s.Hex("#ffffff"), t.Border
-		if t.Dark {
-			highlight, shadow = t.Border, s.Hex("#14171b")
-		}
-		if !raised {
-			highlight, shadow = shadow, highlight
-		}
-		return s.Of(s.Shadow(s.BoxShadow{Inset: true, X: 1, Y: 1, Color: highlight}, s.BoxShadow{Inset: true, X: -1, Y: -1, Color: shadow}))
-	})
+	return themed(func(t *ui.Theme) s.Attr { return classicBevelFor(t, raised) })
 }
 
 // classicBevelFor is classicBevel for a control whose edge changes while the
@@ -162,6 +150,10 @@ func classicBevelFor(t *ui.Theme, raised bool) s.Attr {
 	highlight, shadow := s.Hex("#ffffff"), t.Border
 	if t.Dark {
 		highlight, shadow = t.Border, s.Hex("#14171b")
+		if !classicDesktop(t) {
+			// Avoid a second hard outline on every dark toolbar button.
+			highlight, shadow = t.Surface.Mix(t.Border, 0.6), t.Background.Mix(black, 0.18)
+		}
 	}
 	if !raised {
 		highlight, shadow = shadow, highlight
@@ -180,6 +172,9 @@ func classicFrame() s.Attr {
 		// The edge is a little stronger than a panel's, so it shows on a hovered
 		// card too, and lights up under the pointer.
 		edge := t.Border.Mix(t.Text, 0.2)
+		if t.Dark && !classicDesktop(t) {
+			edge = t.Border.Mix(t.Text, 0.11)
+		}
 		// One face for every framed button, so a bar of them is not part light
 		// and part dark depending on which helper made each.
 		return s.Of(s.Background(t.Surface), s.TextColor(readableOnFace(t.Surface)), s.BorderWidth(1), s.BorderColor(edge), s.Hover(s.BorderColor(t.Accent)),

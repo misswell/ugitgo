@@ -12,7 +12,7 @@ func (a *app) professionalBranchManagerModal() {
 	closePanel := func() { a.branchManager = nil }
 	a.actionDialog(func() bool { return a.branchManager != nil }, 1140, "Manage branches", closePanel, func(panel, _ ui.Element) {
 		m := a.branchManager
-		panel.Style(s.Height(630), s.MinWidth(0), s.Gap(10), s.Padding(16))
+		panel.Style(s.Height(630), s.MinWidth(0), s.Gap(8), s.Padding(16))
 		a.dialogHeader(branchIcon, tr("Manage branches"), func() string {
 			return trf("Active branches have a commit in the last %d days.", branchStaleDays)
 		}, "Close branch manager", closePanel)
@@ -51,7 +51,7 @@ func (a *app) professionalBranchManagerModal() {
 			key.Get()
 			return m.list(a)
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			for _, remote := range []bool{false, true} {
 				label := "Local branches"
 				if remote {
@@ -70,7 +70,7 @@ func (a *app) professionalBranchManagerModal() {
 			field := searchField(bind(&m.query)).Placeholder(tr("Search branches"))
 			recordedField(field.Element).Label(tr("Search branches")).AutoFocus().Style(s.Width(280), s.MinWidth(120), s.Shrink(1))
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 			for index, label := range []string{"All", "Active", "Inactive"} {
 				text := func() string { return fmt.Sprintf("%s (%d)", tr(label), list.Get().counts[index]) }
 				active := liveBool(func() bool { return m.activity == index })
@@ -91,11 +91,11 @@ func (a *app) professionalBranchManagerModal() {
 		})
 		columns := []ui.TableColumn{
 			{ID: "select", Width: 40, Fixed: true, Align: s.Center},
-			{ID: "branch", Title: tr("Branch"), Width: 204},
-			{ID: "tracking", Title: tr("Tracking"), Width: 168},
-			{ID: "subject", Title: tr("Latest commit"), MinWidth: 180},
+			{ID: "branch", Title: tr("Branch"), MinWidth: 100},
+			{ID: "tracking", Title: tr("Tracking"), MinWidth: 92},
+			{ID: "subject", Title: tr("Latest commit"), MinWidth: 104},
 			{ID: "time", Title: tr("Time"), Width: 154},
-			{ID: "author", Title: tr("Author"), Width: 132},
+			{ID: "author", Title: tr("Author"), Width: 108},
 			{ID: "actions", Title: tr("Actions"), Width: 86, Align: s.Center},
 		}
 		ui.Table(func() []managedBranch { return list.Get().rows }, func(row managedBranch) managedBranch { return row },
@@ -115,7 +115,7 @@ func (a *app) professionalBranchManagerModal() {
 			}
 			return counts
 		}))
-		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			all := bindFunc(func() bool {
 				counts := selection.Get()
 				return counts[0] > 0 && counts[0] == counts[1]
@@ -148,7 +148,7 @@ func (m *professionalBranchManager) cell(a *app, row managedBranch, col int) {
 		if value == "" {
 			value = "—"
 		}
-		ui.Text(value).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).Tooltip(value)
+		ui.Text(value).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1)).Tooltip(value)
 	}
 	switch col {
 	case 0:
@@ -161,7 +161,7 @@ func (m *professionalBranchManager) cell(a *app, row managedBranch, col int) {
 			Disabled(liveBool(func() bool { return row.protected || !m.valid(a) }))
 	case 1:
 		if row.current {
-			ui.Icon(menuCheckIcon).Label(tr("Current branch")).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+			ui.Icon(menuCheckIcon).Label(tr("Current branch")).Style(s.FontSize(14), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 		}
 		text(row.ref)
 	case 2:

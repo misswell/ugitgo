@@ -122,7 +122,7 @@ func TestProfessionalHomeCompactEntriesAndRecentViews(t *testing.T) {
 	}
 	redraw()
 	tt.Frame()
-	if _, found := tt.Find("New local repository"); !found {
+	if _, found := tt.AccessByRole(ui.RoleTextField, "Name"); !found {
 		t.Fatal("New repository did not open the local creation panel")
 	}
 	if err := tt.Click("Open"); err != nil {
@@ -130,7 +130,7 @@ func TestProfessionalHomeCompactEntriesAndRecentViews(t *testing.T) {
 	}
 	redraw()
 	tt.Frame()
-	if tt.HasText("New local repository") {
+	if _, found := tt.AccessByRole(ui.RoleTextField, "Name"); found {
 		t.Fatalf("Open repository did not leave the creation panel: texts=%q", tt.Texts())
 	}
 	if err := tt.Click("Open…"); err != nil {
@@ -139,7 +139,7 @@ func TestProfessionalHomeCompactEntriesAndRecentViews(t *testing.T) {
 	redraw()
 	tt.Frame()
 	finishFrames(tt)
-	if tt.HasText("New local repository") || !tt.Focused("Folder path") {
+	if _, found := tt.AccessByRole(ui.RoleTextField, "Name"); found || !tt.Focused("Folder path") {
 		t.Fatalf("Open… did not return to the path field: texts=%q", tt.Texts())
 	}
 

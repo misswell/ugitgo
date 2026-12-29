@@ -13,9 +13,10 @@ import (
 const (
 	professionalChangesToolbarHeight float32 = 35
 	professionalDefaultGroupHeight   float32 = 32
-	professionalCommitBoxHeight      float32 = 225
-	professionalCommitBoxMinHeight   float32 = 225
+	professionalCommitBoxHeight      float32 = 224
+	professionalCommitBoxMinHeight   float32 = 224
 	professionalStashEntryHeight     float32 = 30
+	professionalStashMetadataWidth   float32 = 252
 	professionalDiffWidthDefault     float32 = 487
 )
 
@@ -50,15 +51,44 @@ func (a *app) professionalChangesView() {
 			return a.snapshot.OperationState != nil && (!a.mergeInProgress() || !hasConflictedFiles(a.snapshot.Files) ||
 				normalizeConflictActionStyle(a.settings.ConflictActionStyle) == conflictActionStyleGuided)
 		}), a.operationContextView)
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			a.professionalChangesBody(window)
-			a.professionalStashEntry()
+		// Measure the room below the toolbar and filters. The toolbar alone
+		// takes two rows in a narrow lane. Keep the same editor mounted while
+		// resizing so a draft, selection and template ownership survive.
+		area := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0))
+		room := area.Size()
+		compact := live(func() bool {
+			height := room.Get().Height
+			return height > 0 && height < professionalCommitBoxHeight+professionalStashEntryHeight+2*a.professionalSectionMinimum(room.Get().Width)+changeDividerHeight
 		})
-		ui.Show(live(a.canMutateGitWorkspace), func() {
-			ui.Column().Label(tr("Commit area")).Style(s.Width(s.Fill), s.Height(professionalCommitBoxHeight),
-				s.Shrink(1), s.MinHeight(professionalCommitBoxMinHeight), s.Justify(s.End)).Children(func() {
-				a.identityWarningView()
-				a.commitBox()
+		area.Children(func() {
+			viewport := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0))
+			size := viewport.Size()
+			minimum := live(func() float32 {
+				if len(a.mergeRows) > 0 && a.mergeInProgress() {
+					// Three lists and a status row that can wrap.
+					return 3*a.professionalSectionMinimum(0) + 64 + 2*changeDividerHeight
+				}
+				return 2*a.professionalSectionMinimum(size.Get().Width) + changeDividerHeight
+			})
+			// Lay the split out in the current viewport. Feeding its last
+			// measured height back into the child puts the grip a frame behind
+			// when the toolbar reflows. Scroll only if the rows cannot fit.
+			short := func() bool {
+				height := size.Get().Height
+				return height > 0 && height < minimum()
+			}
+			viewport.Style(s.When(short, s.Overflow(s.Scroll))).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.NoShrink(true), s.MinHeight(minimum)).
+					Children(func() { a.professionalChangesBody(window) })
+			})
+			a.professionalStashEntry()
+			ui.Show(live(a.canMutateGitWorkspace), func() {
+				ui.Show(live(func() bool { return a.identity.warning.kind != identityFine }), func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(96), s.Overflow(s.Scroll)).Children(a.identityWarningView)
+				})
+				ui.Column().Label(tr("Commit area")).Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+					a.professionalCommitBoxLayout(compact)
+				})
 			})
 		})
 	})
@@ -67,22 +97,29 @@ func (a *app) professionalChangesView() {
 func (a *app) professionalChangesToolbar() {
 	busy := live(func() bool { return a.actionBusy || a.session == nil })
 	toolbar := ui.Row().Label(tr("Changes toolbar")).Style(s.Width(s.Fill), s.Height(professionalChangesToolbarHeight),
-		s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(6), s.Padding(0, 8),
+		s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(4), s.Padding(0, 8),
 		s.Background(s.Palette.Background))
 	size := toolbar.Size()
 	wide := func() bool { return size.Get().Width >= 980 }
 	// Keep the search field mounted while dragging the divider. On narrow
 	// panes the trailing actions move below it, leaving room for both arrows.
-	stacked := func() bool { return size.Get().Width < 270 }
+	stacked := func() bool {
+		width := size.Get().Width
+		return width > 0 && width < 270
+	}
 	compact := live(func() bool {
 		width := size.Get().Width
 		return width < 360 || width < 380 && strings.TrimSpace(a.fileSearch) != ""
 	})
-	toolbar.Style(s.When(compact, s.Gap(3), s.Padding(0, 4)),
+	toolbar.Style(s.When(compact, s.Padding(0, 4)),
 		s.When(stacked, s.Height(2*professionalChangesToolbarHeight), s.Padding(0, 4, professionalChangesToolbarHeight, 4)))
 	toolbar.Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true), s.When(wide, s.Width(s.Percent(47)))).Children(func() {
-			ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true), s.When(wide, s.Width(s.Percent(47)))).Children(func() {
+			// With both search arrows visible at 160 DIP, give the decorative
+			// icon's width to the query, keeping the native input mounted.
+			ui.Show(live(func() bool { return size.Get().Width >= 180 || strings.TrimSpace(a.fileSearch) == "" }), func() {
+				ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			})
 			// Search navigation takes the title's space when the localized
 			// label would push the final collapse control outside the pane.
 			ui.Show(live(func() bool {
@@ -107,23 +144,35 @@ func (a *app) professionalChangesToolbar() {
 					return trf("%d changed files", count())
 				}))
 			})
-			a.fileMutationIndicator()
-			ui.Show(func() bool { return size.Get().Width >= 520 }, a.professionalChangeSortButton)
+			ui.Show(live(func() bool { return a.fileMutation.phase != fileMutationIdle }), func() {
+				ui.Row().Style(s.MinWidth(0), s.When(func() bool { return size.Get().Width < 640 }, s.MaxWidth(16), s.Overflow(s.Clip))).Children(a.fileMutationIndicator)
+			})
+			// Sorting is only applied to professional Git rows. Do not expose a
+			// control that silently has no effect in a jj repository.
+			ui.Show(live(func() bool { return size.Get().Width >= 520 && !a.jjMode() }), a.professionalChangeSortButton)
 		})
 		ui.Show(wide, func() {
-			flatToggleIconButton("Show files as a flat list", "Show every full file path", diffUnifiedIcon, 14, 5,
-				func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false })
-			flatToggleIconButton("Show files as tree", "Group files by directory", folderIcon, 14, 5,
-				func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true })
+			ui.Spacer()
+			ui.Row().Style(s.Position(s.Absolute), s.Left(func() float32 { return (size.Get().Width - 100) / 2 }),
+				s.Top(5), s.Width(100), s.Height(25), s.Gap(0)).Children(func() {
+				flatToggleIconButton("Show files as a flat list", "Show every full file path", diffUnifiedIcon, 14, 5,
+					func() bool { return !a.fileTreeMode }, func() { a.fileTreeMode = false }).Style(s.Width(50), s.Height(25), s.Align(s.Center), s.Justify(s.Center))
+				flatToggleIconButton("Show files as tree", "Group files by directory", folderIcon, 14, 5,
+					func() bool { return a.fileTreeMode }, func() { a.fileTreeMode = true }).Style(s.Width(50), s.Height(25), s.Align(s.Center), s.Justify(s.Center))
+			})
 		})
 		field := searchField(bind(&a.fileSearch))
-		field.Placeholder(tr("Search files"))
+		fitSearchHint(field, tr("Search files"))
 		a.sectionSearch[sectionChanges] = recordedField(field.Element).Label(tr("Search files")).
 			Style(s.Width(190), s.MinWidth(80), s.Shrink(1), s.When(stacked, s.MinWidth(72), s.Grow(1)))
 		a.searchNavigationButtons(live(func() bool { return strings.TrimSpace(a.fileSearch) != "" }))
-		ui.Row().Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(6),
-			s.MinWidth(3*iconButtonWidth+iconButtonGap+6),
-			s.When(compact, s.Gap(3)),
+		// Six commands plus More and Collapse. At reference width the
+		// search and filter stay next to this group instead of a wide spacer.
+		const wideActions = 8*iconButtonWidth + 6*iconButtonGap + 8
+		ui.Row().Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(8),
+			s.MinWidth(3*iconButtonWidth+iconButtonGap+8),
+			s.When(wide, s.Grow(0), s.Basis(wideActions), s.NoShrink(true)),
+			s.When(compact, s.Gap(4), s.MinWidth(3*iconButtonWidth+iconButtonGap+4)),
 			s.When(stacked, s.Position(s.Absolute), s.Left(4), s.Right(4), s.Bottom(0), s.Height(professionalChangesToolbarHeight)),
 		).Children(func() {
 			a.changesFilterPopover()
@@ -235,9 +284,9 @@ func (a *app) professionalStashOverlay() {
 	}
 	ui.Column().Role(ui.RoleRegion).Label(tr("Stashed Changes")).
 		Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(s.Palette.Background)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true), s.Align(s.Center), s.Gap(6), s.Padding(0, 8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(32), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(0, 8)).Children(func() {
 			ui.Icon(stashIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-			ui.Text(tr("Stashed Changes")).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(tr("Stashed Changes")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			ui.Show(live(func() bool { return len(a.snapshot.Stashes) > 0 }), func() {
 				pillBadge(live(func() string { return fmt.Sprint(len(a.snapshot.Stashes)) }))
 			})
@@ -251,9 +300,9 @@ func (a *app) professionalStashOverlay() {
 }
 
 func (a *app) professionalStashListPane() {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(4, 6)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Text(tr("Stashes")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(4, 8), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+			ui.Text(tr("Stashes")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.Ellipsis("…"))
 			a.stashSelectionModeButton()
 			listRefreshButton(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
 		})
@@ -289,7 +338,17 @@ func (a *app) professionalStashListPane() {
 					}
 					return stashes
 				}, func(stash repository.Stash) repository.Stash { return stash }, a.stashListRow)
+				// The parent hash and local time wrap below the subject in a
+				// narrow drawer. Keep a fixed row pitch across hover and selection.
 				list.RowHeight(54)
+				size := list.Element.Size()
+				ui.Watch(func() bool { return size.Get().Width < professionalStashMetadataWidth }, func(narrow, _ bool) {
+					if narrow {
+						list.RowHeight(72)
+					} else {
+						list.RowHeight(54)
+					}
+				})
 				list.Style(s.Grow(1), s.MinHeight(0))
 			})
 		})
@@ -297,7 +356,7 @@ func (a *app) professionalStashListPane() {
 }
 
 func (a *app) professionalStashDetailPane() {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(4, 6)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(4, 8), s.Gap(4)).Children(func() {
 		a.stashDetailContent("No stash selected")
 	})
 }
@@ -445,6 +504,21 @@ func (a *app) professionalPendingMoveButton(fromPending bool, count func() int) 
 	})
 }
 
+const (
+	professionalSectionTitleHeight  float32 = 30
+	professionalStackedHeaderHeight float32 = 56
+)
+
+func professionalChangeHeaderStacked(width float32) bool { return width > 0 && width < 200 }
+
+func (a *app) professionalSectionMinimum(width float32) float32 {
+	title := professionalSectionTitleHeight
+	if professionalChangeHeaderStacked(width) {
+		title = professionalStackedHeaderHeight
+	}
+	return title + changeSectionGap + a.changeListRowHeight() + 2
+}
+
 func (a *app) professionalChangesSplit(window *ui.Context, work func()) {
 	host := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 	size := host.Size()
@@ -456,15 +530,15 @@ func (a *app) professionalChangesSplit(window *ui.Context, work func()) {
 			}
 		})
 		type fit struct {
-			height  float32
-			changes int
-			staged  int
+			height, width, row float32
+			changes            int
+			staged             int
 		}
 		ui.Watch(live(func() fit {
-			return fit{size.Get().Height, len(a.changesRows), len(a.stagedRows)}
+			return fit{size.Get().Height, size.Get().Width, a.changeListRowHeight(), len(a.changesRows), len(a.stagedRows)}
 		}), func(now, _ fit) {
 			theme := ui.Untrack(window.Theme)
-			row := a.listRowHeight()
+			row := now.row
 			topMin := changeHeaderHeight
 			if now.changes > 0 {
 				topMin = changeSectionHeight(theme, 1, 1, true, row)
@@ -480,6 +554,19 @@ func (a *app) professionalChangesSplit(window *ui.Context, work func()) {
 				}
 			}
 			if limit, known := changeTopLimit(theme, now.height, now.staged, row); known {
+				minimum := a.professionalSectionMinimum(now.width)
+				if now.height < 2*minimum+professionalDefaultGroupHeight+changeDividerHeight {
+					// The usual Default-group offset would take space from
+					// the only visible file in the lower list.
+					topMin = min(minimum, (now.height-changeDividerHeight)/2)
+					limit = now.height - topMin - changeDividerHeight
+					if a.changesTopAuto {
+						next = (now.height - changeDividerHeight) / 2
+					}
+				} else if professionalChangeHeaderStacked(now.width) {
+					topMin = minimum
+					limit = now.height - minimum - changeDividerHeight
+				}
 				limit = max(limit, topMin)
 				next = min(max(next, topMin), limit)
 			}
@@ -497,17 +584,19 @@ func (a *app) professionalChangesSplit(window *ui.Context, work func()) {
 }
 
 func (a *app) professionalStashEntry() {
-	navButtonBase().Label(tr("Stashed Changes")).Tooltip(live(func() string {
+	entry := navButtonBase()
+	size := entry.Size()
+	entry.Label(tr("Stashed Changes")).Tooltip(live(func() string {
 		if a.professionalChangesStashOpen {
 			return tr("Return to diff")
 		}
 		return tr("Open stashed changes")
 	})).
 		Style(s.Width(s.Fill), s.Height(professionalStashEntryHeight), s.NoShrink(true), s.Align(s.Center), s.Gap(8),
-			s.Padding(0, 8), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.SurfaceHover))).
+			s.Padding(0, 12), s.When(func() bool { return size.Get().Width < 240 }, s.Padding(0, 6), s.Gap(4)), s.Justify(s.Start), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		OnClick(handler(a.toggleProfessionalChangesStash)).Children(func() {
 		ui.Icon(stashIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-		ui.Text(tr("Stashed Changes")).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+		ui.Text(tr("Stashed Changes")).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.Ellipsis("…")).Tooltip(tr("Stashed Changes"))
 		ui.Show(live(func() bool { return len(a.snapshot.Stashes) > 0 }), func() {
 			pillBadge(live(func() string { return fmt.Sprint(len(a.snapshot.Stashes)) }))
 		})

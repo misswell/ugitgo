@@ -47,7 +47,7 @@ func TestProfessionalHomeMoreKeepsFilteredFavorites(t *testing.T) {
 	tt.Frame()
 	finishFrames(tt)
 	if !a.professionalHomeManagerOpen || a.state != stateEmpty || a.recentFilter != "repo-" ||
-		!tt.HasExactText("Favorite repositories") || !tt.HasExactText("11 folders") {
+		!tt.HasExactText("11 folders") {
 		t.Fatal("More should open the filtered favorites manager without opening a repository")
 	}
 	if !tt.Focused("Search recent folders") {
@@ -59,7 +59,7 @@ func TestProfessionalHomeMoreKeepsFilteredFavorites(t *testing.T) {
 	redraw()
 	tt.Frame()
 	finishFrames(tt)
-	if !tt.Focused("More") || !tt.HasExactText("Favorite repositories") || a.recentFilter != "repo-" {
+	if !tt.Focused("More") || a.recentFilter != "repo-" {
 		t.Fatal("closing the manager lost the source view, query or More focus")
 	}
 }

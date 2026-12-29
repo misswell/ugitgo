@@ -648,7 +648,7 @@ func (a *app) fileHistoryDrawer(overlayTopInset s.Attr) {
 // fileHistoryPanel is the drawer's contents: its header, then the three
 // columns.
 func (a *app) fileHistoryPanel() {
-	islandCard(ui.Column().Style(s.Gap(5), s.Padding(10, 12), s.NoShrink(true))).Children(func() {
+	islandCard(ui.Column().Style(s.Gap(8), s.Padding(8, 12), s.NoShrink(true))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.DynamicOn(liveBool(func() bool { return a.fileHistoryWidth >= fileHistoryMaxWidth }), func(maximized bool) {
 				if maximized {
@@ -658,7 +658,7 @@ func (a *app) fileHistoryPanel() {
 				iconButton("Maximize file history", "Give the drawer the whole width", widenIcon, nil, a.toggleFileHistoryMaximized)
 			})
 			ui.Icon(historyIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("File history")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1))
+			ui.Text(tr("File history")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			ui.DynamicOn(live(func() string {
 				n := len(a.fileHistoryCommits)
 				switch {
@@ -677,10 +677,10 @@ func (a *app) fileHistoryPanel() {
 		})
 		services := currentServices()
 		ui.DynamicOn(live(func() string { return a.fileHistoryPath }), func(path string) {
-			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 				fileTypeMark(path, 13, func() bool { return false })
 				ui.Text(path).Selectable().Tooltip(path).
-					Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
+					Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 				flatIconButton("Copy file path", "Copy the file path", copyIcon, 14, 3, nil,
 					func() { a.notifyCopied(services, "relative path", path) })
 			})
@@ -706,10 +706,12 @@ func (a *app) fileHistoryCommitsView() {
 		return commits
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-			ui.Icon(commitIcon).Style(s.FontSize(13), muted)
-			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold))
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(8))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
+				ui.Icon(commitIcon).Style(s.FontSize(13), muted)
+				ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+			})
 			// Once some commits are listed, more being read shows as a small
 			// spinner here, never over the rows.
 			ui.Show(liveBool(func() bool {
@@ -718,8 +720,10 @@ func (a *app) fileHistoryCommitsView() {
 				ui.Spinner().Label(tr("Loading older commits")).Tooltip(tr("Loading older commits…"))
 			})
 			ui.Spacer().Style(s.Grow(1))
-			a.fileHistoryFinderButton()
-			paneCollapseButton(&a.fileHistoryCommitsCollapsed, "Collapse file history commits")
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+				a.fileHistoryFinderButton()
+				paneCollapseButton(&a.fileHistoryCommitsCollapsed, "Collapse file history commits")
+			})
 		})
 		ui.Watch(uiRevision().Get, func(_, _ int) {
 			a.fileHistoryRows = a.fileHistoryVisibleCommits()
@@ -791,10 +795,10 @@ func (a *app) fileHistoryCommitRow(commit repository.Commit, row ui.ListRow) {
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		a.authorAvatarSized(commit, a.avatarSize)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(commit.Subject).Style(s.SingleLine(true))
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Text(commit.ShortHash).Style(secondary)
-				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0))
+			ui.Text(commit.Subject).Style(s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…")).Tooltip(commit.Subject)
+			ui.Row().Style(s.Gap(4), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.NoShrink(true))
+				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…")).Tooltip(commit.AuthorName)
 				if commit.UnixTimestamp != 0 {
 					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))
 				}
@@ -885,17 +889,21 @@ func (a *app) fileHistoryFilesView() {
 		return files
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-			ui.Icon(folderIcon).Style(s.FontSize(13), muted)
-			ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.MinWidth(0))
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(8))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Grow(1), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
+				ui.Icon(folderIcon).Style(s.FontSize(13), muted)
+				ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+			})
 			ui.DynamicOn(live(func() string { commit, _ := selected(); return commit.ShortHash }), func(hash string) {
 				if hash != "" {
 					pillBadge(hash)
 				}
 			})
-			a.fileHistoryFilesFinderButton()
-			paneCollapseButton(&a.fileHistoryFilesCollapsed, "Collapse changed files")
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+				a.fileHistoryFilesFinderButton()
+				paneCollapseButton(&a.fileHistoryFilesCollapsed, "Collapse changed files")
+			})
 		})
 		ui.Watch(uiRevision().Get, func(_, _ int) {
 			a.fileHistoryFileRows = a.fileHistoryVisibleFiles()
@@ -963,11 +971,12 @@ func (a *app) fileHistoryFileListRow(file repository.CommitFile, row ui.ListRow)
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(6, 8))
 	element.Children(func() {
 		fileTypeMark(file.Path, 13, row.Selected)
-		ui.Text(file.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
+		ui.Text(file.Path).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(file.Path)
 		if file.PreviousPath != "" {
-			ui.Text("← "+file.PreviousPath).Style(smallText(1), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
-				return s.TextColor(secondaryRowColor(t, row))
-			}))
+			ui.Text("← "+file.PreviousPath).Style(smallText(1), s.SingleLine(true), s.MinWidth(0),
+				s.MaxWidth(s.Percent(38)), s.Ellipsis("…"), themed(func(t *ui.Theme) s.Attr {
+					return s.TextColor(secondaryRowColor(t, row))
+				})).Tooltip(file.PreviousPath)
 		}
 		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
 			if row.Selected() {
@@ -994,10 +1003,10 @@ func (a *app) fileHistoryFileListRow(file repository.CommitFile, row ui.ListRow)
 // fileHistoryDiffView is the third column: the diff of the chosen file in the
 // chosen commit.
 func (a *app) fileHistoryDiffView() {
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(8))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0)).Children(func() {
 			ui.Icon(diffUnifiedIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-			ui.Text(tr("File diff")).Style(s.FontWeight(s.Bold))
+			ui.Text(tr("File diff")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			ui.DynamicOn(live(func() string {
 				if a.diffTabsVisible() {
 					return ""
@@ -1006,7 +1015,7 @@ func (a *app) fileHistoryDiffView() {
 			}), func(path string) {
 				if path != "" {
 					ui.Text(path).Tooltip(path).
-						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Ellipsis("…"))
 				}
 			})
 		})

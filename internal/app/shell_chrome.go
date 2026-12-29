@@ -163,6 +163,9 @@ func (s *shell) updaterView() {
 		return tr("Check for updates")
 	}).Tooltip(func() string {
 		if v := version(); v != "" {
+			if s.updateInstalled {
+				return trf("Version %s is installed. Restart to use it.", v)
+			}
 			return trf("Update %s is available — click to install", v)
 		}
 		return tr("Check for updates")

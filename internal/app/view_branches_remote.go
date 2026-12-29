@@ -306,15 +306,37 @@ func (a *app) branchGroupHeader(group int, name string, count func() int, folded
 	if folded {
 		arrow = chevronRightIcon
 	}
-	// A fixed height keeps LOCAL and REMOTE alike: only REMOTE carries the
-	// remote buttons, which would otherwise make it taller.
-	header := ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Gap(6), s.Align(s.Center), s.Padding(0, 8), s.NoShrink(true),
-		s.Background(s.Palette.Accent.Alpha(0.12)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+	drawer := a.professionalBranchDrawer()
+	header := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true),
+		s.Background(s.Palette.Accent.Alpha(0.12)), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius)) }))
+	if drawer {
+		// The drawer can be narrower than the pair of remote buttons.
+		size := header.Size()
+		header.Style(s.Gap(iconButtonGap), s.Dynamic(func() s.Attr {
+			width := size.Get().Width
+			if width >= 180 {
+				return s.Of(s.Height(32), s.Padding(0, 8))
+			}
+			inset := float32(8)
+			if width < 64 {
+				inset = 2
+			}
+			return s.Of(s.MinHeight(32), s.Wrap(true), s.Padding(4, inset))
+		}))
+	} else {
+		header.Style(s.Height(32), s.Gap(6), s.Padding(0, 8))
+	}
 	header.Label(tr(name)).OnClick(handler(func() { a.toggleBranchGroup(group) })).Children(func() {
 		ui.Icon(arrow).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
-		ui.Text(strings.ToUpper(tr(name))).Style(s.FontWeight(s.Bold), smallText(2))
+		ui.Text(strings.ToUpper(tr(name))).Style(s.FontWeight(s.Bold), smallText(2), s.MaxWidth(s.Percent(100)), s.SingleLine(true), s.Ellipsis("…"))
 		pillBadge(live(func() string { return strconv.Itoa(count()) }))
 		ui.Spacer()
+		if drawer {
+			if group != 0 {
+				a.remoteManageButtons()
+			}
+			return
+		}
 		if group == 0 {
 			ui.Row().Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.localManageButtons)
 		} else {
@@ -568,8 +590,13 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 	}
 	services := currentServices()
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(7, 8))
-	if a.professionalBranchDrawer() {
-		element.Style(s.Padding(3, 6))
+	drawer := a.professionalBranchDrawer()
+	if drawer {
+		var indent float32
+		if item.foldered {
+			indent = float32(12 * strings.Count(branch.Name, "/"))
+		}
+		element.Style(professionalBranchRowStyle(row, indent))
 	}
 	tintChecked(row, func() bool { return a.branchSelectionMode && a.branchSelection[branch.Name] })
 	element.Children(func() {
@@ -578,16 +605,14 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 		})
 		name := branchDisplay(branch)
 		if item.foldered {
-			depth := 1
-			if a.professionalBranchDrawer() {
-				depth = strings.Count(branch.Name, "/")
+			if drawer {
 				if at := strings.LastIndex(name, "/"); at >= 0 {
 					name = name[at+1:]
 				}
 			} else {
 				name = strings.TrimPrefix(name, branchPrefix(branch.Name)+"/")
+				ui.Box().Style(s.Width(12), s.NoShrink(true))
 			}
-			ui.Box().Style(s.Width(float32(12*depth)), s.NoShrink(true))
 		}
 		// Every branch has the branch mark; the checked-out one's is green, as
 		// the dot in the title bar, and on the chosen row it takes the
@@ -608,7 +633,7 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 		if branch.Head {
 			mark.Label(tr("Current branch"))
 		}
-		ui.Text(name).Style(s.Grow(1), s.SingleLine(true))
+		ui.Text(name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(branch.Name)
 		if item.pinned {
 			ui.Icon(pinMarkIcon).Label(tr("Pinned")).Style(s.FontSize(12), themed(func(t *ui.Theme) s.Attr {
 				return markInk(row, s.Palette.TextMuted, t.AccentText)
@@ -749,7 +774,7 @@ func (a *app) remoteBranchGroup(folded bool) {
 					}))
 					if a.jjMode() {
 						if e, ok := entry(ref); ok {
-							ui.Text(e.branch.Name+"@"+e.remote.Name).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
+							ui.Text(e.branch.Name+"@"+e.remote.Name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(ref)
 							// Tracking changes the state under a row that is kept.
 							ui.DynamicOn(live(func() repository.JJBookmarkState {
 								if now, ok := entry(ref); ok {
@@ -762,7 +787,7 @@ func (a *app) remoteBranchGroup(folded bool) {
 							return
 						}
 					}
-					ui.Text(ref).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
+					ui.Text(ref).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(ref)
 				})
 				element.OnClick(handler(func() {
 					a.branchRemoteList.chooseRow(row.Index())
@@ -944,7 +969,10 @@ func (a *app) branchSearchField(onChange func()) {
 		field := searchField(bindFunc(func() string { return a.branchSearch }, func(v string) {
 			a.branchSearch = v
 			onChange()
-		})).Placeholder(tr("Filter by name, upstream, or commit"))
+		}))
+		hint := tr("Filter by name, upstream, or commit")
+		fitSearchHint(field, hint, tr("Search branches"))
+		field.Element.Tooltip(hint)
 		if a.professionalBranchDrawer() {
 			a.onKeyShortcut(field.Element, ui.Cmd, ui.KeyB,
 				shortcut("branches/open-list", cmdShortcutChord()+"+B", trf("Switch to %s", tr("Branches"))),

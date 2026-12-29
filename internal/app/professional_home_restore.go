@@ -66,11 +66,13 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 		}
 		var paths []string
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.MinHeight(160), s.Align(s.Start)).Children(func() {
-			ui.Column().Style(s.Width(190), s.Gap(6)).Children(func() {
-				ui.Text(tr("Previously open repositories")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"))
+			ui.Column().Style(s.Width(208), s.NoShrink(true), s.Gap(8)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinHeight(30), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("Previously open repositories")).Style(s.FontWeight(s.Bold), s.Width(s.Fill), s.MaxLines(2), s.Ellipsis("…"))
+				})
 				ui.Show(live(func() bool { return len(home.restoreSaved) > 0 }), func() {
 					snapshot := navButtonBase().Label(tr("Previously open repositories")).Checked(func() bool { return !usingRecent() }).
-						Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.Align(s.Center)).
+						Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Align(s.Center), s.Justify(s.Center)).
 						OnClick(handler(func() { switchSource(false) }))
 					snapshot.Children(func() {
 						ui.Text(live(func() string {
@@ -81,10 +83,10 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 						})).Style(s.SingleLine(true), s.Ellipsis("…"))
 					})
 				}, func() { ui.Text(tr("No saved open repositories")).Style(s.TextColor(s.Palette.TextMuted)) })
-				navButton(tr("Recent repositories")).Checked(usingRecent).Style(s.Width(s.Fill)).
+				navButton(tr("Recent repositories")).Checked(usingRecent).Style(s.Width(s.Fill), s.Height(30)).
 					OnClick(handler(func() { switchSource(true) }))
 			})
-			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				type restoreSource struct {
 					recent   bool
 					revision int
@@ -115,8 +117,8 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 							add(tab.Path)
 						}
 					}
-					ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(320), s.MinHeight(0)).Children(func() {
-						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(320), s.MinHeight(0), s.MinWidth(0)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 8, 0, 0)).Children(func() {
 							a.professionalRestoreGroup(home, expanded, tr("Default"), tr("No other recent repositories"), paths, func() {
 								// Once the user expands Recent, a late session read cannot switch sources.
 								if source.recent {
@@ -128,9 +130,9 @@ func (a *app) professionalRestoreRepositoriesDialog(home *professionalHomeState)
 				})
 			})
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
-			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeDialog))
-			navPrimaryButton(tr("OK")).Label(tr("Restore selected repositories")).Disabled(liveBool(func() bool { return a.openTab == nil || len(home.restoreSelected) == 0 })).OnClick(handler(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Align(s.Center), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).Style(s.Height(30), s.MinWidth(80)).OnClick(handler(closeDialog))
+			navPrimaryButton(tr("OK")).Label(tr("Restore selected repositories")).Style(s.Height(30), s.MinWidth(80)).Disabled(liveBool(func() bool { return a.openTab == nil || len(home.restoreSelected) == 0 })).OnClick(handler(func() {
 				var selected []string
 				for _, path := range paths {
 					if home.restoreSelected[path] {
@@ -201,5 +203,10 @@ func (a *app) professionalRestoreChoice(home *professionalHomeState, path string
 		}
 		redraw()
 	})
-	recordedInput(ui.Checkbox(selected, path)).Tooltip(path)
+	// Keep the original, full accessible name and the entire row clickable.
+	recordedInput(ui.Checkbox(selected, "")).Label(path).Tooltip(path).
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(28), s.Padding(0, 8), s.Align(s.Center)).
+		Children(func() {
+			ui.Text(path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		})
 }

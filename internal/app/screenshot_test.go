@@ -288,10 +288,14 @@ func TestScreenshot(t *testing.T) {
 	})
 
 	t.Run("blame-dark", func(t *testing.T) {
-		a, tt, updated := newScreenshotHarness(t, true)
-		a.beginBlame()
-		settleShot(t, tt, updated, func() bool { return a.blameState != nil })
-		saveScreenshot(t, dir, "blame-dark", tt)
+		// Blame now lives in a read-only editor tab and reads the worktree.
+		h, _ := changesTestAppIn(t, []repository.File{{Path: "example.go", Status: " M", Tracked: true, Unstaged: true}}, 1280, 800)
+		h.tester.SetDark(true)
+		prepareBlameWorkspace(t, h, map[string]string{"example.go": "package example\n\nfunc Example() {}\n"})
+		h.app.beginBlame()
+		doc := waitForCodeDocument(t, h, "example.go")
+		h.waitFor(t, "blame tab", func() bool { return h.app.blameTabShown && doc.blameLoaded })
+		saveScreenshot(t, dir, "blame-dark", h.tester)
 	})
 
 	for _, appearance := range []struct {
@@ -902,8 +906,9 @@ func TestScreenshot(t *testing.T) {
 	})
 
 	t.Run("history-light", func(t *testing.T) {
-		a, tt := newScreenshotApp(t, false)
+		a, tt, updated := newScreenshotHarness(t, false)
 		a.workspaceTab = sectionHistory
+		settleShot(t, tt, updated, func() bool { return !a.commitFilesLoading && !a.diffLoading })
 		saveScreenshot(t, dir, "04-history-light", tt)
 	})
 
@@ -994,7 +999,7 @@ func TestScreenshot(t *testing.T) {
 			{ID: "b8f763ad1c224edcb29a18e06a441f5d", Kind: repository.OperationPatchApply, Summary: "Apply patch", Status: repository.OperationSucceeded, CreatedAt: time.Date(2026, 11, 10, 9, 36, 0, 0, time.Local).Unix(), UndoKind: repository.UndoReversePatch},
 			{ID: "324437c49c9848d8b7ce52aa2ab19e2f", Kind: repository.OperationRebase, Summary: "Rebase onto upstream/main", Status: repository.OperationInterrupted, CreatedAt: time.Date(2026, 11, 10, 9, 28, 0, 0, time.Local).Unix()},
 		}
-		saveScreenshot(t, dir, "80-safety-journal-light", tt)
+		saveDialogScreenshot(t, dir, "80-safety-journal-light", tt, "Recovery & checkpoints")
 	})
 
 	t.Run("change-courier-light", func(t *testing.T) {
@@ -1176,7 +1181,7 @@ func TestScreenshot(t *testing.T) {
 		a.settings.Theme = "GitHub Light"
 		redraw()
 		tt.Frame()
-		if err := tt.Click("Theme"); err != nil {
+		if err := tt.Click("Appearance"); err != nil {
 			t.Fatal(err)
 		}
 		redraw()
@@ -1216,30 +1221,24 @@ func TestScreenshot(t *testing.T) {
 
 	t.Run("settings-language-server-catalog-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
-		a.settingsUI.page = settingsPageEditor
-		a.openSettings()
+		a.openSettingsSection(settingsPageLSP)
 		redraw()
 		tt.Frame()
-		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
-		redraw()
-		tt.Frame()
+		finishFrames(tt)
+		if !tt.HasText("Language Server Catalog") {
+			t.Fatal("the language server catalog is not open")
+		}
 		saveScreenshot(t, dir, "79-settings-language-server-catalog-dark", tt)
 	})
 
 	t.Run("settings-go-language-server-catalog-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
-		a.settingsUI.page = settingsPageEditor
-		a.openSettings()
+		a.openSettingsSection(settingsPageLSP)
 		a.lsp.catalogQuery = "gopls"
 		a.lsp.catalogSelected = goLanguageServerID
 		redraw()
 		tt.Frame()
-		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
-		redraw()
-		tt.Frame()
-		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 300)
-		redraw()
-		tt.Frame()
+		finishFrames(tt)
 		saveScreenshot(t, dir, "80-settings-go-language-server-catalog-dark", tt)
 	})
 
@@ -1247,23 +1246,19 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.settings.Language = "fr"
 		a.settings.LanguageServers = map[string]languageServerSettings{"clangd": {}}
-		a.settingsUI.page = settingsPageEditor
-		a.openSettings()
+		a.openSettingsSection(settingsPageLSP)
 		a.lsp.catalogQuery = "clangd"
 		a.lsp.catalogSelected = "clangd"
 		redraw()
 		tt.Frame()
-		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
-		redraw()
-		tt.Frame()
+		finishFrames(tt)
 		saveScreenshot(t, dir, "83-settings-french-language-server-catalog-light", tt)
 	})
 
 	t.Run("settings-custom-language-server-dark", func(t *testing.T) {
 		a, tt := newScreenshotApp(t, true)
-		a.settingsUI.page = settingsPageEditor
 		a.lsp.catalogQuery = "ty"
-		a.openSettings()
+		a.openSettingsSection(settingsPageLSP)
 		a.lsp.customForm = customLanguageServerForm{
 			Open: true, Name: "ty", Description: "Astral Python language server",
 			Path: "ty, /opt/python/ty", Arguments: "server", Probe: "--version",
@@ -1271,12 +1266,7 @@ func TestScreenshot(t *testing.T) {
 		}
 		redraw()
 		tt.Frame()
-		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
-		redraw()
-		tt.Frame()
-		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, -300)
-		redraw()
-		tt.Frame()
+		finishFrames(tt)
 		saveScreenshot(t, dir, "81-settings-custom-language-server-form-dark", tt)
 
 		a.lsp.customForm.Open = false
@@ -1293,9 +1283,7 @@ func TestScreenshot(t *testing.T) {
 		a.lsp.catalogQuery = "ty"
 		redraw()
 		tt.Frame()
-		tt.Scroll(ui.Point{X: 700, Y: 480}, 0, 1800)
-		redraw()
-		tt.Frame()
+		finishFrames(tt)
 		saveScreenshot(t, dir, "82-settings-custom-language-server-card-dark", tt)
 	})
 
@@ -1310,7 +1298,9 @@ func TestScreenshot(t *testing.T) {
 		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "65-settings-typography-groups-dark", tt)
-		tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 240)
+		if err := tt.Click("Code buffers"); err != nil {
+			t.Fatal(err)
+		}
 		redraw()
 		tt.Frame()
 		if err := tt.Click("Search buffer fonts"); err != nil {
@@ -1373,6 +1363,18 @@ func TestScreenshot(t *testing.T) {
 		a.openCommandLog()
 		redraw()
 		tt.Frame()
+		if err := tt.Click(commandLogTabTitle(tt, "Your commands")); err != nil {
+			t.Fatal(err)
+		}
+		redraw()
+		tt.Frame()
+		finishFrames(tt)
+		if err := tt.Click("Show output"); err != nil {
+			t.Fatal(err)
+		}
+		redraw()
+		tt.Frame()
+		finishFrames(tt)
 		first, firstOK := tt.Find("remote: OTP verification is required to access the repository.")
 		last, lastOK := tt.Find("and the repository exists.")
 		if !firstOK || !lastOK {
@@ -1428,17 +1430,21 @@ func TestScreenshot(t *testing.T) {
 		redraw()
 		tt.Frame()
 		saveScreenshot(t, dir, "55-settings-behavior-light", tt)
+		h := &harness{app: a, tester: tt}
+		showBackgroundFetchInterval(t, h)
 		if err := tt.Click("Background fetch interval"); err != nil {
 			t.Fatal(err)
 		}
 		redraw()
 		tt.Frame()
+		finishFrames(tt)
 		saveScreenshot(t, dir, "55b-background-fetch-selector-light", tt)
-		if err := tt.Click("Custom fetch interval"); err != nil {
+		if err := tt.Click("Custom"); err != nil {
 			t.Fatal(err)
 		}
 		redraw()
 		tt.Frame()
+		showSetting(t, h, "Custom fetch interval in minutes")
 		saveScreenshot(t, dir, "55c-background-fetch-custom-light", tt)
 	})
 

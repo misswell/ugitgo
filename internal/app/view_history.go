@@ -584,7 +584,7 @@ func (a *app) historyView() {
 }
 
 func (a *app) historyListPane() {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(0), s.Padding(0, 8, 8, 8),
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(0), s.Padding(0, 0, 8, 0),
 		s.Background(s.Palette.Background)).Children(func() {
 		a.historyListHeader()
 		a.commitSelectionBar()
@@ -641,7 +641,7 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 	}))
 	window := func(count int) graphWindow { return graphWindow{limit: historyLaneWidth}.clamped(count) }
 	hovered := false
-	height := float32(26)
+	height := float32(25)
 	if compact {
 		height = 22
 	}
@@ -1248,7 +1248,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			// itself owns the tooltip, not the empty space to its right.
 			ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				title := a.taggedSubject(commitSubject(commit), nil, smallText(0),
-					[]s.Attr{s.FontSize(18), s.FontWeight(s.Bold)}).Style(s.AlignSelf(s.Start))
+					[]s.Attr{s.FontSize(18), s.FontWeight(s.Bold)}).Style(s.AlignSelf(s.Start), s.MinWidth(0), s.MaxWidth(s.Percent(100)))
 				// The title is text worth taking: a double click copies it.
 				title.OnPointer(safeEvent(func(event ui.PointerEvent) {
 					if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
@@ -1271,10 +1271,10 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		// The commit's actions and the diff's options share one line where there is
 		// room, and take one each in a narrow pane.
 		part := func(id string, body func()) {
-			a.keyboardBar(id, ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true), s.MaxWidth(s.Percent(100))), body)
+			a.keyboardBar(id, ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true), s.MinWidth(0), s.MaxWidth(s.Percent(100))), body)
 		}
 		if actionIcons != nil || !metadataOnly {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.GapX(16), s.GapY(6), s.Wrap(true), s.Padding(4, 0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Padding(4, 0)).Children(func() {
 				if actionIcons != nil {
 					part("actions", func() { actionIcons(commit) })
 				}
@@ -1373,7 +1373,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 				}
 				// The co-authors follow the author, on the same line while they fit.
 				coAuthors := ui.Untrack(func() []coAuthor { return coAuthorsOf(commit) })
-				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.GapX(8), s.GapY(4), s.Wrap(true)).Children(func() {
 					switch {
 					case commit.AuthorName == "":
 						person(commit, commit.AuthorEmail, commit.AuthorEmail, false)
@@ -1400,9 +1400,9 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			if !a.settings.ClassicLayout {
 				branchRefs := historyBranchRefNames(commit)
 				if branchRefs != "" || shown.filesReady {
-					ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+					ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.GapX(8), s.GapY(4), s.Wrap(true)).Children(func() {
 						if branchRefs != "" {
-							ui.Text(tr("Branches")+": "+branchRefs).Style(muted, s.SingleLine(true)).Tooltip(branchRefs)
+							ui.Text(tr("Branches")+": "+branchRefs).Style(muted, s.SingleLine(true), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Ellipsis("…")).Tooltip(branchRefs)
 						}
 						if shown.filesReady {
 							ui.Text(trf("%d files", shown.fileCount)).Style(muted, s.SingleLine(true))
@@ -1418,7 +1418,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		// The hash and what it heads are one band, open or folded. With a
 		// description below, the band runs on into it.
 		described := shown.described && !shown.folded
-		band := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(10), s.Padding(4, 8), commitFactsBand(!described))
+		band := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Padding(4, 8), commitFactsBand(!described))
 		if described {
 			band.Style(s.Padding(4, 8, 8, 8), s.MarginBottom(-10))
 		}
@@ -1494,10 +1494,13 @@ func (a *app) commitFilesAndDiff(chosen func() (repository.Commit, bool), state 
 func (a *app) commitFileColumn(commit func() repository.Commit, state commitDetailViewState) {
 	files := func() []repository.CommitFile { return *state.files }
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(6)).Children(func() {
-		a.keyboardBar("files", ui.Row().Style(s.Align(s.Center), s.Gap(4)), func() {
-			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
-			ui.Text(tr(cmp.Or(state.filesTitle, "Diff"))).Style(s.FontWeight(s.Bold))
-			pillBadge(live(func() string { return strconv.Itoa(len(files())) }))
+		a.keyboardBar("files", ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true)), func() {
+			ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(4)).Children(func() {
+				ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+				title := tr(cmp.Or(state.filesTitle, "Diff"))
+				ui.Text(title).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…")).Tooltip(title)
+				pillBadge(live(func() string { return strconv.Itoa(len(files())) }))
+			})
 			ui.Spacer()
 			// Made anew as the files arrive, which can be after the commit
 			// is chosen, and as loading them all counts their lines.

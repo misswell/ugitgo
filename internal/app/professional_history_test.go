@@ -94,7 +94,8 @@ func historyPaneDividerBounds(t *testing.T, tester *ui.Tester) ui.Rect {
 			continue
 		}
 		center := info.Bounds.X + info.Bounds.W/2
-		if center < toolbar.X+toolbar.W {
+		// The split percent can land on a fractional pixel before rounding.
+		if center < toolbar.X+toolbar.W-0.5 {
 			continue
 		}
 		if !dividerFound || center < dividerCenter {
@@ -102,7 +103,7 @@ func historyPaneDividerBounds(t *testing.T, tester *ui.Tester) ui.Rect {
 		}
 	}
 	if !dividerFound {
-		t.Fatal("History list has no draggable divider")
+		t.Fatalf("History list has no draggable divider after toolbar %+v", toolbar)
 	}
 	return divider
 }
@@ -523,8 +524,8 @@ func TestParityHistoryLayoutAndQuickControls(t *testing.T) {
 		t.Fatal("History has no accessible toolbar")
 	}
 	windowToolbarY := toolbar.Y + titleBarHeight
-	if windowToolbarY < 100.5 || windowToolbarY > 101.5 || toolbar.H < 43.5 || toolbar.H > 44.5 {
-		t.Fatalf("History toolbar = %v, want window y=101 height=44", toolbar)
+	if windowToolbarY < 101.5 || windowToolbarY > 102.5 || toolbar.H < 43.5 || toolbar.H > 44.5 {
+		t.Fatalf("History toolbar = %v, want window y=102 height=44", toolbar)
 	}
 	if header.X < professionalRailWidth+historyReferencePaneWidth {
 		t.Fatalf("History detail did not stay right of the 765-DIP list: %v", header)
@@ -538,9 +539,12 @@ func TestParityHistoryLayoutAndQuickControls(t *testing.T) {
 	if !ok {
 		t.Fatalf("History list has no first commit row: %q", tt.Texts())
 	}
+	if firstRow.Bounds.H < 24.5 || firstRow.Bounds.H > 25.5 {
+		t.Fatalf("History row height = %v, want 25", firstRow.Bounds.H)
+	}
 	windowFirstRowY := firstRow.Bounds.Y + titleBarHeight
-	if windowFirstRowY < 144.5 || windowFirstRowY > 145.5 {
-		t.Fatalf("History first row y = %v, want 145", windowFirstRowY)
+	if windowFirstRowY < 145.5 || windowFirstRowY > 146.5 {
+		t.Fatalf("History first row y = %v, want 146", windowFirstRowY)
 	}
 
 	clickHistoryToolbarButton(t, tt, tr("More history actions"))
@@ -576,7 +580,7 @@ func TestParityHistoryLayoutAndQuickControls(t *testing.T) {
 
 // At the 1864-DIP reference the auxiliary branch drawer shifts History right
 // without narrowing its 765-DIP list, and the toolbar keeps author and sort
-// controls on the same 145-DIP row.
+// controls on the same 146-DIP row.
 func TestParityHistoryKeepsReferenceWidthWithBranchDrawer(t *testing.T) {
 	a, tt, updated := newScreenshotHarness(t, false)
 	tt.Resize(1864, 900)
@@ -620,8 +624,8 @@ func TestParityHistoryKeepsReferenceWidthWithBranchDrawer(t *testing.T) {
 	if !ok {
 		t.Fatalf("History list has no first commit row: %q", tt.Texts())
 	}
-	if windowFirstRowY := firstRow.Bounds.Y + titleBarHeight; windowFirstRowY < 144.5 || windowFirstRowY > 145.5 {
-		t.Fatalf("History first row y with branch drawer = %v, want 145", windowFirstRowY)
+	if windowFirstRowY := firstRow.Bounds.Y + titleBarHeight; windowFirstRowY < 145.5 || windowFirstRowY > 146.5 {
+		t.Fatalf("History first row y with branch drawer = %v, want 146", windowFirstRowY)
 	}
 }
 

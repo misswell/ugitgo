@@ -286,10 +286,10 @@ func (a *app) tagRelationCard(detail repository.TagDetails) {
 	if detail.Relation == repository.TagRelationDiverged || detail.Relation == repository.TagRelationUnrelated {
 		color = s.Palette.Warning
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 10), s.Background(color.Alpha(0.08)),
-		s.BorderWidth(1), s.BorderColor(color.Alpha(0.30)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 12), s.Background(color.Alpha(0.08)),
+		s.BorderWidth(1), s.BorderColor(color.Alpha(0.30)), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius)) })).Children(func() {
 		ui.Icon(mergeIcon).Style(s.FontSize(14), s.TextColor(color), s.NoShrink(true))
-		ui.Text(live(func() string { return a.tagRelationText(detail) })).Style(s.TextColor(color), s.Grow(1))
+		ui.Text(live(func() string { return a.tagRelationText(detail) })).Style(s.TextColor(color), s.Grow(1), s.MinWidth(0))
 		ui.DynamicOn(live(func() string { return tagDirtySummary(a.snapshot.Files) }), func(dirty string) {
 			if dirty != "" {
 				pillBadge(dirty).Tooltip(tr("Uncommitted working-tree changes will be preserved unless Git reports they would be overwritten."))
@@ -312,7 +312,7 @@ func (a *app) tagMetadata(detail repository.TagDetails) {
 		if detail.Annotated && (detail.TaggerName != "" || detail.TaggerEmail != "") {
 			tagger := strings.TrimSpace(detail.TaggerName + " <" + detail.TaggerEmail + ">")
 			tagger = strings.ReplaceAll(tagger, " <>", "")
-			ui.Text(tagger).Style(muted).Tooltip(tagger)
+			ui.Text(tagger).Style(muted, s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Ellipsis("…")).Tooltip(tagger)
 		}
 		if detail.TaggedAt > 0 {
 			ui.Text(live(func() string { return relTime(detail.TaggedAt) })).Style(muted)

@@ -69,7 +69,7 @@ func (a *app) professionalFileToolsPage() {
 		a.fileToolResultControls(tab.fileTools, attached)
 		ui.Show(busy.Get, func() { ui.Text(tr("Running…")) })
 	})
-	ui.Text(message.Get).Selectable().Style(s.TextColor(s.Palette.TextMuted))
+	ui.Show(func() bool { return message.Get() != "" }, func() { ui.Text(message.Get).Selectable().Style(s.TextColor(s.Palette.TextMuted)) })
 }
 
 // Both entry points re-read the selection and rule on the UI thread before
@@ -236,14 +236,14 @@ func (a *app) fileToolTable(merge bool, busy *ui.Signal[bool]) {
 			}))
 		})
 		ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Direction(s.Horizontal), s.Overflow(s.ScrollX)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(630), s.NoShrink(true), s.Gap(6)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(568), s.NoShrink(true), s.Gap(6)).Children(func() {
 				row := func(extension, name, path, args string, header bool, actions func()) {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.MinHeight(28)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinHeight(28)).Children(func() {
 						fileToolCell(extension, 104, header)
 						fileToolCell(name, 112, header)
 						fileToolCell(path, 0, header)
 						fileToolCell(args, 0, header)
-						ui.Row().Style(s.Width(68), s.NoShrink(true), s.Gap(6)).Children(actions)
+						ui.Row().Style(s.Width(60), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true), s.Gap(4)).Children(actions)
 					})
 				}
 				row(tr("File extension"), tr("Tool"), tr("Path"), tr("Arguments"), true, func() {})
@@ -336,8 +336,8 @@ func (a *app) editFileTool(editor *ui.Signal[*fileToolEditor], draft *fileToolEd
 	args := textInput(arguments)
 	recordedField(args.Element).Label(tr("Arguments")).Style(s.Width(s.Fill))
 	settingsNote(fileToolDefaultArguments(draft.original.Merge)+"   ·   --wait  --diff  --merge  --output  -o  -d  -m  -w  --readonly", 1)
-	ui.Text(problem.Get).Style(s.TextColor(s.Palette.Danger))
-	ui.Row().Style(s.Gap(8)).Children(func() {
+	ui.Show(func() bool { return problem.Get() != "" }, func() { ui.Text(problem.Get).Style(s.TextColor(s.Palette.Danger)) })
+	ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 		navPrimaryButton(tr("Save")).Disabled(choosing.Get).OnClick(handler(func() {
 			rule := fileToolRule{Merge: draft.original.Merge, Extension: fileToolExtension(extension.Peek()), Program: program.Peek(), Digest: digest, Arguments: strings.TrimSpace(arguments.Peek())}
 			next, ok := updatedFileTools(a.settings.FileTools, draft.index, rule)

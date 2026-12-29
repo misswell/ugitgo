@@ -773,7 +773,13 @@ func (a *app) diffViewOptionsWith(leading func(), includeExpand bool) {
 	// Own the gap here rather than inheriting each pane's header spacing. Text
 	// buttons keep their natural width, so translations never collide with the
 	// fixed-width icon controls beside them.
-	a.keyboardBar("options", ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)), func() {
+	row := ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true))
+	if leading != nil && includeExpand {
+		// History pairs its orientation switch and expand button with
+		// centered commit actions. Center each wrapped line as well.
+		row.Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Justify(s.Center))
+	}
+	a.keyboardBar("options", row, func() {
 		if leading != nil {
 			leading()
 		}

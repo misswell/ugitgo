@@ -270,6 +270,7 @@ func (a *app) codeProblemsButton() {
 		return cache.errors, cache.warns, cache.other
 	}
 	button := compactTextButton(navButtonBase())
+	a.fitEditorStatusButton(button, false)
 	button.Label(tr("Problems")).Tooltip(tr("Show problems in the open files"))
 	button.Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {

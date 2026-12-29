@@ -148,9 +148,12 @@ func TestActivityCenterScreenshots(t *testing.T) {
 	}
 	s, tt, updated := activityCenterShell(t)
 	s.openActivityCenter()
-	saveScreenshot(t, dir, "activity-center-dark", tt)
+	saveDialogScreenshot(t, dir, "activity-center-dark", tt, "Activity Center")
 	s.activity.attention = true
-	saveScreenshot(t, dir, "activity-center-attention-dark", tt)
+	saveDialogScreenshot(t, dir, "activity-center-attention-dark", tt, "Activity Center")
+	if !hasRow(tt, "git push --dry-run") || hasRow(tt, "git status") {
+		t.Fatal("the attention screenshot must show only the failed command")
+	}
 	s.activity.attention = false
 	a := s.activeApp()
 	a.session = contributorTestSession{
@@ -163,10 +166,10 @@ func TestActivityCenterScreenshots(t *testing.T) {
 	}
 	s.activity.view = activityViewContributors
 	settleShot(t, tt, updated, func() bool { return s.activity.contributors.list != nil })
-	saveScreenshot(t, dir, "contributors-dark", tt)
+	saveDialogScreenshot(t, dir, "contributors-dark", tt, "Activity Center")
 	s.toggleContributor(s.visibleContributors()[0])
 	settleShot(t, tt, updated, func() bool { return !s.activity.contributors.commitsLoading })
-	saveScreenshot(t, dir, "contributors-expanded-dark", tt)
+	saveDialogScreenshot(t, dir, "contributors-expanded-dark", tt, "Activity Center")
 }
 
 // contributorTestSession adds the contributor list to a session that already

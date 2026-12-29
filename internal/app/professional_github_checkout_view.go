@@ -20,9 +20,9 @@ func (a *app) gitHubCheckoutPage(home *professionalHomeState, d *gitHubCloneDraf
 	// The reference caps the list at 683 wide plus a 46 point tool strip.
 	// On short windows shrink the list first, keeping the form reachable.
 	ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(729), s.MinWidth(0), s.NoShrink(true), s.Padding(10, 0, 16, 0)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(729), s.MinWidth(0), s.NoShrink(true), s.Padding(9, 0, 16, 0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(func() s.Length {
-				return s.Px(max(160, min(408, size.Get().Height-390)))
+				return s.Px(max(160, min(407, size.Get().Height-390)))
 			}), s.NoShrink(true)).Children(func() {
 				a.professionalGitHubList(live(func() string { return d.item.FullName }),
 					func(item forge.HostedRepository) { a.selectGitHubRepo(d, item) },
@@ -36,18 +36,18 @@ func (a *app) gitHubCheckoutPage(home *professionalHomeState, d *gitHubCloneDraf
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Padding(10, 46, 0, 0), s.MinWidth(0), s.NoShrink(true)).Children(func() {
 				a.gitHubCheckoutRef(d)
-				ui.Box().Style(s.Height(10))
+				ui.Box().Style(s.Height(11))
 				ui.Text(tr("Local or remote path")).Style(s.Height(22), s.FontSize(12))
-				ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Gap(8), s.Align(s.Center)).Children(func() {
 					field := textInput(d.destination).Placeholder(tr("Repository path"))
 					field.Disabled(func() bool { return d.remote.Get() && d.profile.Get() == "" })
-					recordedField(field.Element).Label(tr("Local or remote path")).Style(s.Grow(1), s.MinWidth(0), s.Height(28))
+					recordedField(field.Element).Label(tr("Local or remote path")).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(28))
 					field.OnChange(handler(func() { a.cloneError = ""; a.cloneDestinationError = "" }))
 					field.OnSubmit(handler(submit))
 					navButton(tr("Local")).Checked(func() bool { return !d.remote.Get() }).
-						Style(s.Width(50), s.Height(28), s.NoShrink(true)).OnClick(handler(func() { a.browseGitHubDestination(d) }))
+						Style(s.MinWidth(50), s.Padding(0, 8), s.Height(28), s.NoShrink(true)).OnClick(handler(func() { a.browseGitHubDestination(d) }))
 					navButton(tr("Remote")).Checked(d.remote.Get).
-						Style(s.Width(50), s.Height(28), s.NoShrink(true)).OnClick(handler(func() {
+						Style(s.MinWidth(50), s.Padding(0, 8), s.Height(28), s.NoShrink(true)).OnClick(handler(func() {
 						if !d.remote.Peek() {
 							d.rememberParent()
 							d.remote.Set(true)
@@ -57,7 +57,9 @@ func (a *app) gitHubCheckoutPage(home *professionalHomeState, d *gitHubCloneDraf
 						}
 					}))
 				})
-				ui.Show(occupied, func() { ui.Text(tr(githubOccupiedMessage)).Style(s.Width(s.Fill), s.TextColor(s.Palette.Danger)) })
+				ui.Show(occupied, func() {
+					ui.Text(tr(githubOccupiedMessage)).Style(s.Width(s.Fill), s.Padding(4, 0, 0, 0), s.TextColor(s.Palette.Danger))
+				})
 				ui.Show(d.remote.Get, func() { a.gitHubRemoteTarget(d.remote, d.profile) })
 				ui.Box().Style(s.Height(10))
 				more := navButtonBase().Label(tr("Advanced clone options")).Checked(d.expanded.Get).
@@ -77,7 +79,7 @@ func (a *app) gitHubCheckoutPage(home *professionalHomeState, d *gitHubCloneDraf
 						a.professionalGitHubOptions(home, item, d.ssh, d.alias, d.group)
 					})
 				})
-				ui.Box().Style(s.Height(30))
+				ui.Box().Style(s.Height(16), s.When(func() bool { return size.Get().Height >= 820 }, s.Height(30)))
 				navPrimaryButton(tr("OK")).Label(tr("Clone and open")).Style(s.Width(120), s.Height(25)).
 					Disabled(liveBool(func() bool {
 						return picker.loading || occupied() || d.item.FullName == "" || strings.TrimSpace(d.destination.Get()) == "" ||
@@ -122,15 +124,15 @@ func (d *gitHubCloneDraft) refs(query string) []githubRefChoice {
 func (a *app) gitHubCheckoutRef(d *gitHubCloneDraft) {
 	ui.Text(tr("Check out branch/tag")).Style(s.FontSize(12), s.Height(22))
 	disabled := liveBool(func() bool { return d.item.FullName == "" })
-	ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center), s.Gap(2)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center), s.Gap(4)).Children(func() {
 		open := ui.NewSignal(false)
-		trigger := navButtonBase().Label(tr("Check out branch/tag")).Disabled(disabled).
-			Style(s.Grow(1), s.MinWidth(0), s.Height(28), s.Align(s.Center), s.Padding(0, 8), s.Gap(8),
+		trigger := navButtonBase().Label(tr("Check out branch/tag")).Tooltip(d.ref.Get).Disabled(disabled).
+			Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(28), s.Align(s.Center), s.Padding(0, 8), s.Gap(8),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(3))
 		trigger.Children(func() {
-			ui.Icon(branchIcon).Style(s.FontSize(14))
+			ui.Icon(branchIcon).Style(s.FontSize(14), s.NoShrink(true))
 			ui.Text(d.ref.Get).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
-			ui.Icon(chevronDownIcon).Style(s.FontSize(12))
+			ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.NoShrink(true))
 		})
 		trigger.HasPopup(ui.PopupDialog).OnClick(handler(func() { open.Set(!open.Peek()) }))
 		ui.Popover(trigger, open, func(panel ui.Element) {
@@ -181,6 +183,6 @@ func (a *app) gitHubCheckoutRef(d *gitHubCloneDraft) {
 			})
 			navButton(tr("Default branch")).OnClick(handler(func() { choose(d.item.DefaultBranch) }))
 		})
-		iconButton("Copy URL", tr("Copy URL"), copyIcon, disabled, func() { a.copyToClipboard("URL", d.url()) }).Style(s.Width(24), s.Height(26))
+		iconButton("Copy URL", tr("Copy URL"), copyIcon, disabled, func() { a.copyToClipboard("URL", d.url()) }).Style(s.Width(28), s.Height(28), s.NoShrink(true))
 	})
 }

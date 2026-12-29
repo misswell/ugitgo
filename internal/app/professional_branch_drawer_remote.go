@@ -154,18 +154,17 @@ func (a *app) professionalRemoteBranchGroup(folded bool) {
 			if item.folder {
 				label += "/"
 			}
-			element := ui.Row().Label(label).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
-				s.Padding(3, 6, 3, 6+item.indent()))
+			element := ui.Row().Label(label).Style(professionalBranchRowStyle(row, item.indent()))
 			element.Children(func() {
 				if item.folder {
 					arrow := chevronDownIcon
 					if item.closed {
 						arrow = chevronRightIcon
 					}
-					ui.Icon(arrow).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					ui.Icon(arrow).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 				} else {
 					a.branchSelectionCheckbox(func() bool { return a.remoteBranchSelection[item.ref] }, func() { a.toggleRemoteBranchForBatch(item.ref) })
-					ui.Icon(remotesIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					ui.Icon(remotesIcon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 				}
 				name := item.ref
 				if !item.flat {
@@ -173,7 +172,7 @@ func (a *app) professionalRemoteBranchGroup(folded bool) {
 				}
 				ui.Text(name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(item.ref)
 				if item.folder {
-					ui.Text(strconv.Itoa(item.count)).Style(s.TextColor(s.Palette.TextMuted))
+					ui.Text(strconv.Itoa(item.count)).Style(s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 			element.OnClick(handler(func() {

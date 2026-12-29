@@ -162,7 +162,7 @@ func (a *app) submoduleFormModal() {
 					field(&a.submoduleName, "Submodule name", "Checkout path")
 				}
 			} else {
-				ui.Row().Style(s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Gap(8)).Children(func() {
 					field(&a.submoduleName, "Submodule name", "library").Style(s.Grow(1)).AutoFocus()
 					field(&a.submodulePath, "Checkout path", "vendor/library").Style(s.Grow(1))
 				})
@@ -251,7 +251,7 @@ func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
 		a.professionalSubmoduleRow(submodule, row)
 		return
 	}
-	element := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center),
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
 		themed(func(t *ui.Theme) s.Attr { return s.Padding(8, 8+scrollbarGutter(t), 8, 8) }))
 	element.Children(func() {
 		ui.DynamicOn(row.Selected, func(selected bool) {
@@ -265,10 +265,10 @@ func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
 			})
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(submodule.Name).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(submodule.Name)
+			ui.Text(submodule.Name).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(submodule.Name)
 			if subtitle := submoduleSubtitle(submodule); subtitle != "" {
 				ui.Text(subtitle).Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }),
-					s.SingleLine(true), s.MinWidth(0)).Tooltip(subtitle)
+					s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(subtitle)
 			}
 		})
 	})
@@ -284,7 +284,7 @@ func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
 }
 
 func (a *app) submoduleDetailPane() {
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(14), s.Padding(16))).Children(func() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(12), s.Padding(16))).Children(func() {
 		type chosen struct {
 			ok        bool
 			submodule repository.Submodule
@@ -321,13 +321,13 @@ func submoduleSubtitle(submodule repository.Submodule) string {
 func (a *app) submoduleDetail(submodule repository.Submodule) {
 	services := currentServices()
 	busy := func() bool { return a.actionBusy }
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 			ui.Icon(submodulesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			title := ui.Text(submodule.Name).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0)).
+			title := ui.Text(submodule.Name).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).
 				Tooltip(submodule.Name)
 			// The title is text worth taking: a double click copies it.
 			title.OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", submodule.Name) })))
@@ -376,7 +376,7 @@ func (a *app) submoduleDetail(submodule repository.Submodule) {
 
 // submoduleCard groups related facts or actions on a quiet raised surface.
 func (a *app) submoduleCard(content func()) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), s.Background(s.Palette.Surface),
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).
 		Children(content)
 }
@@ -384,13 +384,13 @@ func (a *app) submoduleCard(content func()) {
 // submoduleField is one labelled value with a button that copies it.
 func (a *app) submoduleField(label, value, copyName string) {
 	services := currentServices()
-	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		ui.Text(tr(label)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
-			ui.Text(value).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Selectable().Tooltip(value)
+			ui.Text(value).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Selectable().Tooltip(value)
 			control := compactIconButton(navButton("")).Label(tr("Copy " + copyName)).
 				Tooltip(tr("Copy " + copyName)).Disabled(value == "")
-			control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
+			control.Style(s.NoShrink(true)).Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
 			control.OnClick(handler(func() { a.notifyCopied(services, copyName, value) }))
 		})
 	})

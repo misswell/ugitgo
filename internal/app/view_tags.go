@@ -258,8 +258,8 @@ func (a *app) tagFormModal() {
 			input.OnSubmit(safeEvent0(submit))
 			return recordedField(input.Element).Label(tr(label))
 		}
-		ui.Row().Style(s.Gap(10), s.Align(s.End)).Children(func() {
-			field(&a.tagName, "Tag name", "v1.0.0").Style(s.Grow(1)).AutoFocus()
+		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
+			field(&a.tagName, "Tag name", "v1.0.0").Style(s.Grow(1), s.MinWidth(0)).AutoFocus()
 			field(&a.tagRef, "Target ref", "HEAD").Style(s.Width(180))
 		})
 		fieldProblem(func() string { return refNameProblem(a.tagName) })
@@ -457,9 +457,9 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 			a.tagRemote = a.snapshot.Remotes[0].Name
 		}
 	}
-	ui.Text(tag.Name).Style(s.FontSize(18), s.FontWeight(s.Bold))
+	ui.Text(tag.Name).Style(s.FontSize(18), s.FontWeight(s.Bold), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(tag.Name)
 	if tag.Message != "" {
-		ui.Text(tag.Message).Style(s.TextColor(s.Palette.TextMuted))
+		ui.Text(tag.Message).Style(s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(tag.Message)
 	}
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		iconTextButtonState("Compare", "Compare this tag with the current branch", compareIcon, false, func() bool {

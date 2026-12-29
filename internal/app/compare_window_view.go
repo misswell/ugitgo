@@ -177,7 +177,7 @@ func (h *compareWindowHost) render() {
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
 		s.Background(s.Palette.Background), s.TextColor(s.Palette.Text), s.Padding(10, 12), s.Gap(8)).Children(func() {
-		h.headerView(window)
+		h.headerView()
 		ui.Divider().Style(s.Width(s.Fill))
 		ui.Column().Role(ui.RoleRegion).Label(h.liveText("Comparison results")).
 			Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).
@@ -185,49 +185,37 @@ func (h *compareWindowHost) render() {
 	})
 }
 
-func (h *compareWindowHost) headerView(window *ui.Context) {
-	compact := func() bool {
-		return window.Size().Get().Width < compareWindowCompactWidth
-	}
-	ui.DynamicOn(compact, func(compact bool) {
-		ui.Column().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-					ui.Icon(compareIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
-					ui.Text(h.liveText("Compare refs")).Style(s.FontSize(16), s.FontWeight(s.Bold))
-				})
-				h.modeTabsView()
+func (h *compareWindowHost) headerView() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.MinWidth(0), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Icon(compareIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
+				ui.Text(h.liveText("Compare refs")).Style(s.FontSize(16), s.FontWeight(s.Bold))
 			})
-			if compact {
-				ui.Column().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
-					h.refFieldView(true, "From ref", h.fromSig, true)
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-						h.swapButton()
-					})
-					h.refFieldView(true, "To ref", h.toSig, false)
-					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-						h.compareButton()
-						h.refreshButton()
-						h.cancelButton()
-					})
-				})
-			} else {
-				ui.Row().Style(s.Align(s.End), s.Gap(8), s.Wrap(true), s.MinWidth(0)).Children(func() {
-					h.refFieldView(false, "From ref", h.fromSig, true)
-					h.swapButton()
-					h.refFieldView(false, "To ref", h.toSig, false)
-					h.compareButton()
-					h.refreshButton()
-					h.cancelButton()
-				})
+			h.modeTabsView()
+		})
+		// Keep both editable refs mounted across resizes. Wrap the action group
+		// as a unit before either input would fall below 196 DIP.
+		const betweenRefs = compareControlHeight + 2*8
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(8), s.Wrap(true), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.Basis(2*196+betweenRefs), s.MaxWidth(2*300+betweenRefs),
+				s.MinWidth(0), s.Align(s.End), s.Gap(8)).Children(func() {
+				h.refFieldView("From ref", h.fromSig, true)
+				h.swapButton()
+				h.refFieldView("To ref", h.toSig, false)
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+				h.compareButton()
+				h.refreshButton()
+				h.cancelButton()
+			})
+		})
+		ui.DynamicOn(compareLive(h, h.directionText), func(direction string) {
+			if direction == "" {
+				return
 			}
-			ui.DynamicOn(compareLive(h, h.directionText), func(direction string) {
-				if direction == "" {
-					return
-				}
-				ui.Text(direction).Style(s.TextColor(s.Palette.TextMuted), smallText(1),
-					s.SingleLine(true), s.MinWidth(0)).Tooltip(direction)
-			})
+			ui.Text(direction).Style(s.TextColor(s.Palette.TextMuted), smallText(1),
+				s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…")).Tooltip(direction)
 		})
 	})
 }
@@ -239,7 +227,7 @@ func (h *compareWindowHost) modeTabsView() {
 		compareModeConflicts: {"Conflicts", "Check whether merging the To ref into the From ref would conflict. Read-only: nothing in your repository changes."},
 	}
 	tabs := ui.TabsBase(h.modeSig)
-	tabs.List.Label(h.liveText("Compare as")).Style(s.Direction(s.Horizontal), s.MinWidth(0),
+	tabs.List.Label(h.liveText("Compare as")).Style(s.Direction(s.Horizontal), s.MinWidth(0), s.MaxWidth(s.Percent(100)),
 		themed(func(t *ui.Theme) s.Attr { return s.Gap(t.Space(1)) }))
 	tabs.List.Children(func() {
 		for _, mode := range modes {
@@ -249,18 +237,14 @@ func (h *compareWindowHost) modeTabsView() {
 				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
 				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Bold)))
 			tab.Children(func() {
-				ui.Text(h.liveText(mode.label)).Style(s.SingleLine(true))
+				ui.Text(h.liveText(mode.label)).Style(s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			})
 		}
 	})
 }
 
-func (h *compareWindowHost) refFieldView(compact bool, label string, signal *ui.Signal[string], from bool) {
-	style := s.Width(300)
-	if compact {
-		style = s.Width(s.Fill)
-	}
-	ui.Column().Style(style, s.MinWidth(0), s.Gap(4)).Children(func() {
+func (h *compareWindowHost) refFieldView(label string, signal *ui.Signal[string], from bool) {
+	ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
 		ui.Text(compareLive(h, func() string {
 			left, right := h.refCaptions()
 			caption := right
@@ -306,7 +290,7 @@ func (h *compareWindowHost) refInputView(label string, signal *ui.Signal[string]
 	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 	input := sunken(combo.Input.Element)
 	input.Label(h.liveText(label)).Style(s.Grow(1), s.MinWidth(0), s.Height(compareControlHeight),
-		s.Padding(7, 10), s.Background(s.Palette.Surface), s.BorderWidth(1),
+		s.Padding(4, 10), s.Background(s.Palette.Surface), s.BorderWidth(1),
 		s.BorderColor(s.Palette.Border), rounded)
 	combo.Popup(func(panel ui.Element) {
 		panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1),
@@ -325,11 +309,13 @@ func (h *compareWindowHost) refInputView(label string, signal *ui.Signal[string]
 					})
 				}
 			})
-		})
-	})
-	combo.Empty(func() {
-		ui.Row().Style(s.Padding(7, 10)).Children(func() {
-			ui.Text(h.liveText("No matches")).Style(s.TextColor(s.Palette.TextMuted))
+			// Empty mounts in the current container. Outside Popup it would
+			// reserve space beside the input even with the popup closed.
+			combo.Empty(func() {
+				ui.Row().Style(s.Padding(7, 10)).Children(func() {
+					ui.Text(h.liveText("No matches")).Style(s.TextColor(s.Palette.TextMuted))
+				})
+			})
 		})
 	})
 }
@@ -343,7 +329,7 @@ func (h *compareWindowHost) iconActionButton(label, tooltip string, icon *ui.SVG
 	if disabled != nil {
 		button.Disabled(compareLive(h, disabled))
 	}
-	button.Style(s.Width(compareDiffActionSize), s.Height(compareDiffActionSize), s.Padding(0),
+	button.Style(s.Width(compareDiffActionSize), s.Height(compareDiffActionSize), s.NoShrink(true), s.Padding(0),
 		s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
 			if active != nil && compareLive(h, active)() {
 				return s.Of(s.Background(s.Palette.Accent.Alpha(0.16)), s.TextColor(s.Palette.Accent))
@@ -365,7 +351,7 @@ func (h *compareWindowHost) headerIconButton(label, tooltip string, icon *ui.SVG
 	if disabled != nil {
 		button.Disabled(compareLive(h, disabled))
 	}
-	button.Style(s.Width(compareControlHeight), s.Height(compareControlHeight), s.Padding(0),
+	button.Style(s.Width(compareControlHeight), s.Height(compareControlHeight), s.NoShrink(true), s.Padding(0),
 		s.Align(s.Center), s.Justify(s.Center), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Hover(s.Background(s.Palette.SurfaceHover)))
@@ -848,7 +834,7 @@ func (h *compareWindowHost) fileDiffPane(compact bool) {
 					h.diffOptionsView()
 				})
 			} else {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinWidth(0), s.Wrap(true)).Children(func() {
 					if h.state.listCollapsed && !h.state.maxDiff {
 						h.iconActionButton("Expand list pane", "Expand list pane", widenIcon, nil, nil, h.toggleListCollapsed)
 					}
@@ -887,7 +873,7 @@ func (h *compareWindowHost) conflictControlsView() {
 }
 
 func (h *compareWindowHost) diffPathView(path string, compact bool) {
-	style := s.Of(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
+	style := s.Of(s.Grow(1), s.Basis(112), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
 	if compact {
 		style = s.Of(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
 	}
@@ -898,7 +884,7 @@ func (h *compareWindowHost) diffPathView(path string, compact bool) {
 }
 
 func (h *compareWindowHost) diffOptionsView() {
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 		h.iconActionButton("Toggle whitespace-only diff changes",
 			"Alt+W · Hide or show whitespace-only changes", diffWhitespaceIcon,
 			func() bool { return h.state.options.IgnoreWhitespace }, nil, h.toggleWhitespace)
@@ -1204,7 +1190,7 @@ func (h *compareWindowHost) commitDetailPane(compact, hideFiles bool) {
 					s.Ellipsis("…")).Tooltip(commitSubject(commit))
 				if commit.AuthorName != "" {
 					ui.Text(commit.AuthorName).Style(s.TextColor(s.Palette.TextMuted), smallText(1),
-						s.SingleLine(true), s.NoShrink(true))
+						s.SingleLine(true), s.MinWidth(0), s.MaxWidth(s.Percent(32)), s.Ellipsis("…")).Tooltip(commit.AuthorName)
 				}
 			})
 			h.commitMessageView(commit)
@@ -1268,7 +1254,7 @@ func (h *compareWindowHost) commitMessageView(commit repository.Commit) {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Children(func() {
 					if now.summary != "" {
 						ui.Text(now.summary).Selectable().Style(s.FontWeight(s.Bold), s.Font(h.settings.BufferFont),
-							s.NoWrap(true))
+							s.Width(s.Fill), s.MinWidth(0))
 					}
 					if now.desc != "" {
 						ui.Text(now.desc).Selectable().Style(s.Font(h.settings.BufferFont), smallText(1))
@@ -1419,7 +1405,7 @@ func (h *compareWindowHost) commitDiffPane(compact, maximized bool) {
 					h.diffOptionsView()
 				})
 			} else {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinWidth(0), s.Wrap(true)).Children(func() {
 					h.diffPathView(path, false)
 					h.diffOptionsView()
 				})

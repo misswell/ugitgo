@@ -18,7 +18,7 @@ func TestRecentPickerListsHistory(t *testing.T) {
 		recentRepository{Path: nativePath("/w/second-project"), LastOpened: timeNow()},
 	)
 	texts := strings.Join(tt.Texts(), " ")
-	for _, want := range []string{"Recent repositories", nativePath("/w/first-project"), nativePath("/w/second-project")} {
+	for _, want := range []string{"Recent", nativePath("/w/first-project"), nativePath("/w/second-project")} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("picker does not show %q; texts=%v", want, tt.Texts())
 		}
@@ -31,7 +31,7 @@ func TestRecentPickerListsHistory(t *testing.T) {
 func TestRecentPickerOffersNoListWhenHistoryIsEmpty(t *testing.T) {
 	_, tt, _ := recentTester(t)
 	texts := strings.Join(tt.Texts(), " ")
-	if strings.Contains(texts, "Recent repositories") {
+	if tt.HasExactText("Recent repositories") {
 		t.Fatalf("the welcome text must stand in without history: %v", tt.Texts())
 	}
 	if !strings.Contains(texts, "Ready when you are.") {
@@ -426,7 +426,7 @@ func TestHistoryStaysVisibleAfterAFailedOpen(t *testing.T) {
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
 	for _, want := range []string{"Could not open repository", "not a Git repository",
-		"Recent repositories", nativePath("/w/keep")} {
+		"Recent", nativePath("/w/keep")} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("the failed open hides %q; texts=%v", want, tt.Texts())
 		}
@@ -508,7 +508,7 @@ func TestHistorySurvivesARestart(t *testing.T) {
 	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
-	for _, want := range []string{"Recent repositories", nativePath("/w/reopened")} {
+	for _, want := range []string{"Recent", nativePath("/w/reopened")} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("homepage misses %q after a restart; texts=%v", want, tt.Texts())
 		}

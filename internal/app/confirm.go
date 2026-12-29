@@ -172,7 +172,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			width = 560
 		}
 		panel := ui.Column().Role(ui.RoleDialog).Label(request.title).
-			Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(14),
+			Style(s.Width(width), s.MaxWidth(s.Percent(92)), dialogPanelSpacing(),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 		// A stray press must not throw away a long text being written.
@@ -181,16 +181,16 @@ func (a *app) confirmDialog(request *confirmRequest) {
 		}
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
+				ui.Box().Style(s.Width(32), s.Height(32), s.NoShrink(true), cornerRadius(8), s.Align(s.Center), s.Justify(s.Center),
 					s.Background(color.Alpha(0.14))).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 				})
-				ui.Text(request.title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+				ui.Text(request.title).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0))
 				// Room for the corner button, which is placed last below so a
 				// question still starts focused on Cancel.
 				ui.Box().Style(s.Width(34), s.NoShrink(true))
 			})
-			ui.Text(live(func() string { return request.message })).Style(s.FontSize(15))
+			ui.Text(live(func() string { return request.message })).Style(s.FontSize(14))
 			if request.input != nil {
 				textArea(bind(request.input)).Label(tr(request.inputLabel)).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(200))
 			}
@@ -238,7 +238,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 					ui.Text(label).Style(muted)
 				})
 			})
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(4, 0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Padding(4, 0, 0, 0)).Children(func() {
 				// The other way out stands apart at the left; Cancel and the
 				// action keep the right.
 				if request.alternativeLabel != "" {
@@ -260,7 +260,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			})
 			// Every dialog can be closed from its top right corner.
 			iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm).
-				Style(s.Position(s.Absolute), s.Top(14), s.Right(14))
+				Style(s.Position(s.Absolute), s.Top(19), s.Right(20))
 		})
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"net/url"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -1423,7 +1422,6 @@ func (a *app) editorSettings() {
 				Style(s.Width(settingsControlHeight), s.Height(settingsControlHeight))
 		})
 		a.customEditorForm()
-		settingsNote("", 1).Style(s.MaxWidth(480))
 		ui.Divider()
 		a.searchExclusionSettings()
 	})
@@ -1916,14 +1914,23 @@ func (a *app) startSectionSelect() {
 func (a *app) updatesSettings() {
 	window := ui.Current()
 	settingRow("Version", "", func() {
-		version := currentAppVersion()
-		tag := "v" + strings.TrimPrefix(version, "v")
-		ui.Link(version, projectRepositoryURL+"/releases/tag/"+url.PathEscape(tag)).Style(s.Underline(true))
+		ui.Text(currentAppVersion())
+		iconTextButton("Check for updates", "Check for updates", updateIcon, false, a.checkForUpdates)
+	})
+	ui.Show(liveBool(func() bool { return a.updateInfo().SetAutomatic != nil }), func() {
+		settingsSwitch("Install updates automatically", "Apply verified updates on the next launch",
+			bindFunc(func() bool { return a.updateInfo().Automatic }, func(on bool) {
+				if set := a.updateInfo().SetAutomatic; set != nil {
+					set(on)
+				}
+			}))
 	})
 	settingRow("Update status", "", func() {
 		status := func(t *ui.Theme) (string, s.Color) {
 			info := a.updateInfo()
 			switch {
+			case info.Installed && info.AvailableVersion != "":
+				return trf("Version %s is installed. Restart to use it.", info.AvailableVersion), t.Success
 			case info.AvailableVersion != "":
 				return trf("Version %s is available", info.AvailableVersion), t.Warning
 			case !info.Enabled:

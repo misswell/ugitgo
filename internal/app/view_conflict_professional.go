@@ -50,7 +50,7 @@ func (a *app) professionalFileDetailsViewWithConflicts() {
 				})
 				return
 			}
-			a.changedFileHeader(current.change)
+			a.professionalSpecialFileHeader(current.change)
 			if current.change.file.HasMergeConflicts {
 				ui.DynamicOn(live(func() bool { return a.fileEditing }), func(editing bool) {
 					if editing {
@@ -153,7 +153,7 @@ func (a *app) professionalConflictToolbar() {
 	}
 	state := a.conflictState
 	row, compact, _ := a.conflictToolbarRow()
-	row.Style(s.Padding(8, 8))
+	row.Style(s.Padding(6, 8))
 	row.Children(func() {
 		type presentation struct {
 			compact, left, busy bool
@@ -169,7 +169,7 @@ func (a *app) professionalConflictToolbar() {
 		}), func(layout presentation) {
 			a.smallToolbarActions = true
 			defer func() { a.smallToolbarActions = false }()
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.End), s.GapX(10), s.GapY(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.End), s.GapX(8), s.GapY(6), s.Wrap(true)).Children(func() {
 				count := len(state.regions)
 				region, hasRegion := state.current()
 				var navigation []actionControl
@@ -202,7 +202,7 @@ func (a *app) professionalConflictToolbar() {
 					}
 				}
 				if layout.compact {
-					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Label(tr("Hunk") + " group").Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(4)).Label(tr("Hunk") + " group").Children(func() {
 						if len(navigation) > 0 {
 							renderActionControl(actionControl{label: "Hunk", visibleLabel: "Hunk", icon: historyIcon, small: true,
 								description: "Show this action group with labels and unavailable reasons", menu: navigation}, true)
@@ -268,7 +268,7 @@ func (a *app) professionalConflictToolbar() {
 func (a *app) professionalConflictSidesToolbar() {
 	sides := a.conflictSides
 	row, compact, _ := a.conflictToolbarRow()
-	row.Style(s.Padding(8, 8))
+	row.Style(s.Padding(6, 8))
 	row.Children(func() {
 		type presentation struct {
 			compact, left, busy bool
@@ -281,7 +281,7 @@ func (a *app) professionalConflictSidesToolbar() {
 		}), func(layout presentation) {
 			a.smallToolbarActions = true
 			defer func() { a.smallToolbarActions = false }()
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.End), s.GapX(10), s.GapY(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.End), s.GapX(8), s.GapY(6), s.Wrap(true)).Children(func() {
 				reason := a.conflictMutationReason()
 				applyActions := []actionControl{
 					{label: "Use current", description: "Resolve with the current side", icon: useCurrentIcon,
@@ -298,7 +298,7 @@ func (a *app) professionalConflictSidesToolbar() {
 					pillBadge(tr(conflictStatusLabel(sides.file.Status))).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 				}
 				if layout.compact {
-					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Label(tr("Hunk") + " group").Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(4)).Label(tr("Hunk") + " group").Children(func() {
 						ui.Text(tr("Hunk")).Style(s.SingleLine(true))
 						badge()
 					})
@@ -358,7 +358,7 @@ func (a *app) professionalMergeStatus() {
 			iconTextButtonState("Abort", "Abort the interrupted operation", abortIcon, false,
 				live(func() bool { return a.actionBusy }), a.confirmAbortOperation)
 		})
-		navButton(tr("View conflicts")).Tooltip(tr("Show the unresolved conflicts in the file list")).
+		compactTextButton(navButton(tr("View conflicts"))).Tooltip(tr("Show the unresolved conflicts in the file list")).
 			OnClick(handler(a.professionalViewConflicts))
 	})
 }
@@ -375,26 +375,35 @@ func (a *app) professionalConflictSections(sections changeSections) {
 				a.changesTopAuto = false
 			}
 		})
-		ui.Watch(live(func() float32 { return size.Get().Height }), func(height, _ float32) {
-			if a.changesTopAuto && height > 0 {
-				next := height / 2
-				applied = next
-				if a.changesTopHeight != next {
-					a.changesTopHeight = next
-					redraw()
-				}
-			}
-		})
 		paneSplitVerticalInCardLined(&a.changesTopHeight, func() {
 			a.changeSectionView("Changes", nil, &a.fileList, a.changesExpanded, changeSectionChanges, true, &professionalChangeSelection)
 		}, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(30), s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Padding(2, 8)).Children(func() {
+				status := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(30), s.NoShrink(true), s.Align(s.Center), s.AlignContent(s.Center), s.GapX(8), s.GapY(4), s.Wrap(true), s.Padding(4, 8))
+				statusSize := status.Size()
+				// Keep one row under both lower headers when the merge
+				// status wraps, without resetting a manually dragged split.
+				ui.Watch(live(func() float32 {
+					height := size.Get().Height
+					row := a.professionalSectionMinimum(0)
+					below := max(30, statusSize.Get().Height) + 2*row + 2*changeDividerHeight
+					return min(height/2, max(row, height-below))
+				}), func(next, _ float32) {
+					if a.changesTopAuto && next > 0 {
+						applied = next
+						if a.changesTopHeight != next {
+							a.changesTopHeight = next
+							redraw()
+						}
+					}
+				})
+				status.Children(func() {
 					ui.Text(tr("Merging")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 					ui.Text(live(func() string { return trf("%d unresolved", conflictedFileCount(a.snapshot.Files)) })).Style(s.TextColor(s.Palette.Danger))
-					a.professionalMergeAutoCommitCheckbox()
+					a.professionalMergeAutoCommitCheckbox().Style(s.MaxWidth(s.Percent(100)))
 				})
-				a.mergeSectionSplit(sections, func() float32 { return size.Get().Height - a.changesTopHeight - 30 }, 12)
+				// Translated labels can put the checkbox on a second line.
+				a.mergeSectionSplit(sections, func() float32 { return size.Get().Height - a.changesTopHeight - max(30, statusSize.Get().Height) }, 12)
 			})
 		}).Style(s.Grow(1), s.MinHeight(0))
 	})

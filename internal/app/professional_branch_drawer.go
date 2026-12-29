@@ -118,17 +118,26 @@ func (a *app) toggleProfessionalBranchFolder(folder branchFolder) {
 	a.branchRowsVersion++
 }
 
+// Use the same inset for folders and leaves. A spacer would also add a
+// flex gap, shifting local leaves farther right than their remote peers.
+func professionalBranchRowStyle(row ui.ListRow, indent float32) s.Attr {
+	size := row.Element().Size()
+	return s.Of(s.Width(s.Fill), s.Height(26), s.Gap(4), s.Align(s.Center), s.Dynamic(func() s.Attr {
+		left := min(indent, max(0, size.Get().Width-96))
+		return s.Padding(0, 6, 0, 6+left)
+	}))
+}
+
 func (a *app) professionalBranchFolderRow(folder branchFolder, row ui.ListRow) {
-	element := ui.Row().Label(folder.name+"/").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
-		s.Padding(3, 6, 3, float32(6+12*strings.Count(folder.name, "/"))))
+	element := ui.Row().Label(folder.name + "/").Style(professionalBranchRowStyle(row, float32(12*strings.Count(folder.name, "/"))))
 	element.Children(func() {
 		arrow := chevronDownIcon
 		if folder.closed {
 			arrow = chevronRightIcon
 		}
-		ui.Icon(arrow).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(arrow).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 		ui.Text(folder.name[strings.LastIndex(folder.name, "/")+1:]).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(s.Bold)).Tooltip(folder.name)
-		ui.Text(strconv.Itoa(folder.count)).Style(s.TextColor(s.Palette.TextMuted))
+		ui.Text(strconv.Itoa(folder.count)).Style(s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 	})
 	element.OnClick(handler(func() {
 		a.branchList.chooseRow(row.Index())

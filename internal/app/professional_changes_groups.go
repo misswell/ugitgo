@@ -227,7 +227,7 @@ func (a *app) professionalChangeGroupRow(row ui.ListRow, change changeRow, state
 	label, action := change.groupLabel(), change.groupAction()
 	row.Element().Style(s.Radius(0))
 	button := navButtonBase().Label(action).Tooltip(action).Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center),
-		s.Radius(0), s.Justify(s.Start), s.Gap(6), s.Padding(0, 8), s.Dynamic(func() s.Attr { trackUI(); return s.Height(a.listRowHeight()) }))
+		s.Radius(0), s.Justify(s.Start), s.Gap(6), s.Padding(0, 8), s.Dynamic(func() s.Attr { trackUI(); return s.Height(a.changeListRowHeight()) }))
 	button.OnClick(handler(func() {
 		rows, _, _ := a.changeSectionRows(state)
 		if i := row.Index(); i < 0 || i >= len(rows) || rows[i] != change {

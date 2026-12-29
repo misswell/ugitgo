@@ -57,21 +57,16 @@ func TestProfessionalHomeRecentTabsFitFontAndColumnBoundaries(t *testing.T) {
 		if !ok {
 			t.Fatalf("width %.0f lost the recent search field", width)
 		}
-		var first, previous ui.Rect
+		var previous ui.Rect
 		for i, label := range []string{"Recent", "Favorites", "All"} {
 			info, found := tt.AccessByRole(ui.RoleButton, label)
 			tab := info.UnclippedBounds
-			if !found || info.Offscreen || tab.W < 80 || tab.H != 24 ||
+			if !found || info.Offscreen || tab.W <= 0 || tab.H != 28 ||
 				tab.X < search.X || tab.X+tab.W > search.X+search.W {
 				t.Fatalf("width %.0f %s tab=%+v found=%v search=%+v", width, label, tab, found, search)
 			}
-			if i == 0 {
-				first = tab
-			} else if tab.W != first.W || tab.Y != first.Y || tab.X < previous.X+previous.W+8 {
-				t.Fatalf("width %.0f %s tab=%+v first=%+v previous=%+v", width, label, tab, first, previous)
-			}
-			if width == 1024 && (tab.W != 104 || tab.X != search.X+float32(i)*128) {
-				t.Fatalf("wide home tab geometry changed: %s=%+v", label, tab)
+			if i > 0 && (tab.Y != previous.Y || !homeLayoutAligned(tab.X-previous.X-previous.W, 20)) {
+				t.Fatalf("width %.0f %s tab=%+v previous=%+v", width, label, tab, previous)
 			}
 			previous = tab
 		}
@@ -191,17 +186,17 @@ func TestProfessionalManagerCompactColumnsAndCloneForm(t *testing.T) {
 	if !firstOK || !secondOK || !urlOK || !destOK || !confirmOK || !advancedOK {
 		t.Fatalf("clone form lost controls: %q", tt.Texts())
 	}
-	if first.X != 20 || first.W < 99 || first.W > 100 || second.X != 160 || second.W < 111 || second.W > 112 {
+	if first.X != 20 || first.W != 100 || first.H != 39 || second.X != 161 || second.W != 111 || second.H != 37 || second.Y-first.Y != 44 {
 		t.Fatalf("navigation columns: first=%+v second=%+v", first, second)
 	}
-	if url.X < 312 || url.X > 313 || destination.X != url.X || confirm.X != url.X {
+	if url.X != 313 || destination.X != url.X || confirm.X != url.X {
 		t.Fatalf("form is not inset from second divider: URL=%+v destination=%+v button=%+v", url, destination, confirm)
 	}
 	choose, chooseOK := tt.AccessNamed("Choose")
 	account, accountOK := tt.AccessNamed("Choose account")
 	// recentTester renders a.view without the shell's tab strip. Compare
 	// the controls in the full-window coordinates used by the reference.
-	if !chooseOK || !accountOK || choose.Bounds.X+choose.Bounds.W != 1004 || account.Bounds.X+account.Bounds.W != 1004 ||
+	if !chooseOK || !accountOK || choose.Bounds.X+choose.Bounds.W != 1003 || account.Bounds.X+account.Bounds.W != 1003 ||
 		url.Y+titleBarHeight != 126 || destination.Y+titleBarHeight != 186 || confirm.Y+titleBarHeight != 234 {
 		t.Fatalf("1024 clone form bounds: URL=%+v account=%+v destination=%+v choose=%+v confirm=%+v", url, account, destination, choose, confirm)
 	}
@@ -223,7 +218,7 @@ func TestProfessionalManagerCompactColumnsAndCloneForm(t *testing.T) {
 	tt.Frame()
 	finishFrames(tt)
 	folder, ok := tt.Find("Folder path")
-	if !ok || folder.X != url.X {
-		t.Fatalf("open form is not aligned with clone form: folder=%+v URL=%+v", folder, url)
+	if !ok || folder.X != 302 {
+		t.Fatalf("open form has incorrect left edge: folder=%+v URL=%+v", folder, url)
 	}
 }

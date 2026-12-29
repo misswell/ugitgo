@@ -95,6 +95,7 @@ func Main() {
 	}
 
 	startFaultLog()
+	setupUpdater()
 	// The window reads the history and settings once it exists: the data
 	// directory is resolved from the application, so a first frame already
 	// has the chosen theme and the recent repositories.

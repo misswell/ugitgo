@@ -12,22 +12,22 @@ import (
 )
 
 func (a *app) sshProfileSettings() {
-	settingsSection(func() {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
 		settingsGroup(remotesIcon, "SSH profiles", "Remote Git workspaces, without credentials in settings")
 		a.sshProfileList()
 	})
 }
 
 func (a *app) sshProfileList() {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(tr("Passwords and key passphrases use the system keychain when available.")).
-			Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
+			Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.Basis(0), s.MinWidth(0))
 		iconTextButton("Add SSH profile", "Create an SSH connection profile", plusIcon, false, func() {
 			a.openSSHProfileForm("")
 		})
 	})
 	ui.Show(live(func() bool { return len(a.settings.SSHProfiles) == 0 }), func() {
-		ui.Column().Style(s.Gap(7), s.Padding(24), s.Align(s.Center), s.Background(s.Palette.Surface.Alpha(0.55)),
+		ui.Column().Style(s.Gap(8), s.Padding(20), s.Align(s.Center), s.Background(s.Palette.Surface.Alpha(0.55)),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.BorderStyle(s.Dashed),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
 			ui.Icon(remotesIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Accent))
@@ -37,22 +37,24 @@ func (a *app) sshProfileList() {
 		})
 	})
 	ui.For(a.sshProfilesNow, sshProfileRowKey, func(profile sshworkspace.Profile) {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(11, 12), s.NoShrink(true),
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 12), s.NoShrink(true),
 			s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
-			ui.Box().Style(s.Width(34), s.Height(34), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12)),
+			ui.Box().Style(s.Width(32), s.Height(32), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12)),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 				ui.Icon(remotesIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
 			})
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Text(profile.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				ui.Text(profile.Name).Tooltip(profile.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"))
 				ui.Text(sshProfileSummary(profile)).Tooltip(sshProfileSummary(profile)).
-					Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true))
+					Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true), s.Ellipsis("…"))
 			})
-			navButton(tr("Edit")).Label(trf("Edit SSH profile %s", profile.Name)).
-				OnClick(handler(func() { a.openSSHProfileForm(profile.ID) }))
-			navButton(tr("Delete")).Label(trf("Delete SSH profile %s", profile.Name)).
-				OnClick(handler(func() { a.deleteSSHProfile(profile.ID) }))
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+				navButton(tr("Edit")).Label(trf("Edit SSH profile %s", profile.Name)).
+					OnClick(handler(func() { a.openSSHProfileForm(profile.ID) }))
+				navButton(tr("Delete")).Label(trf("Delete SSH profile %s", profile.Name)).
+					OnClick(handler(func() { a.deleteSSHProfile(profile.ID) }))
+			})
 		})
 	})
 }

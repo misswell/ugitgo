@@ -18,6 +18,7 @@ import (
 
 const (
 	professionalWorkspaceTreeWidth      float32 = 200
+	professionalWorkspaceTopInset       float32 = 10
 	professionalWorkspacePathBarHeight  float32 = 30
 	professionalWorkspaceTableHeader    float32 = 30
 	professionalWorkspaceListRowHeight  float32 = 30
@@ -25,10 +26,10 @@ const (
 	professionalWorkspaceDirLimit               = 10000
 	professionalWorkspaceTreeRowLimit           = 10000
 	professionalWorkspaceGridCardWidth  float32 = 100
-	professionalWorkspaceGridCardHeight float32 = 88
+	professionalWorkspaceGridCardHeight float32 = 110
 	professionalWorkspaceGridRowHeight          = professionalWorkspaceGridCardHeight + 12
-	professionalWorkspaceGridGap        float32 = 10
-	professionalWorkspaceGridMaxColumns         = 8
+	professionalWorkspaceGridGap        float32 = 0
+	professionalWorkspaceGridMaxColumns         = 64
 	professionalWorkspaceTreeIndentStep float32 = 14
 )
 
@@ -1095,7 +1096,7 @@ func professionalWorkspaceLockColumnStyle() st.Attr {
 }
 
 func professionalWorkspaceStatusColumnStyle() st.Attr {
-	return st.Of(st.Grow(1), st.Basis(0), st.MinWidth(72))
+	return st.Of(st.Grow(1), st.Basis(0), st.MinWidth(84))
 }
 
 func (a *app) professionalWorkspaceEntryMenu(m *ui.Menu, entry professionalWorkspaceEntry, services uiServices) {
@@ -1161,7 +1162,7 @@ func (a *app) professionalWorkspaceView() {
 		s.orderDirty = false
 	})
 	ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0),
-		st.Padding(10, 20, 10, 20)).Children(a.professionalWorkspaceMain)
+		st.Padding(professionalWorkspaceTopInset, 20, 10, 20)).Children(a.professionalWorkspaceMain)
 }
 
 func (a *app) ensureProfessionalWorkspaceLoaded() {
@@ -1191,19 +1192,26 @@ func (a *app) professionalWorkspacePathBar() {
 	size := host.Size()
 	host.Children(func() {
 		ui.DynamicOn(func() bool { width := size.Get().Width; return width > 0 && width < 600 }, func(compact bool) {
-			row := func(children func()) {
-				ui.Row().Style(st.Width(st.Fill), st.Height(professionalWorkspacePathBarHeight), st.MinHeight(professionalWorkspacePathBarHeight),
+			row := func(width st.Attr, children func()) {
+				ui.Row().Role(ui.RoleRegion).Label(tr("Workspace path bar")).Style(width, st.MinWidth(0), st.Height(professionalWorkspacePathBarHeight), st.MinHeight(professionalWorkspacePathBarHeight),
 					st.Align(st.Center), st.Gap(8), st.Padding(0, 8), st.Background(st.Palette.Surface),
 					st.BorderWidth(1), st.BorderColor(st.Palette.Border), cornerRadius(4)).Children(children)
 			}
 			if compact {
 				ui.Column().Style(st.Width(st.Fill), st.MinWidth(0), st.Gap(4)).Children(func() {
-					row(a.professionalWorkspacePathFields)
-					row(func() { ui.Spacer(); a.professionalWorkspacePathActions() })
+					row(st.Width(st.Fill), a.professionalWorkspacePathFields)
+					ui.Row().Style(st.Width(st.Fill), st.Height(professionalWorkspacePathBarHeight), st.Align(st.Center), st.Gap(8)).Children(func() {
+						ui.Spacer()
+						a.professionalWorkspacePathActions()
+						a.professionalWorkspaceViewActions()
+					})
 				})
 				return
 			}
-			row(func() { a.professionalWorkspacePathFields(); a.professionalWorkspacePathActions() })
+			ui.Row().Style(st.Width(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Gap(8)).Children(func() {
+				row(st.Of(st.Grow(1), st.Basis(0)), func() { a.professionalWorkspacePathFields(); a.professionalWorkspacePathActions() })
+				a.professionalWorkspaceViewActions()
+			})
 		})
 	})
 }
@@ -1240,14 +1248,20 @@ func (a *app) professionalWorkspacePathActions() {
 		ui.Icon(fileCodeIcon).Style(st.FontSize(13), st.TextColor(st.Palette.Text))
 		ui.Text(tr("Editor")).Style(st.SingleLine(true))
 	})
-	flatToggleIconButton("Grid view", "Grid view", heatGridIcon, 14, 4,
-		func() bool { return s.preview == nil && s.viewMode == professionalWorkspaceGridView },
-		func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceGridView) }).
-		Style(st.Width(40), st.Height(30), st.NoShrink(true))
-	flatToggleIconButton("List view", "List view", contributorListIcon, 14, 4,
-		func() bool { return s.preview == nil && s.viewMode == professionalWorkspaceListView },
-		func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceListView) }).
-		Style(st.Width(40), st.Height(30), st.NoShrink(true))
+}
+
+func (a *app) professionalWorkspaceViewActions() {
+	s := &a.professionalWorkspace
+	ui.Row().Style(st.Align(st.Center), st.Gap(8), st.NoShrink(true)).Children(func() {
+		flatToggleIconButton("Grid view", "Grid view", heatGridIcon, 14, 4,
+			func() bool { return s.preview == nil && s.viewMode == professionalWorkspaceGridView },
+			func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceGridView) }).
+			Style(st.Width(40), st.Height(30), st.NoShrink(true))
+		flatToggleIconButton("List view", "List view", contributorListIcon, 14, 4,
+			func() bool { return s.preview == nil && s.viewMode == professionalWorkspaceListView },
+			func() { a.setProfessionalWorkspaceViewMode(professionalWorkspaceListView) }).
+			Style(st.Width(40), st.Height(30), st.NoShrink(true))
+	})
 }
 
 func (a *app) professionalWorkspaceBreadcrumbs() {
@@ -1261,7 +1275,8 @@ func (a *app) professionalWorkspaceBreadcrumbs() {
 		path string
 		room int
 	}
-	host := ui.Row().Style(st.Grow(1), st.Basis(0), st.MinWidth(0), st.Align(st.Center), st.Gap(2), st.Overflow(st.Clip))
+	// Leave room for both end points, the collapsed parents and the chevron.
+	host := ui.Row().Style(st.Grow(1), st.Basis(0), st.MinWidth(112), st.Align(st.Center), st.Gap(2), st.Overflow(st.Clip))
 	size := host.Size()
 	host.Children(func() {
 		ui.DynamicOn(live(func() layout { return layout{s.path, max(2, int(size.Get().Width/100))} }), func(current layout) {
@@ -1288,8 +1303,12 @@ func (a *app) professionalWorkspaceBreadcrumbs() {
 				if i > 0 {
 					ui.Icon(chevronRightIcon).Style(st.FontSize(10), st.TextColor(st.Palette.TextMuted), st.NoShrink(true))
 				}
-				button := navButtonBase().Label(item.name).Tooltip(item.path)
-				button.Style(st.Height(24), st.MinWidth(0), st.Shrink(1), st.Padding(0, 5), st.Align(st.Center), st.Justify(st.Center), st.Hover(st.Background(st.Palette.SurfaceHover)))
+				tip := item.path
+				if i == 0 {
+					tip = root
+				}
+				button := navButtonBase().Label(item.name).Tooltip(tip)
+				button.Style(st.Height(24), st.MinWidth(32), st.Shrink(1), st.Padding(0, 5), st.Align(st.Center), st.Justify(st.Center), st.Hover(st.Background(st.Palette.SurfaceHover)))
 				button.OnClick(handler(func() { a.navigateProfessionalWorkspace(item.path) }))
 				button.Children(func() { ui.Text(item.name).Style(st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…")) })
 			}
@@ -1310,7 +1329,7 @@ func (a *app) professionalWorkspaceTableHeader() {
 func (a *app) professionalWorkspaceHeaderCell(label string, width st.Attr, field professionalWorkspaceSort, sortable bool) {
 	if !sortable {
 		ui.Row().Style(width, st.Height(professionalWorkspaceTableHeader), st.Padding(0, 8), st.Align(st.Center)).Children(func() {
-			ui.Text(tr(label)).Style(st.SingleLine(true), st.Grow(1), st.MinWidth(0), smallText(1), st.TextColor(st.Palette.TextMuted))
+			ui.Text(tr(label)).Style(st.SingleLine(true), st.Ellipsis("…"), st.Grow(1), st.MinWidth(0), smallText(1), st.TextColor(st.Palette.TextMuted))
 		})
 		return
 	}
@@ -1320,7 +1339,7 @@ func (a *app) professionalWorkspaceHeaderCell(label string, width st.Attr, field
 	cell.OnClick(handler(func() { a.setProfessionalWorkspaceSort(field) }))
 	cell.Children(func() {
 		ui.Row().Style(st.Width(st.Fill), st.Align(st.Center), st.Gap(4), st.MinWidth(0)).Children(func() {
-			ui.Text(tr(label)).Style(st.SingleLine(true), st.Grow(1), st.MinWidth(0), smallText(1), st.TextColor(st.Palette.TextMuted))
+			ui.Text(tr(label)).Style(st.SingleLine(true), st.Ellipsis("…"), st.Grow(1), st.MinWidth(0), smallText(1), st.TextColor(st.Palette.TextMuted))
 			ui.Show(liveBool(func() bool { return a.professionalWorkspace.sort == field }), func() {
 				ui.Icon(live(func() *ui.SVG {
 					if a.professionalWorkspace.descending {
@@ -1438,8 +1457,9 @@ func (a *app) professionalWorkspaceListRow(item professionalWorkspaceEntry, row 
 		})
 		ui.Text(professionalWorkspaceSize(item)).Style(professionalWorkspaceSizeColumnStyle(), st.Padding(0, 8),
 			st.SingleLine(true), rowStatusColor(row, st.Palette.TextMuted))
-		ui.Text(item.Lock).Style(professionalWorkspaceLockColumnStyle(), st.Padding(0, 8), st.SingleLine(true), rowStatusColor(row, st.Palette.TextMuted))
-		ui.Text(tr(item.Status.label())).Style(professionalWorkspaceStatusColumnStyle(), st.Padding(0, 8), st.SingleLine(true),
+		ui.Text(item.Lock).Tooltip(item.Lock).Style(professionalWorkspaceLockColumnStyle(), st.Padding(0, 8), st.SingleLine(true), st.Ellipsis("…"), rowStatusColor(row, st.Palette.TextMuted))
+		status := tr(item.Status.label())
+		ui.Text(status).Tooltip(status).Style(professionalWorkspaceStatusColumnStyle(), st.Padding(0, 8), st.SingleLine(true), st.Ellipsis("…"),
 			themed(func(t *ui.Theme) st.Attr {
 				if row.Selected() {
 					return st.TextColor(t.AccentText)
@@ -1573,8 +1593,8 @@ func (a *app) professionalWorkspaceGridCard(entry professionalWorkspaceEntry, in
 	s := &a.professionalWorkspace
 	selected := func() bool { return s.selected == index }
 	card := ui.ButtonBase().Label(entry.Name).Tooltip(entry.Path)
-	card.Style(st.Width(professionalWorkspaceGridCardWidth), st.Height(professionalWorkspaceGridCardHeight),
-		st.Padding(8), st.Gap(6), st.Align(st.Center), st.Justify(st.Center), st.BorderWidth(1),
+	card.Style(st.Width(professionalWorkspaceGridCardWidth), st.Height(professionalWorkspaceGridCardHeight), st.NoShrink(true),
+		st.Padding(0), st.Align(st.Center), st.Justify(st.Center), st.BorderWidth(1),
 		st.BorderColor(st.Transparent), cornerRadius(4), st.Background(st.Transparent),
 		st.Hover(st.Background(st.Palette.SurfaceHover)), st.Dynamic(func() st.Attr {
 			trackUI()
@@ -1597,7 +1617,7 @@ func (a *app) professionalWorkspaceGridCard(entry professionalWorkspaceEntry, in
 		a.professionalWorkspaceEntryMenu(m, entry, services)
 	}))
 	card.Children(func() {
-		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Justify(st.Center), st.Gap(6)).Children(func() {
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.Align(st.Center), st.Padding(29, 0, 0, 0), st.Gap(20)).Children(func() {
 			if entry.IsDir {
 				ui.Icon(folderIcon).Style(st.FontSize(28), st.TextColor(st.Palette.Accent))
 			} else {
@@ -1606,8 +1626,11 @@ func (a *app) professionalWorkspaceGridCard(entry professionalWorkspaceEntry, in
 			ui.Text(entry.Name).Style(st.Width(st.Fill), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…"), st.TextAlign(st.Center)).Tooltip(entry.Name)
 		})
 		if entry.Status != professionalWorkspaceStatusNone {
+			// The 28px file mark uses a centered 32px chip. Leave 4px to
+			// the 8px status marker inside the card's 1px border.
+			const markerRight = professionalWorkspaceGridCardWidth/2 - 1 - 16 - 4 - 8
 			ui.Box().Label(tr(entry.Status.label())).Tooltip(tr(entry.Status.label())).PassThrough(true).
-				Style(st.Position(st.Absolute), st.Top(16), st.Right(28), st.Width(8), st.Height(8), cornerRadius(4),
+				Style(st.Position(st.Absolute), st.Top(30), st.Right(markerRight), st.Width(8), st.Height(8), cornerRadius(4),
 					themed(func(t *ui.Theme) st.Attr { return st.Background(professionalWorkspaceStatusColor(t, entry.Status)) }))
 		}
 	})
@@ -1624,11 +1647,13 @@ func (a *app) professionalWorkspaceTreePane() {
 			redraw()
 		}
 	})
+	// Keep the title centered on the first path row, excluding the separator.
+	const headerHeight = professionalWorkspaceTopInset + professionalWorkspacePathBarHeight + 1
 	pane.Children(func() {
-		ui.Row().Style(st.Width(st.Fill), st.Height(34), st.MinHeight(34), st.Align(st.Center), st.Padding(0, 8),
-			st.Gap(6), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
+		ui.Row().Style(st.Width(st.Fill), st.Height(headerHeight), st.NoShrink(true), st.Align(st.Center),
+			st.Padding(professionalWorkspaceTopInset, 8, 0, 8), st.Gap(4), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
 			ui.Icon(folderIcon).Style(st.FontSize(14), st.TextColor(st.Palette.TextMuted), st.NoShrink(true))
-			ui.Text(tr("Directory tree")).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.FontWeight(st.Bold))
+			ui.Text(tr("Directory tree")).Tooltip(tr("Directory tree")).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…"), st.FontWeight(st.Bold))
 			if _, ok := a.session.(workspaceIndexSession); ok {
 				headerMoreButton(a.workspaceFilterMenu)
 			}

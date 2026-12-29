@@ -507,7 +507,7 @@ func (a *app) settingsTabView(_ s.Attr) {
 		// Rebuild only the responsive chrome. Recreating the entire body
 		// would discard unsaved template and file tool edits on resize.
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Align(s.Start),
-			s.Padding(settingsTabContentTopPadding, 0, 0, 0), s.Gap(settingsTabContentGap),
+			s.Padding(settingsTabContentTopPadding, 12, 0, 0), s.Gap(settingsTabContentGap),
 			s.When(narrow, s.Gap(professionalSettingsNarrowGap)),
 			s.When(live(func() bool { return a.settingsTab.category == settingsTabCategoryAccount }),
 				s.Padding(settingsAccountTopPadding, 0, 0, 0), s.Gap(0))).Children(func() {
@@ -626,18 +626,8 @@ func (a *app) settingsTabSearchResults() {
 
 func (a *app) settingsTabLinkedPage(items []settingsTabSubpage) {
 	ui.DynamicOn(live(func() int { return a.settingsUI.page }), func(page int) {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true), s.Padding(0, 0, 8, 0)).Children(func() {
-				for _, item := range items {
-					page := item.page
-					button := settingsOptionButton(tr(item.label), func() bool {
-						trackUI()
-						return a.settingsUI.page == page || page == settingsPageEditor && a.settingsUI.page == settingsPageCodeEditor
-					})
-					button.Style(s.Height(32), s.Padding(0, 12), s.NoShrink(true))
-					button.OnClick(handler(func() { a.selectSettingsTabPage(page) }))
-				}
-			})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			a.professionalSettingsSubpageTabs(items)
 			ui.Divider()
 			if page == professionalSettingsPageFileTools {
 				a.professionalFileToolsPage()
@@ -659,7 +649,7 @@ func (a *app) settingsTabSSHPage() {
 }
 
 func (a *app) settingsTabCommitTemplatesPage() {
-	settingsSection(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		a.professionalCommitTemplateSettings()
 		settingsGroup(commitIcon, "Commit message format",
 			"Warn when a summary does not match this repository's pattern. It never blocks a commit.")
@@ -669,7 +659,7 @@ func (a *app) settingsTabCommitTemplatesPage() {
 			} else {
 				settingRow("Repository", "", func() {
 					ui.Text(repositoryKey).Tooltip(repositoryKey).
-						Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"))
+						Style(s.Grow(1), s.MinWidth(0), s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"))
 				})
 				settingRow("Pattern", "Warn when a summary does not match this repository's pattern. It never blocks a commit.", func() {
 					ui.Text(live(func() string {
@@ -748,8 +738,9 @@ func (a *app) settingsTabKeyboardPage() {
 			a.keyEdit.searchByKey, a.keyEdit.searchChord, a.keyEdit.searchLabel = false, "", ""
 		}
 	})
-	settingsSection(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+	window := ui.Current()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(keyboardIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))
 			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(17), s.FontWeight(s.Bold))
@@ -767,7 +758,11 @@ func (a *app) settingsTabKeyboardPage() {
 			})
 		}, a.keybindingsFilterField)
 		ui.Divider()
-		ui.ScrollView().Style(s.Height(460), s.MaxHeight(s.Percent(62)), s.MinHeight(180), s.Width(s.Fill)).Children(func() {
+		// Reserve space for the filter, switches and edit actions. The
+		// enclosing settings scroll view has no finite percentage height.
+		ui.ScrollView().Style(s.Dynamic(func() s.Attr {
+			return s.Height(max(float32(180), min(float32(460), window.Size().Get().Height-360)))
+		}), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(2, 6, 8, 2)).Children(a.keybindingsBody)
 		})
 		ui.Divider()

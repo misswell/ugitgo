@@ -179,13 +179,22 @@ func (a *app) historyViewPanePercent() (*float32, bool) {
 func (a *app) professionalHistoryQuickBar() {
 	host := ui.Row().Role(ui.RoleToolbar).Style(s.Width(s.Fill), s.Height(historyToolbarHeight),
 		s.MinHeight(historyToolbarHeight), s.MaxHeight(historyToolbarHeight),
-		s.MinWidth(0), s.NoWrap(true), s.Align(s.Center), s.Gap(6))
+		s.MinWidth(0), s.NoWrap(true), s.Align(s.Center))
 	size := host.Size()
+	wide := func() bool { return size.Get().Width >= 700 }
+	host.Style(s.Dynamic(func() s.Attr {
+		if wide() {
+			return s.Of(s.Padding(0, 5), s.Gap(8))
+		}
+		return s.Gap(4)
+	}))
 	host.Children(func() {
-		a.historyBranchScopeButton()
-		a.historyQuickSearchField()
-		commitFilterButton("Search and filter the commit list", a.historyQuickFilterActive,
-			func() { a.openCommitFilter(sectionHistory) })
+		a.historyBranchScopeButton(wide)
+		a.historyQuickSearchField(wide)
+		ui.Show(live(func() bool { return !wide() }), func() {
+			commitFilterButton("Search and filter the commit list", a.historyQuickFilterActive,
+				func() { a.openCommitFilter(sectionHistory) })
+		})
 		ui.Show(live(func() bool {
 			width := size.Get().Width
 			return width == 0 || width >= historyQuickFullWidth
@@ -193,13 +202,18 @@ func (a *app) professionalHistoryQuickBar() {
 			a.historyQuickUserButton()
 			a.historyQuickDateButton()
 			a.historyHighlightButton()
+			ui.Show(live(wide), func() {
+				commitFilterButton("Search and filter the commit list", a.historyQuickFilterActive,
+					func() { a.openCommitFilter(sectionHistory) })
+				ui.Box().Style(s.Grow(1), s.MinWidth(0))
+			})
 			a.historySortButton()
 		})
 		a.historyMoreActionsButton()
 	})
 }
 
-func (a *app) historyBranchScopeButton() ui.Element {
+func (a *app) historyBranchScopeButton(wide ...func() bool) ui.Element {
 	label := func() string {
 		branch := strings.TrimSpace(a.historyFilter.applied.Branch)
 		if branch == "" {
@@ -222,7 +236,12 @@ func (a *app) historyBranchScopeButton() ui.Element {
 		return branch != "" && branch != a.followedRef()
 	}
 	button := historyQuickButton(label, tooltip, active)
-	button.Style(s.MaxWidth(s.Percent(15)), s.Overflow(s.Clip))
+	button.Style(s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
+		if len(wide) > 0 && wide[0]() {
+			return s.Of(s.Width(212), s.MaxWidth(212), s.Height(30), s.NoShrink(true))
+		}
+		return s.MaxWidth(s.Percent(15))
+	}))
 	button.PopoverMenuButton(safeEvent(a.historyScopeMenu))
 	keepStopArrows(button)
 	return button
@@ -291,26 +310,19 @@ func (a *app) setHistoryBranchScope(branch string) {
 	a.applyHistoryQuickFilter()
 }
 
-func (a *app) historyQuickSearchField() {
+func (a *app) historyQuickSearchField(wide ...func() bool) {
 	query := &a.historyFilter
 	input := searchField(bind(&query.draft.Query))
-	size := input.Element.Size()
 	hint := tr("Search messages or commit hashes") + " · " + tr("Separate terms with |")
-	input.Placeholder(func() string {
-		switch width := size.Get().Width; {
-		case width >= 270:
-			return tr("Search commits") + " · " + tr("Separate terms with |")
-		case width >= 160:
-			return tr("Search commits")
-		case width >= 90:
-			return tr("Search")
-		default:
-			return ""
-		}
-	})
+	fitSearchHint(input, tr("Search commits")+" · "+tr("Separate terms with |"), tr("Search commits"))
 	input.Element.Tooltip(hint)
 	input.OnSubmit(handler(a.applyHistoryQuickFilter))
-	recordedField(input.Element).Label(tr("Search commits")).Style(s.Grow(1), s.MinWidth(40))
+	recordedField(input.Element).Label(tr("Search commits")).Style(s.MinWidth(40), s.Dynamic(func() s.Attr {
+		if len(wide) > 0 && wide[0]() {
+			return s.Of(s.Width(163), s.Height(30), s.NoShrink(true))
+		}
+		return s.Of(s.Grow(1), s.Basis(40))
+	}))
 	ui.Show(live(func() bool { return strings.TrimSpace(query.draft.Query) != "" }), func() {
 		flatIconButton("Clear search", "Clear the commit search", closeIcon, 13, 3, nil, func() {
 			query.draft.Query = ""
@@ -501,9 +513,9 @@ func historyQuickButton(label, tooltip func() string, active func() bool) ui.Ele
 	on := liveBool(active)
 	button := navButton("").Label(live(label)).Tooltip(live(tooltip)).Checked(on)
 	button.Children(func() {
-		ui.Text(live(label)).Style(s.SingleLine(true), s.NoShrink(true))
+		ui.Text(live(label)).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 	})
-	button.Style(s.Padding(3, 6), s.MinWidth(36), s.Height(26), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+	button.Style(s.Padding(0, 6), s.MinWidth(36), s.Height(26), s.Shrink(1), s.Align(s.Center), s.Justify(s.Center),
 		restyled(func(t *ui.Theme) s.Attr {
 			if on() {
 				return s.Of(s.Background(t.Accent.Alpha(0.14)), s.BorderWidth(1),

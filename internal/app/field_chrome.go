@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,6 +14,28 @@ func searchField(query *ui.Signal[string]) *ui.TextInputElement {
 	field := ui.SearchField(query)
 	field.Style(classicBevel(false))
 	return field
+}
+
+// SearchField reserves space for its magnifier and clear button even when
+// empty. Pick a whole hint in the current font without replacing the input
+// (or losing its selection) as a divider moves. Its label stays unchanged.
+func fitSearchHint(field *ui.TextInputElement, hints ...string) {
+	const insets = 28 + 26 + 4 // MyGo search padding, borders and rounding
+	window, size := ui.Current(), field.Element.Size()
+	hints = append(hints, tr("Search"))
+	field.Placeholder(func() string {
+		room := size.Get().Width - insets
+		if room <= 0 {
+			return ""
+		}
+		font := s.FontSize(window.Theme().FontSize)
+		for _, hint := range hints {
+			if window.ShapeText(hint, font, 0).Width <= room {
+				return hint
+			}
+		}
+		return ""
+	})
 }
 
 func textInput(value *ui.Signal[string]) *ui.TextInputElement {

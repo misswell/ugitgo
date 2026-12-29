@@ -245,6 +245,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 // it is called elsewhere, or what it does. They are matched beside the label,
 // the hint and the page, and never shown.
 var settingsSearchKeywords = map[string]string{
+	"Update status":             "install updates automatically automatic updates 自动更新 自动安装更新 自動更新 自動安裝更新",
 	"Panel gap":                 "margin spacing space between cards islands gutter gap padding",
 	"Corner radius":             "rounded round border radius curve roundness",
 	"Square corners":            "sharp flat rounded radius straight",

@@ -275,6 +275,11 @@ func (a *app) professionalBranchSwitchAnchor(anchor ui.Element) {
 	})
 }
 
+const (
+	branchSwitchRowHeight = 32
+	branchSwitchRowGap    = 4
+)
+
 func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 	panel.OverlayShortcut(0, ui.KeyUp, handler(func() { a.moveProfessionalBranchSwitch(-1) }))
 	panel.OverlayShortcut(0, ui.KeyDown, handler(func() { a.moveProfessionalBranchSwitch(1) }))
@@ -299,8 +304,12 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 			redraw()
 		}
 	})
+	// Size once on opening so filtering never moves the merge action. Keep
+	// three rows for the empty state and scroll large repositories as before.
+	rows := max(3, min(8, len(a.snapshot.Branches)))
+	height := min(420, 164+rows*(branchSwitchRowHeight+branchSwitchRowGap))
 	panel.Role(ui.RoleDialog).Label(tr("Switch branch")).
-		Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Width(360), s.MaxWidth(s.Percent(94)), s.Height(420), s.MaxHeight(s.Percent(80)),
+		Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Width(360), s.MaxWidth(s.Percent(94)), s.Height(float32(height)), s.MaxHeight(s.Percent(80)),
 			s.Padding(10), s.Gap(8), s.Background(s.Palette.Background),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr {
@@ -352,7 +361,7 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 			ui.ScrollView().TrackScroll(lazyScroll(&a.professionalBranchSwitch.scroll)).
 				Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Column().Role(ui.RoleListBox).Label(tr("Local branches")).
-					Style(s.Width(s.Fill), s.Gap(4), s.NoShrink(true)).Children(func() {
+					Style(s.Width(s.Fill), s.Gap(branchSwitchRowGap), s.NoShrink(true)).Children(func() {
 					// Tip reads can finish after the popover opens. Rebuild the
 					// affected row when its timestamp or checkout state changes.
 					type rowKey struct {
@@ -374,7 +383,7 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 		), tr("Double-click to switch branches"))).
 			Tooltip(tr("When on, clicking a branch selects it and double-clicking switches. When off, a single click switches."))
 		merge := navButtonBase().Label(tr("Merge into current"))
-		merge.Style(s.Width(s.Fill), s.Height(32), s.Align(s.Center), s.Padding(0, 8),
+		merge.Style(s.Width(s.Fill), s.Height(32), s.Align(s.Center), s.Justify(s.Center), s.Padding(0, 8),
 			s.Hover(s.Background(s.Palette.SurfaceHover)))
 		merge.Disabled(liveBool(func() bool { _, ok := a.professionalBranchSwitchMergeSource(); return !ok }))
 		merge.Tooltip(live(func() string {
@@ -398,7 +407,7 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 					return tr("Select a branch")
 				}
 				return trf("Merge selected branch into %s", head)
-			})).Style(s.SingleLine(true), smallText(1))
+			})).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.Center), smallText(1))
 		})
 	})
 }
@@ -421,14 +430,15 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
 		main := navButtonBase().Role(ui.RoleOption).Label(display).Tooltip(tip).
 			AccessSelected(selected).Checked(liveBool(func() bool { return current }))
-		main.Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(32),
+		main.Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(branchSwitchRowHeight),
 			s.Align(s.Center), s.Gap(8), s.Padding(0, 8),
+			s.BorderWidth(1), s.BorderColor(s.Transparent),
 			themed(func(t *ui.Theme) s.Attr {
 				return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)))
 			}),
 			s.Dynamic(func() s.Attr {
 				if selected() {
-					return s.Of(s.Background(s.Palette.Accent.Alpha(0.12)), s.BorderWidth(1),
+					return s.Of(s.Background(s.Palette.Accent.Alpha(0.12)),
 						s.BorderColor(s.Palette.Accent.Alpha(0.55)), s.TextColor(s.Palette.Text))
 				}
 				return s.Hover(s.Background(s.Palette.SurfaceHover))
@@ -469,7 +479,7 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 					return s.TextColor(s.Palette.TextMuted)
 				}))
 			})
-			ui.Text(display).Style(s.Grow(1), s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold),
+			ui.Text(display).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.FontWeight(s.Semibold),
 				s.Dynamic(func() s.Attr {
 					if unavailable {
 						return s.TextColor(s.Palette.TextMuted)

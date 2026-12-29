@@ -614,33 +614,37 @@ func (a *app) cloneForm() {
 // timer-based percentages. Unknown phases retain an indeterminate spinner.
 func (a *app) cloneProgressView(stopTask func()) {
 	muted := s.TextColor(s.Palette.TextMuted)
-	line := s.Of(s.TextColor(s.Palette.TextMuted), s.MaxWidth(660), s.TextAlign(s.Center), s.SingleLine(true))
+	line := s.Of(s.Width(s.Fill), s.MaxWidth(660), s.MinWidth(0), s.TextAlign(s.Center), s.SingleLine(true), s.Ellipsis("…"))
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		a.homeBackgroundView()
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(28)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.Padding(20)).Children(func() {
 			ui.Box().Style(s.Width(64), s.Height(64), cornerRadius(18), s.Align(s.Center), s.Justify(s.Center),
 				s.Background(s.Palette.Accent.Alpha(0.16))).Children(func() {
 				ui.Icon(downloadIcon).Style(s.FontSize(30), s.TextColor(s.Palette.Accent))
 			})
-			ui.Text(live(func() string {
+			title := live(func() string {
 				if a.path != "" && a.path == a.cloneDestination {
 					return trf("Cloning %s", filepath.Base(a.path))
 				}
 				return tr("Cloning repository")
-			})).Style(s.FontSize(22), s.FontWeight(s.Bold))
+			})
+			ui.Text(title).Tooltip(title).Style(line, s.FontSize(22), s.FontWeight(s.Bold))
 			address := live(func() string { return repository.RedactSecrets(strings.TrimSpace(a.cloneURL)) })
-			ui.Text(address).Style(line).Tooltip(address)
 			destination := live(func() string { return a.cloneDestination })
-			ui.Text(destination).Style(line).Tooltip(destination)
+			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(660), s.Gap(4), s.Align(s.Center)).Children(func() {
+				ui.Text(address).Style(line, muted).Tooltip(address)
+				ui.Text(destination).Style(line, muted).Tooltip(destination)
+			})
 			ui.Show(live(func() bool { return a.cloneProgress.Phase != "" }), func() {
-				ui.Text(live(func() string {
+				phaseLabel := live(func() string {
 					progress := a.cloneProgress
 					phase := tr(progress.Phase)
 					if progress.Total > 0 {
 						phase = trf("%s · %d/%d", phase, progress.Current, progress.Total)
 					}
 					return phase
-				})).Style(s.FontWeight(s.Bold))
+				})
+				ui.Text(phaseLabel).Tooltip(phaseLabel).Style(line, s.FontWeight(s.Bold))
 			})
 			ui.Show(live(func() bool { return a.cloneProgress.Known }), func() {
 				ui.ProgressBar(live(func() float64 { return float64(a.cloneProgress.Fraction) })).
@@ -660,7 +664,7 @@ func (a *app) cloneProgressView(stopTask func()) {
 				ui.Text(tr("Waiting for Git progress…")).Style(muted)
 			})
 			ui.Text(live(func() string { return trf("Elapsed: %s", a.cloneElapsed) })).Style(muted)
-			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				toggle := func(label string, open bool) func() {
 					return func() {
 						dialogSecondaryButton(tr(label)).OnClick(handler(func() { a.cloneOutputOpen = open }))

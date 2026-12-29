@@ -170,7 +170,7 @@ func TestPickerRecentListMixesRepositoriesAndFolders(t *testing.T) {
 	if tt.HasText("Open mode") {
 		t.Fatalf("Home still splits repositories from folders: %q", tt.Texts())
 	}
-	if !tt.HasText("Recent repositories") || !tt.HasText("/work/notes") || !tt.HasText("/work/shared") {
+	if !tt.HasExactText("Recent") || !tt.HasText("/work/notes") || !tt.HasText("/work/shared") {
 		t.Fatalf("Home did not list every recent workspace: %q", tt.Texts())
 	}
 	if err := tt.Click("More actions /work/notes"); err != nil {

@@ -125,7 +125,7 @@ func (a *app) professionalGitHubList(selected func() string, choose func(forge.H
 					}
 				})
 			})
-			recordGroup(ui.Column()).Style(s.Width(46), s.Height(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Start), s.Gap(14)).Children(func() {
+			recordGroup(ui.Column()).Style(s.Width(46), s.Height(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).Children(func() {
 				ui.DynamicOn(live(func() bool { return picker.loading }), func(loading bool) {
 					if loading {
 						ui.Box().Style(s.Width(28), s.Height(28), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -136,16 +136,18 @@ func (a *app) professionalGitHubList(selected func() string, choose func(forge.H
 					professionalGitHubTool(tr("Refresh repositories"), refreshIcon, refresh)
 				})
 				ui.Show(func() bool { return len(data.Get().owners) > 0 }, func() {
-					professionalGitHubTool(tr("Expand all groups"), chevronDownIcon, func() {
-						folded.Set(map[string]bool{})
-					})
-					professionalGitHubTool(tr("Collapse all groups"), chevronUpIcon, func() {
-						next := make(map[string]bool)
-						for _, owner := range data.Peek().owners {
-							next[owner] = true
-						}
-						cursor.Set("")
-						folded.Set(next)
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						professionalGitHubTool(tr("Expand all groups"), chevronDownIcon, func() {
+							folded.Set(map[string]bool{})
+						})
+						professionalGitHubTool(tr("Collapse all groups"), chevronUpIcon, func() {
+							next := make(map[string]bool)
+							for _, owner := range data.Peek().owners {
+								next[owner] = true
+							}
+							cursor.Set("")
+							folded.Set(next)
+						})
 					})
 				})
 			})

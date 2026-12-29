@@ -30,7 +30,7 @@ func (a *app) professionalBranchBaseFilter(query *string) {
 				row.Element().Label(name).OnClick(handler(func() {
 					a.newBranchBase, *query = name, ""
 				}))
-				ui.Text(name).Style(s.SingleLine(true), s.Ellipsis("…"), s.Padding(4, 8))
+				ui.Text(name).Style(s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Padding(4, 8)).Tooltip(name)
 			})
 			list.Style(s.Height(96), s.Width(s.Fill))
 		})

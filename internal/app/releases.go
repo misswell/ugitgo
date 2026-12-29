@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 )
 
 const (
@@ -22,7 +25,7 @@ const updateCheckInterval = 4 * time.Hour
 // appVersionFallback is the version to show when the build carries none, as
 // `go run` and the tests do. `mygo build` links the version mygo.json names,
 // which is the one a release is stamped with.
-const appVersionFallback = "0.1.9"
+const appVersionFallback = "0.1.10"
 
 // appUpdateInfo is the updater state the title bar and Settings share. The
 // updater owns the check and installation flow; the app only presents its
@@ -31,6 +34,9 @@ type appUpdateInfo struct {
 	AvailableVersion string
 	LastCheck        time.Time
 	Enabled          bool
+	Installed        bool
+	Automatic        bool
+	SetAutomatic     func(bool)
 }
 
 // currentAppVersion is the running build's version.
@@ -41,16 +47,70 @@ func currentAppVersion() string {
 	return appVersionFallback
 }
 
-// watchUpdater keeps the version and release-page link available while native
-// automatic installation stays disabled until this fork has its own signed
-// update feed configured.
-func watchUpdater(s *shell) {
-	s.setUpdateInfo(appUpdateInfo{Enabled: false})
-	s.checkForUpdates = func() {
-		if a := s.activeApp(); a != nil && a.openExternalURL != nil {
-			a.openExternalURL(releasesWebBase)
+// Only initialise new profiles. MyGo also writes this preference from its
+// native update dialog, and an explicit opt-out must survive a relaunch.
+func firstUpdateRun(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(dir, "updater.json"))
+	return os.IsNotExist(err)
+}
+
+func setupUpdater() {
+	if usePackageUpdates() {
+		return
+	}
+	// This distribution is a GitHub preview. The default latest endpoint
+	// excludes previews even when their tags are plain vX.Y.Z versions.
+	mygo.Updater.SetPrereleases(true)
+	mygo.Use(updater.New(updater.Options{Interval: updateCheckInterval}))
+	if mygo.Updater.Enabled() {
+		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && firstUpdateRun(dir) {
+			updater.SetAutomaticDownloads(true)
 		}
 	}
+}
+
+// Native installs are staged without forcing a restart. In particular a
+// background check must never close tabs with unsaved work.
+func watchUpdater(s *shell) {
+	if usePackageUpdates() {
+		if debianInstallerAvailable() {
+			s.packageUpdate.install = installDebianUpdate
+		}
+		s.packageUpdate.restart = func() { mygo.App.Relaunch() }
+		watchPackageUpdates(s, checkPackageRelease)
+		return
+	}
+	s.checkForUpdates = updater.CheckForUpdates
+	if !mygo.Updater.Enabled() {
+		return
+	}
+	refresh := func() {
+		s.setUpdateInfo(appUpdateInfo{
+			AvailableVersion: updater.AvailableVersion(),
+			LastCheck:        updater.LastCheck(),
+			Enabled:          true,
+			Installed:        s.updateInstalled,
+			Automatic:        updater.AutomaticChecks() && updater.AutomaticDownloads(),
+			SetAutomatic:     setAutomaticUpdates,
+		})
+	}
+	refresh()
+	offChange := updater.OnChange(safeEvent0(func() { s.update(refresh) }))
+	offInstall := updater.OnInstalled(safeEvent0(func() {
+		s.update(func() {
+			s.updateInstalled = true
+			refresh()
+		})
+	}))
+	s.stopUpdateWatch = func() { offChange(); offInstall() }
+}
+
+func setAutomaticUpdates(on bool) {
+	updater.SetAutomaticDownloads(on)
+	updater.SetAutomaticChecks(on)
 }
 
 // nextUpdateCheck is the wait before the next automatic check: the interval
@@ -135,6 +195,9 @@ func (s *shell) setUpdateInfo(info appUpdateInfo) {
 	s.availableUpdate = info.AvailableVersion
 	s.lastUpdateCheck = info.LastCheck
 	s.updaterEnabled = info.Enabled
+	s.updateInstalled = info.Installed
+	s.automaticUpdates = info.Automatic
+	s.setAutomaticUpdates = info.SetAutomatic
 }
 
 func (s *shell) updateInfo() appUpdateInfo {
@@ -142,5 +205,8 @@ func (s *shell) updateInfo() appUpdateInfo {
 		AvailableVersion: s.availableUpdate,
 		LastCheck:        s.lastUpdateCheck,
 		Enabled:          s.updaterEnabled,
+		Installed:        s.updateInstalled,
+		Automatic:        s.automaticUpdates,
+		SetAutomatic:     s.setAutomaticUpdates,
 	}
 }

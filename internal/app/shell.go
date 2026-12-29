@@ -307,12 +307,15 @@ type shell struct {
 	// availableUpdate is the version the updater's last automatic check
 	// found. checkForUpdates opens its native window; both are seams so the
 	// shell's UI tests do not need a running MyGo application.
-	availableUpdate string
-	lastUpdateCheck time.Time
-	updaterEnabled  bool
-	checkForUpdates func()
-	stopUpdateWatch func()
-	packageUpdate   packageUpdateState
+	availableUpdate     string
+	lastUpdateCheck     time.Time
+	updaterEnabled      bool
+	updateInstalled     bool
+	automaticUpdates    bool
+	setAutomaticUpdates func(bool)
+	checkForUpdates     func()
+	stopUpdateWatch     func()
+	packageUpdate       packageUpdateState
 
 	// crash is a fault caught while drawing the chrome. The title bar falls
 	// back to a safe screen rather than taking the window with it.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -89,10 +90,26 @@ func TestProfessionalReviewChangesSortAndLayout(t *testing.T) {
 	if !ok || !flatOK || !treeOK || sort.X+sort.W > flat.X || flat.X+flat.W > tree.X || tree.X+tree.W > search.X {
 		t.Fatalf("expected sort, modes, search in order: %+v %+v %+v %+v", sort, flat, tree, search)
 	}
+	if math.Abs(float64(flat.W-50)) > 0.5 || math.Abs(float64(tree.W-50)) > 0.5 ||
+		math.Abs(float64(flat.H-25)) > 0.5 || math.Abs(float64(tree.H-25)) > 0.5 ||
+		math.Abs(float64(flat.X+flat.W-tree.X)) > 0.5 ||
+		math.Abs(float64((flat.X+tree.X+tree.W)/2-(toolbar.X+toolbar.W/2))) > 0.5 {
+		t.Fatalf("list/tree controls should be centered and adjacent 50x25 buttons: toolbar=%+v flat=%+v tree=%+v", toolbar, flat, tree)
+	}
+	if err := h.tester.Click("Show files as tree"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !h.app.fileTreeMode {
+		t.Fatal("tree control did not switch to tree mode")
+	}
 	if err := h.tester.Click("Show files as a flat list"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
+	if h.app.fileTreeMode {
+		t.Fatal("flat control did not switch to list mode")
+	}
 	parityChooseChangeRow(t, h, "a/z.go", false)
 	checkSort := func(label, first string) {
 		t.Helper()

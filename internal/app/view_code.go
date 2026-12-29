@@ -1053,6 +1053,7 @@ func (a *app) codeLanguageServersButton() {
 			// language server settings to set one up.
 			a.code.languageServersOpen = false
 			button := compactIconButton(navButtonBase())
+			a.fitEditorStatusButton(button, true)
 			button.Label(tr("Configure language servers")).Tooltip(tr("Configure language servers"))
 			button.Children(func() {
 				ui.Icon(languageServerOnlineIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
@@ -1089,6 +1090,7 @@ func (a *app) codeLanguageServersButton() {
 		} else {
 			button = compactIconButton(button)
 		}
+		a.fitEditorStatusButton(button, !state.analyzing)
 		button.Label(tr("Language servers")).Tooltip(tr("Show language servers"))
 		button.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {

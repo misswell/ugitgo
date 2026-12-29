@@ -1496,7 +1496,7 @@ func pathChipButton() ui.Element {
 func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath func(), maxWidth float32) {
 	button := pathChipButton().Label(tr("Copy repository path")).OnClick(safeEvent0(copyPath))
 	if maxWidth > 0 {
-		button.Style(s.MaxWidth(maxWidth), s.Shrink(1))
+		button.Style(s.MaxWidth(maxWidth), s.MinWidth(0), s.Shrink(1), s.Height(19), s.Padding(0, 6), s.Gap(4))
 	}
 	if shortened {
 		// Only the path: with no title, the icon gives the tip its colour alone.
@@ -1508,7 +1508,7 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 		ui.Icon(folderIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 		// A path on another machine reads like a local one: say where it is.
 		ui.Show(liveBool(func() bool { return a.location.IsRemote() }), func() {
-			ui.Text(live(func() string {
+			connection := ui.Text(live(func() string {
 				badge, _ := a.sshConnectionBadge()
 				return badge
 			})).Style(s.SingleLine(true), s.NoShrink(true), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent)).
@@ -1516,6 +1516,9 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 					_, target := a.sshConnectionBadge()
 					return target
 				}))
+			if maxWidth > 0 {
+				connection.Style(s.FontSize(11), s.MaxWidth(60), s.Ellipsis("…"))
+			}
 		})
 		pathText := ui.Text(live(func() string {
 			if copied() {
@@ -1524,7 +1527,7 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 			return shortPath(a.snapshot.Root)
 		})).Style(s.TextColor(s.Palette.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
 		if maxWidth > 0 {
-			pathText.Style(s.Ellipsis("…"))
+			pathText.Style(s.FontSize(11), s.Ellipsis("…"))
 			if !shortened {
 				pathText.TooltipTruncated()
 			}
@@ -1681,18 +1684,18 @@ func (a *app) recentRenameModal() {
 		back.OverlayShortcut(0, ui.KeyEscape, handler(closeModal))
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(titleKey))
-			panel.Style(s.Width(500), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16),
+			panel.Style(s.Width(500), s.MaxWidth(s.Percent(92)), dialogPanelSpacing(),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(closeModal))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
+					ui.Box().Style(s.Width(32), s.Height(32), s.NoShrink(true), cornerRadius(8), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 						ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
-					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-						ui.Text(tr(titleKey)).Style(s.FontSize(17), s.FontWeight(s.Bold))
+					ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(tr(titleKey)).Style(s.FontSize(16), s.FontWeight(s.Bold))
 						ui.Text(tr(subtitleKey)).Style(muted, small)
 					})
 					iconButton("Close rename form", "Escape", closeIcon, nil, closeModal)

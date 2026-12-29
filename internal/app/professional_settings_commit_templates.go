@@ -41,11 +41,11 @@ func (a *app) professionalCommitTemplateSettings() {
 
 func (a *app) professionalCommitTemplateEditor(label, root, initial string) {
 	draft := ui.NewSignal(initial)
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
 		field := textArea(draft)
 		revealSetting(recordedField(field.Element).Label(tr(label)).Style(s.Width(s.Fill), s.MinHeight(100), s.MaxHeight(180)), label)
-		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			navButton(tr("Save")).Label(tr("Save") + " · " + tr(label)).OnClick(handler(func() {
 				value := draft.Peek()
 				if root == "" {
