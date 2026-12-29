@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"runtime"
 	"slices"
 
 	st "github.com/egoist/mygo/style"
@@ -188,7 +189,10 @@ func (s *shell) professionalTabContent(t *tab, hovered *ui.Signal[bool], canClos
 		if label.icon != nil {
 			ui.Icon(label.icon).Style(st.FontSize(proTabIcon), st.Margin(0, proTabGap, 0, 0), st.NoShrink(true), foreground)
 		}
-		name := ui.Text(label.title).Style(st.FontSize(proTabFont), st.Margin(0, 0, 2, 0), st.MinWidth(0), st.Grow(1),
+		// The macOS system font needs a one-point lift. Linux already
+		// centres the glyphs on the row when the line box is centred.
+		name := ui.Text(label.title).Style(st.FontSize(proTabFont), st.When(runtime.GOOS == "darwin", st.Margin(0, 0, 2, 0)),
+			st.MinWidth(0), st.Grow(1),
 			st.SingleLine(true), st.Ellipsis("…"), foreground)
 		if label.pinned {
 			name.Style(st.TextAlign(st.Center))

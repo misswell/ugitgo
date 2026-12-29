@@ -200,3 +200,10 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 - 验证变更页在搜索框展开与收起时的焦点顺序。左右键可到达全部可用按钮，列表与树形按钮分别报告选中状态。执行 TestKeyboardEveryButtonOfChangesIsReachable、TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus、TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths、TestTranslationSourceKeysAreCataloged 和 TestRawUIStringsAreTranslated。
 - 检查新建定时任务的保存和取消按钮、表格比较的等宽路径输入框及窄窗换行。执行 TestProfessionalScheduleReferenceListAndForm 和 TestProfessionalTableComparePathPairsAndDisclosure。
 - 从已公证的 v0.1.11 隔离副本验证首次跨版本自动更新。检查更新来源、签名、正常退出前后的版本、重启后设置及测试仓库状态。记录实际结果，避免影响用户的应用副本。
+
+## v0.1.13 跨平台字体与文件权限回归
+
+- v0.1.12 标签保留。该候选通过了本机测试与公证，Linux 验证未通过，未公开安装包。升级验收起点仍为 v0.1.11。
+- [Linux 竞态检查](https://github.com/misswell/ugitgo/actions/runs/52487173711)中，InteractionDemo 的文字上、下留白为 11、15 像素。仅 macOS 对系统字体上移 1 像素，其他平台按行框居中。保留 TestProfessionalTabGeometry 和 TestProfessionalTabFirstFrameKeepsNamesVisible 的原有像素断言。
+- 变更页的分区标题在 Linux 字体下按文字加内边距算出 26.3 像素，操作按钮高 26 像素。专业布局采用相同的 26 像素命中高度。TestProfessionalChangesEmptyHeaderReferenceSpacing 检查两个分区的标题、操作与右侧留白，窄栏和经典布局继续跑原有回归。
+- 首次启动发版脚本时若将私有签名目录的 umask 077 带入测试进程，操作撤销和 OpenSSH 传输样本在创建时就会丢失权限位。仅 go test 子进程使用常规 umask 022，签名文件和工作目录仍受保护。保留 TestOperationWorkspaceUndoRestoresIgnoredPayloadAndIndex、TestUndoCheckoutHeadAndWorkspaceShapes 和 TestLocalOpenSSHWorkspace 对实际权限的断言。

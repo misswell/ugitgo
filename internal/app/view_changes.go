@@ -1369,8 +1369,11 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 		header.Style(s.Height(professionalSectionTitleHeight), s.When(stacked, s.Height(professionalStackedHeaderHeight), s.Padding(0, 0, 28, 0)))
 	}
 	header.Children(func() {
+		// Use the same hit height as the neighbouring actions. Deriving it
+		// from line height plus padding made the toggle taller on Linux.
 		navButtonBase().Label(label).Tooltip(label).Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center),
-			s.Padding(5, 8), s.When(professional, s.Padding(5, 10)), s.When(compact, s.Padding(2, 4), s.Gap(4))).OnClick(handler(func() {
+			s.Padding(5, 8), s.When(professional, s.Height(iconButtonHeight), s.MinHeight(0), s.Padding(0, 10)),
+			s.When(compact, s.Padding(0, 4), s.Gap(4))).OnClick(handler(func() {
 			switch section {
 			case changeSectionMerge:
 				a.mergeExpanded = !a.mergeExpanded
