@@ -193,3 +193,10 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 
 - 新版首页显示“最近使用的”和“收藏的”，旧导航字体只覆盖“最近”和“收藏”。在缺少中文字体的 Linux 环境，补齐“使用的”三个字，首页与仓库栏共用系统字体优先的回退路径。TestProfessionalNavigationHanGlyphs 按界面实际显示的简繁体文案逐字检查轮廓，TestProfessionalControlAlignment 检查 1024、1280 和 1864 宽窗口的前景像素。保留原有 1.5 像素容差。
 - 从新标签全量回归并重新签名、公证和生成更新包，检查可执行文件和框架的强化运行时、装订、发行清单的版本和签名，禁止复用上一标签的产物。
+
+## v0.1.12 标签与键盘回归
+
+- 专业布局连续打开短名称、中文名称和长名称仓库。切换首帧所有标题可读，选中背景不遮盖相邻文字，关闭按钮出现时标题不跳动。固定后原位保留，取消固定恢复宽度。溢出时当前标签滚入可见区域。执行 TestProfessionalTabGeometry、TestProfessionalTabFirstFrameKeepsNamesVisible、TestProfessionalTabPinInPlace 和 TestProfessionalTabOverflowFollowsSelection。实机复测见[布局验收记录](ugitgo-layout-review-CN.md)。
+- 验证变更页在搜索框展开与收起时的焦点顺序。左右键可到达全部可用按钮，列表与树形按钮分别报告选中状态。执行 TestKeyboardEveryButtonOfChangesIsReachable、TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus、TestChangesFileTreeFoldsDirectoriesAndRestoresFlatPaths、TestTranslationSourceKeysAreCataloged 和 TestRawUIStringsAreTranslated。
+- 检查新建定时任务的保存和取消按钮、表格比较的等宽路径输入框及窄窗换行。执行 TestProfessionalScheduleReferenceListAndForm 和 TestProfessionalTableComparePathPairsAndDisclosure。
+- 从已公证的 v0.1.11 隔离副本验证首次跨版本自动更新。检查更新来源、签名、正常退出前后的版本、重启后设置及测试仓库状态。记录实际结果，避免影响用户的应用副本。

@@ -2,7 +2,7 @@
   "name": "ugitgo",
   "slug": "ugitgo",
   "identifier": "dev.misswell.ugitgo",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "main": "./cmd/lazygitGo",
   "out": "build",
   "macos": {
