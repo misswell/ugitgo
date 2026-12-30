@@ -12,3 +12,23 @@ jobs:
   verify:
     name: Verify
     uses: ./.github/workflows/verify.yml
+
+  publish:
+    name: Publish notarized macOS preview
+    needs: verify
+    if: github.repository == 'misswell/ugitgo' && github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create draft and publish only after verified signing handoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/publish.mjs

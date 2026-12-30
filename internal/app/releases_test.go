@@ -133,26 +133,30 @@ func TestAutomaticUpdatesRespectSavedPreference(t *testing.T) {
 	}
 }
 
-func TestReleaseWorkflowOnlyVerifiesTags(t *testing.T) {
+func TestReleaseWorkflowRequiresVerifiedTagAndSignedAssets(t *testing.T) {
 	release, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	script := string(release)
 	for _, forbidden := range []string{
-		"contents: write", "draft-release:", "build:", "publish:", "go tool mygo build",
-		"MYGO_UPDATER_PRIVATE_KEY", "-upload", "gh release", "--draft=false",
+		"MYGO_UPDATER_PRIVATE_KEY", "secrets.", "-upload", "gh release", "--draft=false",
 	} {
 		if strings.Contains(script, forbidden) {
-			t.Errorf("tag workflow still contains unattended release step %q", forbidden)
+			t.Errorf("tag workflow contains an unsafe release step %q", forbidden)
 		}
 	}
 	for _, required := range []string{
 		`tags: ["v*"]`, "uses: ./.github/workflows/verify.yml", "contents: read",
+		"needs: verify", "github.repository == 'misswell/ugitgo'", "github.ref_type == 'tag'",
+		"github.event_name == 'push'", "persist-credentials: false", "node scripts/release/publish.mjs",
 	} {
 		if !strings.Contains(script, required) {
 			t.Errorf("tag workflow lacks %q", required)
 		}
+	}
+	if strings.Count(script, "contents: write") != 1 || !strings.Contains(script, "    permissions:\n      contents: write") {
+		t.Error("only the publish job may write releases")
 	}
 
 	verify, err := os.ReadFile("../../.github/workflows/verify.yml")
@@ -168,6 +172,9 @@ func TestReleaseWorkflowOnlyVerifiesTags(t *testing.T) {
 		"build/linux-amd64/ugitgo",
 		"ugitgo_$(jq -r .version mygo.json)_amd64.deb",
 		"dev.misswell.ugitgo",
+		"platform: darwin/universal",
+		"signing-input-${{ github.sha }}",
+		"-verify_arch arm64 x86_64",
 		"build/windows-amd64/ugitgo.exe",
 	} {
 		if !strings.Contains(verification, required) {
