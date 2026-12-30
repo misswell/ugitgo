@@ -435,7 +435,7 @@ func (a *app) professionalHeaderView(keyboardID string) {
 // widths in translated layouts keep their compact type and ellipsis.
 func (m professionalHeaderMetrics) actionType() s.Attr {
 	if m.desktop || (!m.compact && (currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant")) {
-		return s.Of(s.FontSize(14), s.LineHeight(20.0 / 14))
+		return s.Of(s.FontSize(14), s.LineHeight(20.0/14))
 	}
 	return s.Of(s.FontSize(12), s.LineHeight(1.5))
 }
