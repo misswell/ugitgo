@@ -1559,7 +1559,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				return s.Height(a.changeListRowHeight())
 			}), s.Padding(0, 8, 0, float32(8+treeIndentStep*item.depth)))
 			if professional {
-				directory.Style(s.Dynamic(func() s.Attr { return s.Padding(0, 8, 0, inset()) }))
+				directory.Style(smallText(1), s.LineHeight(1.5), s.Dynamic(func() s.Attr { return s.Padding(0, 8, 0, inset()) }))
 			}
 			guides.decorateSpaced(directory, change.guideItem(item), row, a.changeListGap)
 			directory.ObserveInput(a.rightClickChooses(handler(func() {
@@ -1582,7 +1582,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 			return s.Padding(1, 8+scrollbarGutter(theme), 1, float32(8+16*change.depth))
 		}))
 	if professional {
-		element.Style(s.Gap(6), s.When(narrow, s.Gap(4)))
+		element.Style(smallText(1), s.LineHeight(1.5), s.Gap(5), s.When(narrow, s.Gap(4)))
 	}
 	guides.decorateSpaced(element, change.guideItem(item), row, a.changeListGap)
 	if !a.settings.ClassicLayout && !a.jjMode() && changeCheckable(change) {

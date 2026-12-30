@@ -113,15 +113,15 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 			})).Children(func() {
 			ui.Column().Label(tr("Commit header")).Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Text("commit: " + historyShortHash(commit)).Style(s.SingleLine(true)).Selectable()
+					ui.Text("commit: "+historyShortHash(commit)).Style(smallText(1), s.LineHeight(1.5), s.SingleLine(true)).Selectable()
 				})
 				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(s.Palette.Border))
 			})
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 10, 0, 10), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 10, 0, 10), s.Gap(5)).Children(func() {
 				ui.Column().Label(tr("Commit message")).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(40),
-					s.Padding(10), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+					s.Padding(10), s.Gap(5), s.Background(s.Palette.Surface), s.BorderWidth(1),
 					s.BorderColor(s.Palette.Border), cornerRadius(0)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(4)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 						type titleState struct {
 							subject, raw string
 							plain        bool
@@ -134,7 +134,7 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 							return titleState{commitSubject(current), current.Subject, a.settings.HideCommitTypeTags}
 						}), func(shown titleState) {
 							title := a.taggedSubject(shown.subject, nil, smallText(0), []s.Attr{
-								s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(false),
+								smallText(1), s.LineHeight(1.5), s.SingleLine(false),
 							}).Style(s.MinWidth(0), s.Grow(1))
 							services := currentServices()
 							title.OnPointer(safeEvent(func(event ui.PointerEvent) {
@@ -163,12 +163,12 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 							return state.message.error
 						}), func(description string) {
 							if strings.TrimSpace(description) != "" {
-								ui.Text(description).Selectable().Style(s.Width(s.Fill), s.TextColor(s.Palette.Text))
+								ui.Text(description).Selectable().Style(s.Width(s.Fill), smallText(2), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted))
 							}
 						})
 					})
 				})
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.GapX(8), s.GapY(5), s.Wrap(true)).Children(func() {
 					a.keyboardBar("history-actions", ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)),
 						s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Wrap(true)), func() {
 						a.commitActionBar(commit, a.commitHistoryEditable(commit))
@@ -207,25 +207,29 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 
 func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetailViewState, options *professionalHistoryDetailOptions) {
 	ui.Row().Style(s.Width(s.Fill), s.GapX(8), s.GapY(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		if commit.AuthorName != "" || commit.AuthorEmail != "" {
-			who := authorIdentity(commit)
-			ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(4)).Children(func() {
-				// Keep the picture outside the author button's labelled group,
-				// so assistive technology still identifies the avatar itself.
-				ui.Box().Style(s.NoShrink(true)).Children(func() {
-					a.authorAvatarSized(commit, func() float32 { return 36 })
-				})
-				// A button's descendants are presentational to assistive
-				// technology. Keep this clickable group as a group so the
-				// visible author identity remains a separately named text row.
-				a.authorCardTrigger(commit, false).Role(ui.RoleGroup).Style(s.MinWidth(0), s.Shrink(1)).Children(func() {
-					ui.Text(who).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).Tooltip(who)
+		hasAuthor := commit.AuthorName != "" || commit.AuthorEmail != ""
+		if hasAuthor || commit.UnixTimestamp != 0 {
+			ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Gap(8)).Children(func() {
+				if hasAuthor {
+					ui.Box().Style(s.NoShrink(true)).Children(func() {
+						a.authorAvatarSized(commit, func() float32 { return 36 })
+					})
+				}
+				// Stack the date under the author. Only the name opens the card.
+				ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Start)).Children(func() {
+					if hasAuthor {
+						who := authorIdentity(commit)
+						a.authorCardTrigger(commit, false).Role(ui.RoleGroup).Style(s.Padding(0)).Children(func() {
+							ui.Text(who).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.LineHeight(20.0/14),
+								s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).Tooltip(who)
+						})
+					}
+					if commit.UnixTimestamp != 0 {
+						ui.Text(time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04")).
+							Style(smallText(2), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					}
 				})
 			})
-		}
-		if commit.UnixTimestamp != 0 {
-			ui.Text(time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04")).
-				Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		}
 		if !state.otherRepository {
 			ui.DynamicOn(live(func() repository.CommitSignature {
@@ -239,7 +243,7 @@ func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetail
 			a.commitDiffStatBlocks(commit, func() bool { return false })
 		}
 	})
-	ui.Row().Style(s.Width(s.Fill), s.GapX(8), s.GapY(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), smallText(1), s.LineHeight(1.5), s.GapX(5), s.GapY(3), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.DynamicOn(live(func() string {
 			current, ok := a.selectedVisibleCommit()
 			if !ok || current.Hash != commit.Hash || !options.showBranches {

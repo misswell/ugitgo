@@ -125,3 +125,26 @@ ugitgo 的专业布局按实际字体测量分支名。中文窗口宽 700 至 1
 
 - `TestProfessionalHeaderBranchUsesSpareWidth` 从 1867 缩至 720 后再放大并切回短分支。设置 `UGITGO_HEADER_SHOTS` 为已有目录可保存各宽度截图。
 - `TestProfessionalDesktopHeaderReference` 和 `TestProfessionalCompactChineseReference` 核对短分支的按钮尺寸和位置。`TestProfessionalShellToolbarBalance` 覆盖超长名称、远端有无、中英文和临界宽度。
+
+## 2026-12-30 字体、行高和分支选择器
+
+参考本机 UGit 5.56.0 Community 中文界面，使用 InteractionDemo 示例仓库。坐标按窗口左上角计算，单位为逻辑像素。下表的桌面尺寸取自 1864 × 1050 窗口，文字尺寸按默认设置记录。原生截图用于人工核对，自动化截图由 ugitgo 自己的测试仓库生成。
+
+| 区域 | 本轮核对结果 | 复查方法 |
+| --- | --- | --- |
+| 字体 | 新配置的客户端使用 Inter，编辑器使用 JetBrains Mono。保留已保存的 System、自选字体和单独的差异字体。中文由平台回退，字号相同也可能产生不同的字形边界。 | 在设置的外观页点选字体，再进入文字与字体页查看独立选项。用 TestProfessionalBundledFontsRespectSavedSettings 检查实际注册和旧配置读取。 |
+| 仓库顶栏 | 工作区、变更、历史从 x=308、402、504 开始，宽 90、98、90，高 46，间距 4。主要文字为 14/20，计数为 12/18，仓库和分支的上行说明为 12/16。状态栏高 24。 | TestProfessionalHeaderBranchUsesSpareWidth 覆盖长分支，TestProfessionalLayoutReview 使用短分支。 |
+| 工作区 | 列表表头和文件行高 30，单元格内边距 12。首个网格图标中心约为 (120,186)，名称中心约为 y=230，横向步距 100。打开目录树后内容起点右移 200。 | TestProfessionalWorkspaceWideNativeGeometry 检查表头、图标和文字像素。保留路径输入框、刷新及编辑器入口，点击“路径”仍能切换目录树。 |
+| 变更 | 分组标题和文件行高 25，储藏入口高 30，左内边距 10，图标与文字间距 5。 | TestProfessionalChangesGroupPitch 和 TestProfessionalChangesStashEntrySpacing 从实际绘制像素检查首字位置。 |
+| 分支选择器 | 宽屏面板在分支按钮下方居中，宽 666，顶部 y=104，距状态栏 5。搜索框与合并按钮高 25，分支行高 30。搜索、排序、创建、刷新、筛选、齿轮按从左至右排列。双击偏好放在齿轮内。 | TestProfessionalBranchSwitchWideTypography、TestProfessionalBranchSwitchToolActions 和 TestProfessionalBranchSwitchCompactStableFilterLayout。面板宽度取自本机当前值，未复刻 UGit 的拖动调宽。窄窗按项目现有的 360 宽布局处理。 |
+| 历史 | 默认提交行高 25。详情标题 12，正文和日期 11，作者 14，头像 36。日期放在作者下方，详情各块纵向间隔 5。 | TestProfessionalHistoryAuthorDateGeometry、TestProfessionalHistoryDetailCentersWrappedActionGroups 及短窗滚动测试。 |
+| 仓库管理 | 仓库路径小字为 11。URL、目标路径、确认按钮的上边缘分别保留在 y=126、186、234。 | TestProfessionalManagerCloneReferenceGeometry 和中英文 TestProfessionalCloneURLFormSpacing。 |
+
+字体来自 Google Fonts 的 [Inter](https://github.com/google/fonts/tree/main/ofl/inter) 和 [JetBrains Mono](https://github.com/google/fonts/tree/main/ofl/jetbrainsmono)，对应 Git blob 为 `047c92f6e2212473dc436020afed689527076d44` 和 `aa310be8b717fe3774f9444dd89d5f4101cc6d10`。字体随应用进程加载，无需安装系统字体。macOS 开发包的 `Contents/Resources/licenses` 包含两份 OFL 许可。
+
+### 验收证据与边界
+
+- 以 v0.1.16 的 `380790c4` 为起点。全仓 `go test ./...` 通过 6,925 项，跳过 150 项。最后调整历史详情的上下间距、作者日期排列和分支面板后，增量测试通过 141 项，两轮 MyGo vet 均通过。数量按含测试名的 JSON 事件统计，排除包级记录。
+- 最终快照用 38 个场景、6 种窗口尺寸重新生成 228 张图，共 12,607 条控件边界记录。按 1.1 逻辑像素阈值检查，未检出横向裁切或同级控件局部相交。48 处包含关系为内嵌按钮。47 处纵向裁切位于滚动视口边缘。720 × 480 的历史工具栏第二排原先被截去 3 像素，调整后按钮完整可见。该尺寸下文件预览页的侧栏与差异工具栏属于独立区域，两组按钮中心相差 2 像素。
+- 全仓测试另生成 447 张专项截图和 7 张长分支截图。专项检查中横向滚动的标签栏左端有一个部分露出的标签。没有检出同级控件局部交叠。滚动区边缘可能显示半行，几何检查也不能判断每个字形的视觉重心。
+- 使用隔离配置的 macOS arm64 开发包复核工作区、分支筛选、双击偏好入口和历史详情。在 1040 × 700 下，顶栏完整显示 `feat/professional-workflow`，点击“路径”可以收起目录树，作者与日期左边缘对齐。未对受限账号页面做原生验收。

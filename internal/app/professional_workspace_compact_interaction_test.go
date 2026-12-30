@@ -41,7 +41,7 @@ func TestProfessionalCompactWorkspaceTreeAndGrid(t *testing.T) {
 		t.Fatal("grid view should not show the list header")
 	}
 	card := professionalButtonBounds(t, h.tester, "selected.txt")
-	if card.W != 100 {
+	if card.W != 96 || card.W+professionalWorkspaceGridGap != 100 {
 		t.Fatalf("grid card width = %v", card.W)
 	}
 	treeToggle := professionalButtonBounds(t, h.tester, "Hide directory tree")

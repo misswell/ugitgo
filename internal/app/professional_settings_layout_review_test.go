@@ -114,7 +114,7 @@ func TestProfessionalSettingsAppearanceAndShortcutVerticalFit(t *testing.T) {
 	for _, pair := range [][2]string{{"Client font", "Inter"}, {"Editor font", "JetBrains Mono"}} {
 		left := professionalButtonBounds(t, tt, pair[0])
 		right := professionalButtonBounds(t, tt, pair[1])
-		if absF(left.H-28) > 1 || absF(left.H-right.H) > 1 || absF(left.Y-right.Y) > 1 || absF(right.X-left.X-left.W-4) > 1 {
+		if absF(left.H-25) > 1 || absF(left.H-right.H) > 1 || absF(left.Y-right.Y) > 1 || absF(right.X-left.X-left.W-8) > 1 {
 			t.Fatalf("font pair %v: %+v %+v", pair, left, right)
 		}
 	}

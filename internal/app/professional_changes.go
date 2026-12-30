@@ -646,8 +646,8 @@ func (a *app) professionalStashEntry() {
 		}
 		return tr("Open stashed changes")
 	})).
-		Style(s.Width(s.Fill), s.Height(professionalStashEntryHeight), s.NoShrink(true), s.Align(s.Center), s.Gap(8),
-			s.Padding(0, 12), s.When(func() bool { return size.Get().Width < 240 }, s.Padding(0, 6), s.Gap(4)), s.Justify(s.Start), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		Style(s.Width(s.Fill), s.Height(professionalStashEntryHeight), smallText(1), s.LineHeight(1.5), s.NoShrink(true), s.Align(s.Center), s.Gap(5),
+			s.Padding(0, 10), s.When(func() bool { return size.Get().Width < 240 }, s.Padding(0, 6), s.Gap(4)), s.Justify(s.Start), s.Background(s.Palette.Background), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		OnClick(handler(a.toggleProfessionalChangesStash)).Children(func() {
 		ui.Icon(stashIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		ui.Text(tr("Stashed Changes")).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.Ellipsis("…")).Tooltip(tr("Stashed Changes"))

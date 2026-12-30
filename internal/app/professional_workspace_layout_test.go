@@ -97,8 +97,8 @@ func TestProfessionalWorkspaceStatusFitsListAndClearsGridChip(t *testing.T) {
 	h.refresh()
 	card := professionalButtonBounds(t, h.tester, "main.go")
 	dot, ok := h.tester.Find(tr("Untracked"))
-	chipRight := card.X + card.W/2 + 16
-	if !ok || dot.W != 8 || dot.H != 8 || dot.X-chipRight != 4 || dot.X+dot.W > card.X+card.W {
+	chipRight := card.X + card.W/2 + 18
+	if !ok || card.W != 96 || dot.W != 8 || dot.H != 8 || dot.X-chipRight != 4 || dot.X+dot.W > card.X+card.W {
 		t.Fatalf("card=%+v chipRight=%v status=%+v", card, chipRight, dot)
 	}
 }

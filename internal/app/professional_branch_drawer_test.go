@@ -202,6 +202,8 @@ func TestProfessionalBranchDrawerUsesPopoverDoubleClickPreference(t *testing.T) 
 	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyB)
 	h.refresh()
+	parityBranchSwitchClick(t, h.tester, ui.RoleButton, tr("Branch tools"))
+	h.refresh()
 	parityBranchSwitchClick(t, h.tester, ui.RoleCheckBox, "Double-click to switch branches")
 	h.refresh()
 	if !h.app.professionalBranchSwitch.doubleClickSwitch {

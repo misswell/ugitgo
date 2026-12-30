@@ -46,7 +46,7 @@ func TestProfessionalBranchSwitchCompactStableFilterLayout(t *testing.T) {
 	before := dialog()
 	row := parityBranchSwitchAccessible(t, h.tester, ui.RoleListItem, long).Bounds
 	merge := parityBranchSwitchAccessible(t, h.tester, ui.RoleButton, tr("Merge into current")).Bounds
-	if before.W != 360 || before.H != 272 || row.H != 32 || row.X+row.W > before.X+before.W-10 ||
+	if before.W != 360 || before.H != 360 || row.H != 30 || row.X+row.W > before.X+before.W-1 ||
 		merge.Y < row.Y+row.H || merge.Y+merge.H > before.Y+before.H-10 {
 		t.Fatalf("switch=%+v last=%+v merge=%+v", before, row, merge)
 	}
@@ -134,5 +134,24 @@ func TestProfessionalNarrowDrawerKeepsActionsInsidePane(t *testing.T) {
 			}
 			previous = button
 		}
+	}
+}
+
+func TestProfessionalBranchSwitchWideTypography(t *testing.T) {
+	h := menuTestApp(t)
+	h.tester.Resize(1864, 1050-titleBarHeight)
+	h.refresh()
+	h.tester.Key(ui.Cmd, ui.KeyB)
+	h.refresh()
+	panel := parityBranchSwitchAccessible(t, h.tester, ui.RoleDialog, "Switch branch").Bounds
+	search := parityBranchSwitchAccessible(t, h.tester, ui.RoleTextField, "Search branches").Bounds
+	first := parityBranchSwitchAccessible(t, h.tester, ui.RoleListItem, "main (local)").Bounds
+	next := parityBranchSwitchAccessible(t, h.tester, ui.RoleListItem, "feature").Bounds
+	merge := parityBranchSwitchAccessible(t, h.tester, ui.RoleButton, "Merge into current").Bounds
+	if panel.W != 666 || absF(panel.Y+titleBarHeight-104) > 1 || absF(panel.Y+panel.H+titleBarHeight-1021) > 1 ||
+		search.H != 25 || absF(search.X-panel.X-11) > 1 || absF(search.Y-panel.Y-11) > 1 ||
+		first.H != 30 || next.Y-first.Y != 30 || absF(first.Y-panel.Y-79) > 1 ||
+		merge.H != 25 || absF(merge.Y+merge.H-panel.Y-panel.H+11) > 1 {
+		t.Fatalf("panel=%+v search=%+v rows=%+v %+v merge=%+v", panel, search, first, next, merge)
 	}
 }

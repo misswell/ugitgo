@@ -19,9 +19,9 @@ func TestProfessionalBranchSwitchAnchoredPopoverAndSelectedMerge(t *testing.T) {
 	h.tester.Key(ui.Cmd, ui.KeyB)
 	h.refresh()
 	panel := parityBranchSwitchAccessible(t, h.tester, ui.RoleDialog, "Switch branch")
-	if panel.Bounds.W > 400 || panel.Bounds.X > anchor.Bounds.X+anchor.Bounds.W || panel.Bounds.X+panel.Bounds.W < anchor.Bounds.X ||
+	if panel.Bounds.W != 666 || absF(panel.Bounds.Center().X-anchor.Bounds.Center().X) > 1 || panel.Bounds.X > anchor.Bounds.X+anchor.Bounds.W || panel.Bounds.X+panel.Bounds.W < anchor.Bounds.X ||
 		panel.Bounds.Y < anchor.Bounds.Y+anchor.Bounds.H-1 {
-		t.Fatalf("branch panel %+v is not compact and below its anchor %+v", panel.Bounds, anchor.Bounds)
+		t.Fatalf("branch panel %+v is not centered below its anchor %+v", panel.Bounds, anchor.Bounds)
 	}
 	if !h.tester.Focused("Search branches") {
 		t.Fatal("branch filter did not receive focus")
@@ -72,5 +72,40 @@ func TestProfessionalBranchSwitchAnchoredPopoverAndSelectedMerge(t *testing.T) {
 	h.refresh()
 	if a.professionalBranchSwitch.open {
 		t.Fatal("Escape did not close the branch panel")
+	}
+}
+
+func TestProfessionalBranchSwitchToolActions(t *testing.T) {
+	h := menuTestApp(t)
+	h.tester.Key(ui.Cmd, ui.KeyB)
+	h.refresh()
+	a := h.app
+	click := func(label string) {
+		t.Helper()
+		if err := h.tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+	}
+	click("Sort branches")
+	h.chooseMenuItem(t, "Name (A–Z)")
+	if !a.professionalBranchSwitch.open || a.branchSortKey() != branchSortName ||
+		parityBranchSwitchAccessible(t, h.tester, ui.RoleListItem, "feature").Bounds.Y >= parityBranchSwitchAccessible(t, h.tester, ui.RoleListItem, "main (local)").Bounds.Y {
+		t.Fatal("sorting did not reorder the open picker")
+	}
+	click("Filter branches")
+	h.chooseMenuItem(t, "No upstream")
+	items := a.professionalBranchSwitchItems()
+	if len(items) != 1 || items[0].Branch.Name != "feature" || a.professionalBranchSwitch.selected != "feature" || a.branchListFilterApplied.active() {
+		t.Fatalf("filter must stay local and select a visible branch: %+v", items)
+	}
+	click("Filter branches")
+	h.chooseMenuItem(t, "Any state")
+	before := a.snapshotSeq
+	click("Refresh branches")
+	h.waitFor(t, "switcher refresh", func() bool { return !a.actionBusy && a.snapshotSeq > before })
+	click("New branch")
+	if !a.showBranchForm || a.professionalBranchSwitch.open || a.newBranchBase != "main" {
+		t.Fatal("new branch did not open from HEAD")
 	}
 }

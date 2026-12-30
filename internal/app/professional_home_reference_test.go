@@ -65,7 +65,7 @@ func TestProfessionalHomeReferenceAt1024(t *testing.T) {
 	}
 	for i, label := range []string{"Clone repository", "Open repository", "New repository", "Restore", "Settings", "Scheduled tasks", "Table compare"} {
 		r := homeLayoutRect(t, tt, tr(label), ui.RoleButton)
-		y := []float32{95, 151, 207, 263, 319, 474, 530}[i]
+		y := []float32{95, 151, 207, 263, 319, 473, 529}[i]
 		if r.X != 50 || r.Y != y || r.W != 180 || r.H != 36 {
 			t.Errorf("%s: %+v, expected (50,%v) 180x36", label, r, y)
 		}

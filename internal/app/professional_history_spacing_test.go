@@ -57,7 +57,7 @@ func TestProfessionalHistoryDetailCentersWrappedActionGroups(t *testing.T) {
 		if combined > width-(divider.X+divider.W/2)-24 {
 			historySpacingNear(t, "action row center", (first.X+last.X+last.W)/2, center)
 			historySpacingNear(t, "diff row center", (layout.X+end.X+end.W)/2, center)
-			historySpacingNear(t, "wrapped group gap", layout.Y-last.Y-last.H, 8)
+			historySpacingNear(t, "wrapped group gap", layout.Y-last.Y-last.H, 5)
 		} else {
 			historySpacingNear(t, "combined row center", (first.X+end.X+end.W)/2, center)
 			historySpacingNear(t, "inline group gap", layout.X-last.X-last.W, 8)

@@ -17,7 +17,7 @@ const (
 	professionalNavButtonHeight    float32 = 46
 	professionalNavButtonMinWidth  float32 = 90
 	professionalNavButtonMaxWidth  float32 = 98
-	professionalStatusBarHeight    float32 = 23
+	professionalStatusBarHeight    float32 = 24
 	professionalRailButtonSize     float32 = 38
 	professionalRailButtonGap      float32 = 10
 )
@@ -431,6 +431,15 @@ func (a *app) professionalHeaderView(keyboardID string) {
 	})
 }
 
+// Match the toolbar's 14/20 text and 12/16 captions. Short control
+// widths in translated layouts keep their compact type and ellipsis.
+func (m professionalHeaderMetrics) actionType() s.Attr {
+	if m.desktop || (!m.compact && (currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant")) {
+		return s.Of(s.FontSize(14), s.LineHeight(20.0 / 14))
+	}
+	return s.Of(s.FontSize(12), s.LineHeight(1.5))
+}
+
 func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHeaderMetrics, badge func() int,
 	selected func() bool, run func()) ui.Element {
 	button := ui.ButtonBase().Label(tr(label)).Tooltip(tr(label)).OnClick(handler(run))
@@ -481,7 +490,7 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 			return s.TextColor(s.Palette.TextMuted)
 		}))
 		if showText {
-			professionalNavigationText(tr(label)).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.FontSize(13), s.Dynamic(func() s.Attr {
+			professionalNavigationText(tr(label)).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.FontSize(13), s.When(!m.compact, s.FontSize(14), s.LineHeight(20.0/14)), s.Dynamic(func() s.Attr {
 				if isSelected() {
 					return s.TextColor(s.Palette.AccentText)
 				}
@@ -497,7 +506,7 @@ func (a *app) professionalNavButton(label string, icon *ui.SVG, m professionalHe
 						}
 						return s.Background(s.Palette.Accent.Alpha(0.2))
 					})).Children(func() {
-					ui.Text(live(func() string { return strconv.Itoa(badge()) })).Style(s.FontSize(11), s.FontWeight(s.Bold),
+					ui.Text(live(func() string { return strconv.Itoa(badge()) })).Style(s.FontSize(12), s.LineHeight(1.5),
 						s.Dynamic(func() s.Attr {
 							if isSelected() {
 								return s.TextColor(s.Palette.AccentText)
@@ -554,12 +563,12 @@ func (a *app) professionalRepositoryButton(h headerCheckout, m professionalHeade
 			return
 		}
 		ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(0), s.Align(s.Start)).Children(func() {
-			ui.Text(tr("Repository")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			ui.Text(tr("Repository")).Style(s.FontSize(12), s.LineHeight(16.0/12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
 				if !m.desktop {
 					ui.Icon(folderOpenIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 				}
-				ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Grow(1),
+				ui.Text(name).Style(s.FontSize(14), s.LineHeight(20.0/14), s.SingleLine(true), s.MinWidth(0), s.Grow(1),
 					s.Ellipsis("…"), s.Shrink(1), s.MaxWidth(max(m.repoWidth-56, 40))).Tooltip(h.root)
 				if h.ssh != "" {
 					pillBadge(h.ssh).Style(s.SingleLine(true), s.MaxWidth(70), s.MinWidth(0),
@@ -616,7 +625,7 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
 	if m.desktop || m.compactIcons {
-		button.Style(s.Padding(0, 11, 0, 6), s.Gap(6), s.FontSize(15))
+		button.Style(s.Padding(0, 10, 0, 8), s.Gap(6), s.FontSize(14), s.LineHeight(20.0/14))
 	}
 	button.HasPopup(ui.PopupDialog).
 		Expanded(liveBool(func() bool { return a.professionalBranchSwitch.open })).
@@ -625,20 +634,20 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 	button.Children(func() {
 		if m.desktop {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Start)).Children(func() {
-				ui.Text(tr("Branch")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Text(tr("Branch")).Style(s.FontSize(12), s.LineHeight(16.0/12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Icon(icon).Style(s.FontSize(14), s.NoShrink(true))
+					ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true))
 					ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
-					ui.Icon(chevronDownIcon).Style(s.FontSize(11), s.NoShrink(true))
+					ui.Icon(chevronDownIcon).Style(s.FontSize(14), s.NoShrink(true))
 				})
 			})
 			return
 		}
-		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+		ui.Icon(icon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 		if !m.narrow {
 			ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1),
 				s.Ellipsis("…"), s.Shrink(1))
-			ui.Icon(chevronDownIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+			ui.Icon(chevronDownIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 	})
 	a.professionalBranchSwitchAnchor(button)
@@ -666,7 +675,7 @@ func (a *app) professionalRightActionButton(label, tooltip string, icon *ui.SVG,
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
 	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(15), s.Dynamic(func() s.Attr {
+		ui.Icon(icon).Style(s.FontSize(16), s.Dynamic(func() s.Attr {
 			if disabled != nil && disabled() {
 				return s.TextColor(s.Palette.TextMuted)
 			}
@@ -686,7 +695,7 @@ func (a *app) professionalRightMoreButton() ui.Element {
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
 	button.Children(func() {
-		ui.Icon(moreIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
+		ui.Icon(moreIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Text))
 	})
 	return button
 }
@@ -699,7 +708,7 @@ func professionalToolbarButton(label, tooltip string, height float32) ui.Element
 		height = 28
 	}
 	button := ui.ButtonBase().Label(tr(label)).Tooltip(tr(tooltip))
-	button.Style(s.Height(height), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(5), s.Padding(0, 6),
+	button.Style(s.Height(height), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Padding(0, 6),
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),
 				s.Hover(s.Background(t.SurfaceHover)))
@@ -740,16 +749,16 @@ func (a *app) professionalFetchButton(m professionalHeaderMetrics) {
 				}
 				button.OnClick(handler(run))
 				button.Children(func() {
-					ui.Icon(fetchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text), s.NoShrink(true))
+					ui.Icon(fetchIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Text), s.NoShrink(true))
 					if m.iconActions {
 						return
 					}
 					if m.compact {
-						ui.Text(tr("Fetch")).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
+						ui.Text(tr("Fetch")).Style(m.actionType(), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
 						return
 					}
 					ui.Column().Style(s.MinWidth(0), s.Gap(0), s.Align(s.Start)).Children(func() {
-						ui.Text(tr("Fetch")).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
+						ui.Text(tr("Fetch")).Style(m.actionType(), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
 						ui.Text(live(func() string {
 							switch {
 							case missing:
@@ -762,7 +771,7 @@ func (a *app) professionalFetchButton(m professionalHeaderMetrics) {
 								return tr("Not fetched")
 							}
 							return relativeTime(a.lastFetched)
-						})).Style(s.FontSize(10), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+						})).Style(s.FontSize(11), s.LineHeight(16.0/11), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), s.TextColor(s.Palette.TextMuted))
 					})
 				})
 				return button
@@ -776,11 +785,11 @@ func (a *app) professionalFetchButton(m professionalHeaderMetrics) {
 				button.Style(s.Width(width), s.BorderWidth(0))
 				button.Disabled(true)
 				button.Children(func() {
-					ui.Icon(fetchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+					ui.Icon(fetchIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					if m.iconActions {
 						return
 					}
-					ui.Text(tr("Check for updates")).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+					ui.Text(tr("Check for updates")).Style(m.actionType(), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
 						s.TextColor(s.Palette.TextMuted))
 				})
 				return
@@ -848,11 +857,11 @@ func (a *app) professionalPullButton(m professionalHeaderMetrics) {
 							if missingRemote {
 								ink = s.Palette.TextMuted
 							}
-							ui.Icon(pullIcon).Style(s.FontSize(15), s.TextColor(ink), s.NoShrink(true))
+							ui.Icon(pullIcon).Style(s.FontSize(16), s.TextColor(ink), s.NoShrink(true))
 							if m.compactIcons {
 								return
 							}
-							ui.Text(tr(label)).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(ink))
+							ui.Text(tr(label)).Style(m.actionType(), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(ink))
 						})
 						options := ui.ButtonBase().Label(tr("Pull options")).Tooltip(tr("Pull options"))
 						options.Style(s.Width(optionsWidth), s.Height(height), s.Padding(0), s.NoShrink(true),
@@ -889,11 +898,11 @@ func (a *app) professionalPullButton(m professionalHeaderMetrics) {
 					if missingRemote {
 						ink = s.Palette.TextMuted
 					}
-					ui.Icon(pullIcon).Style(s.FontSize(15), s.TextColor(ink), s.NoShrink(true))
+					ui.Icon(pullIcon).Style(s.FontSize(16), s.TextColor(ink), s.NoShrink(true))
 					if m.iconActions {
 						return
 					}
-					ui.Text(tr(label)).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(ink))
+					ui.Text(tr(label)).Style(m.actionType(), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(ink))
 				})
 			})
 		})
@@ -929,11 +938,11 @@ func (a *app) professionalPushButton(m professionalHeaderMetrics) {
 				}))
 			}
 			button.Children(func() {
-				ui.Icon(pushIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text), s.NoShrink(true))
+				ui.Icon(pushIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Text), s.NoShrink(true))
 				if m.iconActions {
 					return
 				}
-				ui.Text(tr(label)).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
+				ui.Text(tr(label)).Style(m.actionType(), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"), s.TextColor(s.Palette.Text))
 			})
 		})
 	})
@@ -1144,7 +1153,7 @@ func (a *app) professionalStatusLogButton() ui.Element {
 	button.Children(func() {
 		ui.Icon(logIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 		ui.Show(func() bool { return ui.Current().Size().Get().Width >= 900 }, func() {
-			ui.Text(tr("Command log")).Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.Text))
+			ui.Text(tr("Command log")).Style(s.FontSize(12), s.LineHeight(1.5), s.SingleLine(true), s.TextColor(s.Palette.Text))
 		})
 	})
 	return button
@@ -1179,7 +1188,7 @@ func (a *app) professionalStatusThemeButton() ui.Element {
 // beside the existing status actions on the right.
 func (a *app) professionalStatusBar() {
 	bar := ui.Row().Style(s.Width(s.Fill), s.Height(professionalStatusBarHeight), s.NoShrink(true),
-		s.Align(s.Center), s.Gap(6), s.Padding(0, 8),
+		s.Align(s.Center), s.Gap(6), s.Padding(0, 10),
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Background(professionalStatusBackground(t)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Border))
 		})).Role(ui.RoleGroup).Label(tr("Status bar")).PopoverMenu(safeEvent(a.statusBarMenu))
@@ -1191,16 +1200,16 @@ func (a *app) professionalStatusBar() {
 			}
 			ui.Box().Style(s.Width(6), s.Height(6), cornerRadius(3), s.Background(dot))
 			ui.Text(live(a.professionalConnectionLabel)).
-				Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted), s.Ellipsis("…"),
+				Style(s.FontSize(12), s.LineHeight(1.5), s.SingleLine(true), s.TextColor(s.Palette.TextMuted), s.Ellipsis("…"),
 					s.MaxWidth(func() float32 { return min(float32(200), ui.Current().Size().Get().Width/6) })).TooltipTruncated()
-			ui.Text(currentAppVersion()).Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+			ui.Text(currentAppVersion()).Style(s.FontSize(12), s.LineHeight(1.5), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 		})
 		a.repositoryPathViewLimited(230)
 		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Show(liveBool(a.working), func() {
 				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
 					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
-					ui.Text(tr("Working…")).Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.Warning))
+					ui.Text(tr("Working…")).Style(s.FontSize(12), s.LineHeight(1.5), s.SingleLine(true), s.TextColor(s.Palette.Warning))
 				})
 			})
 			ui.DynamicOn(func() string { trackUI(); return a.actionError }, func(message string) {
@@ -1216,7 +1225,7 @@ func (a *app) professionalStatusBar() {
 					}))
 				richTooltip(button, richTip{Title: tr("Command log"), Body: shorten(message, 400)})
 				button.Children(func() {
-					ui.Text(line).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true), s.MinWidth(0),
+					ui.Text(line).Style(s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Palette.Danger), s.SingleLine(true), s.MinWidth(0),
 						s.Shrink(1), s.MaxWidth(520), s.Ellipsis("…"))
 				})
 			})

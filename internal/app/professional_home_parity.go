@@ -1692,7 +1692,7 @@ func (a *app) professionalManagerRecentRow(home *professionalHomeState, key rece
 								s.TextColor(s.Palette.Accent)).Label(tr("Pinned")).Tooltip(tr("Pinned to the top"))
 						}
 					})
-					ui.Text(repo.Path).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted),
+					ui.Text(repo.Path).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted),
 						s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(repo.Path)
 					// Keep the fixed 60px row to three lines even for grouped worktrees.
 					group, identity := strings.TrimSpace(repo.Group), professionalRecentIdentityLabel(repo)

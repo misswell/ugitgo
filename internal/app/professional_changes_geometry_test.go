@@ -67,6 +67,24 @@ func TestProfessionalChangesCompactHeaderGeometry(t *testing.T) {
 	}
 }
 
+// Icon buttons expose a single accessible node. Check the first painted
+// glyph after the icon, allowing for the font's left side bearing.
+func requireChangesLabelInset(t *testing.T, tt *ui.Tester, row ui.Rect, inset int) {
+	t.Helper()
+	img := tt.Image()
+	for x := inset - 4; x <= inset+4; x++ {
+		for y := int(row.Y) + 3; y < int(row.Y+row.H)-3; y++ {
+			if img.At(int(row.X)+x, y) != img.At(int(row.X)+3, y) {
+				if x < inset-1 || x > inset+2 {
+					t.Errorf("first painted text pixel at %d, want inset %d in %+v", x, inset, row)
+				}
+				return
+			}
+		}
+	}
+	t.Errorf("no label painted near inset %d in %+v", inset, row)
+}
+
 func TestProfessionalChangesGroupPitch(t *testing.T) {
 	h, _, _ := parityPendingHarness(t, parityPendingSnapshot().Files)
 	a := h.app
@@ -79,6 +97,20 @@ func TestProfessionalChangesGroupPitch(t *testing.T) {
 	file := requireRect(t, h.tester, "example.go")
 	if head.H != 25 || file.H != 25 || math.Abs(float64(file.Y-head.Y-25)) > 0.5 {
 		t.Errorf("group and file should follow the 25 DIP pitch: %+v / %+v", head, file)
+	}
+	requireChangesLabelInset(t, h.tester, head, 27)
+}
+
+func TestProfessionalChangesStashEntrySpacing(t *testing.T) {
+	h, _ := changesTestAppIn(t, unstagedTrackedFile(), 1040, 700)
+	h.app.professionalChangesWidthDragged = true
+	h.app.professionalChangesPaneWidth = 350
+	h.refresh()
+	finishFrames(h.tester)
+	entry := requireRect(t, h.tester, "Stashed Changes")
+	requireChangesLabelInset(t, h.tester, entry, 29)
+	if entry.H != 30 {
+		t.Errorf("stash entry height = %v, want 30 DIP", entry.H)
 	}
 }
 

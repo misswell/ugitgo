@@ -12,6 +12,8 @@ import (
 type professionalBranchSwitchState struct {
 	open              bool
 	query             string
+	status            string
+	showOptions       bool
 	selected          string
 	search            ui.Element
 	scroll            *ui.ScrollState
@@ -43,12 +45,13 @@ func (a *app) professionalBranchSwitchHead() string {
 func (a *app) professionalBranchSwitchItems() []professionalBranchSwitchItem {
 	query := strings.ToLower(strings.TrimSpace(a.professionalBranchSwitch.query))
 	head := a.professionalBranchSwitchHead()
+	filter := branchListFilter{Status: a.professionalBranchSwitch.status}
 	items := make([]professionalBranchSwitchItem, 0, len(a.snapshot.Branches))
 	for _, branch := range a.snapshot.Branches {
 		if branch.Name == "" || branch.DetachedHead {
 			continue
 		}
-		if query != "" && !professionalBranchSwitchMatches(branch, query) {
+		if (query != "" && !professionalBranchSwitchMatches(branch, query)) || (filter.active() && !filter.matchesLocal(branch, a.branchTips)) {
 			continue
 		}
 		item := professionalBranchSwitchItem{
@@ -75,6 +78,12 @@ func (a *app) professionalBranchSwitchItems() []professionalBranchSwitchItem {
 			}
 		}
 		items = append(items, item)
+	}
+	switch a.branchSortKey() {
+	case branchSortName:
+		sortByKey(items, func(item professionalBranchSwitchItem) string { return strings.ToLower(item.Branch.Name) })
+	case branchSortRecent:
+		sortByNumberDescending(items, func(item professionalBranchSwitchItem) int64 { return item.TipUnix })
 	}
 	return items
 }
@@ -271,14 +280,34 @@ func (a *app) professionalBranchSwitchModal() {
 
 func (a *app) professionalBranchSwitchAnchor(anchor ui.Element) {
 	ui.Show(live(func() bool { return a.professionalBranchSwitch.open }), func() {
-		ui.AttachTo(anchor, ui.Placement{Side: ui.SideBottom, Offset: 4}, a.professionalBranchSwitchDialog)
+		ui.AttachTo(anchor, ui.Placement{Side: ui.SideBottom, Align: s.Center, Offset: branchSwitchOffset}, a.professionalBranchSwitchDialog)
 	})
 }
 
 const (
-	branchSwitchRowHeight = 32
-	branchSwitchRowGap    = 4
+	branchSwitchRowHeight = 30
+	branchSwitchOffset    = 8
 )
+
+// Leave the same 5 DIP clearance above the status bar throughout a resize.
+// The compact toolbar has a shorter anchor and uses the smaller picker.
+func (a *app) professionalBranchPanelSize() s.Attr {
+	size := ui.Current().Size().Get()
+	// Both buttons are centered in the toolbar above its 1 DIP bottom rule.
+	header, button, width := professionalHeaderHeight, professionalNavButtonHeight, float32(666)
+	if size.Width < professionalHeaderWideMinWidth {
+		header, button, width = 41, 28, 360
+	}
+	top := (header-1+button)/2 + branchSwitchOffset
+	if a.openUtilityTab != nil {
+		top += titleBarHeight
+	}
+	height := size.Height - top - professionalStatusBarHeight - 5
+	if size.Width < professionalHeaderWideMinWidth {
+		height = min(height, 360)
+	}
+	return s.Of(s.Width(width), s.Height(max(180, height)))
+}
 
 func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 	panel.OverlayShortcut(0, ui.KeyUp, handler(func() { a.moveProfessionalBranchSwitch(-1) }))
@@ -304,17 +333,10 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 			redraw()
 		}
 	})
-	// Size once on opening so filtering never moves the merge action. Keep
-	// three rows for the empty state and scroll large repositories as before.
-	rows := max(3, min(8, len(a.snapshot.Branches)))
-	height := min(420, 164+rows*(branchSwitchRowHeight+branchSwitchRowGap))
 	panel.Role(ui.RoleDialog).Label(tr("Switch branch")).
-		Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Width(360), s.MaxWidth(s.Percent(94)), s.Height(float32(height)), s.MaxHeight(s.Percent(80)),
-			s.Padding(10), s.Gap(8), s.Background(s.Palette.Background),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			themed(func(t *ui.Theme) s.Attr {
-				return s.Radius(chromeRadius(t.Radius + 4))
-			}))
+		Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Dynamic(a.professionalBranchPanelSize),
+			s.MaxWidth(s.Percent(94)), s.Background(s.Palette.Background), s.Radius(0),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	panel.OnPressOutside(handler(func() {
 		if a.confirm == nil {
 			a.closeProfessionalBranchSwitch(true)
@@ -322,30 +344,18 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 	}))
 	panel.Children(func() {
 		muted := s.TextColor(s.Palette.TextMuted)
-		input := textInput(bindFunc(
-			func() string { return a.professionalBranchSwitch.query },
-			a.setProfessionalBranchSwitchQuery,
-		)).Placeholder(tr("Filter branches")).Search()
-		input.OnSubmit(handler(a.activateSelectedProfessionalBranchSwitch))
-		field := recordedField(input.Element).Label(tr("Search branches")).
-			AutoFocus().Ref(&a.professionalBranchSwitch.search)
-		field.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
-			if event.Mods != 0 {
-				return false
-			}
-			switch event.Key {
-			case ui.KeyEscape:
-				a.closeProfessionalBranchSwitch(true)
-			case ui.KeyUp:
-				a.moveProfessionalBranchSwitch(-1)
-			case ui.KeyDown:
-				a.moveProfessionalBranchSwitch(1)
-			default:
-				return false
-			}
-			return true
-		}))
-		ui.Text(tr("Local branches")).Style(muted, s.FontWeight(s.Bold), smallText(1))
+		ui.Row().Style(s.Padding(10, 10, 13, 10), s.Align(s.Center), s.Gap(13), s.NoShrink(true)).Children(func() {
+			a.professionalBranchSwitchSearch()
+			a.professionalBranchSwitchTools()
+		})
+		ui.Show(liveBool(func() bool { return a.professionalBranchSwitch.showOptions }), func() {
+			ui.Row().Style(s.Padding(0, 10), s.Height(30), s.Align(s.Center)).Children(func() {
+				a.professionalBranchSwitchOptions()
+			})
+		})
+		ui.Row().Style(s.Height(30), s.Padding(0, 10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Text(tr("Local branches")).Style(muted, s.FontWeight(s.Bold), smallText(1), s.LineHeight(1.5))
+		})
 		items := func() []professionalBranchSwitchItem {
 			trackUI()
 			return a.professionalBranchSwitchItems()
@@ -361,7 +371,7 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 			ui.ScrollView().TrackScroll(lazyScroll(&a.professionalBranchSwitch.scroll)).
 				Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Column().Role(ui.RoleListBox).Label(tr("Local branches")).
-					Style(s.Width(s.Fill), s.Gap(branchSwitchRowGap), s.NoShrink(true)).Children(func() {
+					Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 					// Tip reads can finish after the popover opens. Rebuild the
 					// affected row when its timestamp or checkout state changes.
 					type rowKey struct {
@@ -377,38 +387,73 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 			})
 		})
 		ui.Divider()
-		recordedInput(ui.Checkbox(bindFunc(
-			func() bool { return a.professionalBranchSwitch.doubleClickSwitch },
-			func(on bool) { a.professionalBranchSwitch.doubleClickSwitch = on },
-		), tr("Double-click to switch branches"))).
-			Tooltip(tr("When on, clicking a branch selects it and double-clicking switches. When off, a single click switches."))
-		merge := navButtonBase().Label(tr("Merge into current"))
-		merge.Style(s.Width(s.Fill), s.Height(32), s.Align(s.Center), s.Justify(s.Center), s.Padding(0, 8),
-			s.Hover(s.Background(s.Palette.SurfaceHover)))
-		merge.Disabled(liveBool(func() bool { _, ok := a.professionalBranchSwitchMergeSource(); return !ok }))
-		merge.Tooltip(live(func() string {
-			if branch, ok := a.professionalBranchSwitchMergeSource(); ok {
-				return trf("Merge %s into %s?", branchDisplay(branch), a.professionalBranchSwitchHead())
-			}
-			return tr("Select a branch")
-		}))
-		merge.OnClick(handler(func() {
-			if branch, ok := a.professionalBranchSwitchMergeSource(); ok {
-				a.confirmProfessionalBranchSwitchMerge(branch)
-			}
-		}))
-		merge.Children(func() {
-			ui.Text(live(func() string {
-				head := a.professionalBranchSwitchHead()
-				if _, ok := a.professionalBranchSwitchMergeSource(); !ok {
-					if head != "" {
-						return trf("Select a branch to merge into %s", head)
-					}
-					return tr("Select a branch")
-				}
-				return trf("Merge selected branch into %s", head)
-			})).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.Center), smallText(1))
+		ui.Row().Style(s.Padding(10), s.NoShrink(true)).Children(func() {
+			a.professionalBranchSwitchMergeButton()
 		})
+	})
+}
+
+func (a *app) professionalBranchSwitchSearch() {
+	input := textInput(bindFunc(
+		func() string { return a.professionalBranchSwitch.query },
+		a.setProfessionalBranchSwitchQuery,
+	)).Placeholder(tr("Filter branches")).Search()
+	input.OnSubmit(handler(a.activateSelectedProfessionalBranchSwitch))
+	field := recordedField(input.Element).Style(s.Height(25), s.MinHeight(0), s.MaxHeight(25), s.MinWidth(0), s.Grow(1), s.Basis(0), smallText(1), s.Padding(0, 24, 0, 8)).Label(tr("Search branches")).
+		AutoFocus().Ref(&a.professionalBranchSwitch.search)
+	field.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
+		if event.Mods != 0 {
+			return false
+		}
+		switch event.Key {
+		case ui.KeyEscape:
+			a.closeProfessionalBranchSwitch(true)
+		case ui.KeyUp:
+			a.moveProfessionalBranchSwitch(-1)
+		case ui.KeyDown:
+			a.moveProfessionalBranchSwitch(1)
+		default:
+			return false
+		}
+		return true
+	}))
+}
+
+func (a *app) professionalBranchSwitchOptions() {
+	recordedInput(ui.Checkbox(bindFunc(
+		func() bool { return a.professionalBranchSwitch.doubleClickSwitch },
+		func(on bool) { a.professionalBranchSwitch.doubleClickSwitch = on },
+	), tr("Double-click to switch branches"))).
+		Tooltip(tr("When on, clicking a branch selects it and double-clicking switches. When off, a single click switches."))
+}
+
+func (a *app) professionalBranchSwitchMergeButton() {
+	merge := navButtonBase().Label(tr("Merge into current"))
+	merge.Style(s.Width(s.Fill), s.Height(25), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center), s.Justify(s.Center), s.Padding(0, 8),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	merge.Disabled(liveBool(func() bool { _, ok := a.professionalBranchSwitchMergeSource(); return !ok }))
+	merge.Tooltip(live(func() string {
+		if branch, ok := a.professionalBranchSwitchMergeSource(); ok {
+			return trf("Merge %s into %s?", branchDisplay(branch), a.professionalBranchSwitchHead())
+		}
+		return tr("Select a branch")
+	}))
+	merge.OnClick(handler(func() {
+		if branch, ok := a.professionalBranchSwitchMergeSource(); ok {
+			a.confirmProfessionalBranchSwitchMerge(branch)
+		}
+	}))
+	merge.Children(func() {
+		ui.Text(live(func() string {
+			head := a.professionalBranchSwitchHead()
+			if _, ok := a.professionalBranchSwitchMergeSource(); !ok {
+				if head != "" {
+					return trf("Select a branch to merge into %s", head)
+				}
+				return tr("Select a branch")
+			}
+			return trf("Merge selected branch into %s", head)
+		})).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.Center), smallText(1))
 	})
 }
 
@@ -431,15 +476,11 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 		main := navButtonBase().Role(ui.RoleOption).Label(display).Tooltip(tip).
 			AccessSelected(selected).Checked(liveBool(func() bool { return current }))
 		main.Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(branchSwitchRowHeight),
-			s.Align(s.Center), s.Gap(8), s.Padding(0, 8),
-			s.BorderWidth(1), s.BorderColor(s.Transparent),
-			themed(func(t *ui.Theme) s.Attr {
-				return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)))
-			}),
+			s.Align(s.Center), s.Gap(5), s.Padding(0, 40, 0, 10), s.Radius(0),
+			s.When(current, s.Disabled(s.Opacity(1))),
 			s.Dynamic(func() s.Attr {
 				if selected() {
-					return s.Of(s.Background(s.Palette.Accent.Alpha(0.12)),
-						s.BorderColor(s.Palette.Accent.Alpha(0.55)), s.TextColor(s.Palette.Text))
+					return s.Background(s.Palette.SurfaceHover)
 				}
 				return s.Hover(s.Background(s.Palette.SurfaceHover))
 			}))
@@ -466,7 +507,7 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 			}
 		})
 		main.Children(func() {
-			ui.Box().Style(s.Width(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(15), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				if current {
 					ui.Icon(menuCheckIcon).Label(tr("Current branch")).
 						Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
@@ -479,9 +520,9 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 					return s.TextColor(s.Palette.TextMuted)
 				}))
 			})
-			ui.Text(display).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.FontWeight(s.Semibold),
+			ui.Text(display).Style(s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), smallText(1), s.LineHeight(1.5), s.When(current, s.FontWeight(s.Bold)),
 				s.Dynamic(func() s.Attr {
-					if unavailable {
+					if item.Elsewhere {
 						return s.TextColor(s.Palette.TextMuted)
 					}
 					return s.TextColor(s.Palette.Text)
@@ -491,7 +532,7 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 			}
 			if item.TipUnix > 0 {
 				ui.Text(relativeTime(time.Unix(item.TipUnix, 0))).
-					Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+					Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			}
 		})
 	})

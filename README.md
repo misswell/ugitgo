@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/ugitgo/releases"><img alt="ugitgo v0.1.16 preview" src="https://img.shields.io/badge/ugitgo-v0.1.16%20preview-2f81f7"></a>
+  <a href="https://github.com/misswell/ugitgo/releases"><img alt="ugitgo v0.1.17 preview" src="https://img.shields.io/badge/ugitgo-v0.1.17%20preview-2f81f7"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
   <img alt="Preview platform: macOS" src="https://img.shields.io/badge/platform-macOS%20preview-8957e5">
   <img alt="Go" src="https://img.shields.io/badge/built%20with-Go-00add8">
 </p>
 
 <p align="center">
-  <a href="https://github.com/misswell/ugitgo/releases"><b>ugitgo v0.1.16 preview</b></a> ·
+  <a href="https://github.com/misswell/ugitgo/releases"><b>ugitgo v0.1.17 preview</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#ugitgo-and-lazygit">ugitgo and Lazygit</a> ·
   <a href="#features">Features</a> ·
@@ -41,11 +41,11 @@ ugitgo is a native desktop client for Git and [Jujutsu (jj)](https://github.com/
 
 You get the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
-## ugitgo v0.1.16 preview
+## ugitgo v0.1.17 preview
 
 The `misswell/ugitgo` fork offers a macOS preview. See GitHub Actions for test results and Releases for versioned installers. The professional layout is being compared with the locally available UGit 5.56.0 Community workflow; the classic layout and existing advanced tools remain available.
 
-- **In this preview**  Long branch names use available toolbar space. Short names keep their usual width. In compact Chinese windows, navigation and sync actions switch to icons while the change count and pull menu stay visible. [Layout review in Chinese](docs/ugitgo-layout-review-CN.md)
+- **In this preview**  The toolbar, workspace, changes and history views now use more consistent typography and spacing. The branch picker adds sorting and filtering. New profiles use Inter for the interface and JetBrains Mono for the editor. Saved font choices are preserved. [Layout review in Chinese](docs/ugitgo-layout-review-CN.md)
 - **GitHub cloning.** After adding github.com and signing in, search for a repository and select it. Review the branch or tag and destination in the same view before confirming. More options include SSH, shallow and single-branch clones, aliases and groups. Private HTTPS clones can use a credential-free proxy from Git or the environment. SSH uses the local SSH configuration.
 - **Preview scope.** Open local, SSH, container and jj workspaces. Use the editor, terminal and hooks. Review changes and history, stage hunks and commit in the classic or professional layout, resolve conflicts, compare branches and CSV/TSV/XLSX tables, and explicitly enable session schedules.
 - **Merge safety.** For a local ordinary Git merge with exactly one remaining conflict, automatic local commit can be explicitly selected for that merge; it is off by default. Hooks and safety checks still apply, and nothing is pushed automatically. If eligibility or safety cannot be verified, review and commit manually.
@@ -75,7 +75,7 @@ Jujutsu repositories are handled by `jj` itself, not by Lazygit.
 
 ## Features
 
-The tables and workflows below are inherited from upstream lazygitGo and describe the shared codebase; the v0.1.16 preview scope is listed above.
+The tables and workflows below are inherited from upstream lazygitGo and describe the shared codebase; the v0.1.17 preview scope is listed above.
 
 | Area | What you can do |
 | --- | --- |
@@ -212,13 +212,13 @@ Medians of five runs after one warm-up on the machines above. Queries include ve
 
 ## Install
 
-Download the v0.1.16 macOS Universal preview from [Releases](https://github.com/misswell/ugitgo/releases) and verify its checksum. Users on v0.1.11, v0.1.13 and v0.1.15 can update in the app. Install the DMG manually if you have v0.1.9 or earlier. With a writable installation folder, the preview checks for published previews and stable releases at startup and about every four hours. It downloads and verifies signed updates in the background and replaces the app on normal exit. Open Settings → Advanced → Updates to disable automatic updates or check now.
+Download the v0.1.17 macOS Universal preview from [Releases](https://github.com/misswell/ugitgo/releases) and verify its checksum. Users on v0.1.11, v0.1.13, v0.1.15 and v0.1.16 can update in the app. Install the DMG manually if you have v0.1.9 or earlier. With a writable installation folder, the preview checks for published previews and stable releases at startup and about every four hours. It downloads and verifies signed updates in the background and replaces the app on normal exit. Open Settings → Advanced → Updates to disable automatic updates or check now.
 
 Install [Git](https://git-scm.com/) to use ugitgo. For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj). To make your own build, see [Build from source](#build-from-source).
 
 Then open a local repository, choose **SSH or Docker** for a remote Linux one or one in a Docker or Podman container ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. To open a folder from the terminal, run `ugitgo .`; the app installs that command when permissions allow ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
-> **Compatibility.** [Version and capability evidence](docs/verification.md#version-and-capability-evidence) is upstream and historical, and is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** Other platforms are not part of the v0.1.16 macOS preview.
+> **Compatibility.** [Version and capability evidence](docs/verification.md#version-and-capability-evidence) is upstream and historical, and is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** Other platforms are not part of the v0.1.17 macOS preview.
 
 ## Keyboard first
 
@@ -245,7 +245,7 @@ Details: [operation recovery, history and assisted review](docs/guide.md#operati
 
 ## Documentation
 
-Historical and upstream references remain separate from this fork's v0.1.16 preview.
+Historical and upstream references remain separate from this fork's v0.1.17 preview.
 
 | | |
 | --- | --- |
@@ -257,7 +257,7 @@ Historical and upstream references remain separate from this fork's v0.1.16 prev
 
 ## Build from source
 
-These cross-platform commands come from upstream; the v0.1.16 release target is the macOS preview.
+These cross-platform commands come from upstream; the v0.1.17 release target is the macOS preview.
 
 Requires Go **1.27.3** and Git. On Linux, packages use GTK 3 and AppIndicator.
 

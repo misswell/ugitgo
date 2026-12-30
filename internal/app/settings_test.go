@@ -131,7 +131,9 @@ func TestSettingsSearchableFontsChooseIndependently(t *testing.T) {
 	if len(families) == 0 {
 		t.Skip("the headless text stack exposes no system font families")
 	}
-	want := families[0].Name
+	// Registered faces precede system families in FontFamilies. The picker
+	// sorts them together and only mounts the visible options.
+	want := fontChoicesFrom(families, "System")[1]
 	h := menuTestApp(t)
 	h.app.openSettings()
 	h.refresh()
@@ -145,7 +147,7 @@ func TestSettingsSearchableFontsChooseIndependently(t *testing.T) {
 		t.Fatalf("open interface font choices: %v", err)
 	}
 	h.refresh()
-	if !h.tester.HasText(want) {
+	if !h.tester.HasExactText(want) {
 		t.Fatalf("font menu does not offer system family %q: %q", want, h.texts())
 	}
 	if err := h.tester.Click(want); err != nil {
@@ -446,7 +448,7 @@ func TestSettingsSearchExclusionsDefaultNormalizeAndPersistEmpty(t *testing.T) {
 func TestSettingsStoreToleratesMissingAndDamagedFiles(t *testing.T) {
 	dir := t.TempDir()
 	missing := loadAppSettings(dir)
-	if missing.Theme != defaultTheme || missing.Font != "System" || missing.BufferFont != "System" ||
+	if missing.Theme != defaultTheme || missing.Font != "Inter" || missing.BufferFont != "JetBrains Mono" || missing.DiffFont != "System" ||
 		missing.BufferFontSize != defaultBufferFontSize || missing.DiffFontSize != defaultBufferFontSize || missing.BufferLineHeight != defaultBufferLineHeight {
 		t.Fatalf("a missing file must give the defaults, got %+v", missing)
 	}
@@ -1299,6 +1301,28 @@ func TestHomePanelOpacityFromOlderSettings(t *testing.T) {
 		}
 		if got := loadAppSettings(dir).HomePanelOpacity; got != test.want {
 			t.Errorf("%s: %v, want %v", test.name, got, test.want)
+		}
+	}
+}
+
+func TestProfessionalBundledFontsRespectSavedSettings(t *testing.T) {
+	dir := t.TempDir()
+	if client, editor := registerProfessionalFonts(); client != nil || editor != nil {
+		t.Fatalf("font registration failed: client=%v editor=%v", client, editor)
+	}
+	for _, name := range []string{professionalInterfaceFont, professionalEditorFont} {
+		if !slices.ContainsFunc(ui.FontFamilies(), func(f ui.FontFamily) bool { return f.Name == name && f.Registered }) {
+			t.Errorf("missing registered font %q", name)
+		}
+	}
+	for _, name := range []string{"System", "User Typeface"} {
+		s := defaultSettings()
+		s.Font, s.BufferFont, s.DiffFont = name, name, name
+		if err := saveAppSettings(dir, s); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadAppSettings(dir); got.Font != name || got.BufferFont != name || got.DiffFont != name {
+			t.Fatalf("saved selection %q replaced by %q / %q / %q", name, got.Font, got.BufferFont, got.DiffFont)
 		}
 	}
 }

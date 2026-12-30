@@ -34,17 +34,17 @@ func (a *app) professionalAppearanceShortcuts() {
 				value                 *string
 				tab                   int
 			}{
-				{"Client font", "Interface font", "Inter", &a.settings.Font, typographyTabInterface},
-				{"Editor font", "Buffer font", "JetBrains Mono", &a.settings.BufferFont, typographyTabCode},
+				{"Client font", "Interface font", professionalInterfaceFont, &a.settings.Font, typographyTabInterface},
+				{"Editor font", "Buffer font", professionalEditorFont, &a.settings.BufferFont, typographyTabCode},
 			} {
-				ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
-					navButton(tr(font.label)).Style(s.Height(28), s.Padding(0, 8), s.Radius(0), s.NoShrink(true)).OnClick(handler(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.FontSize(12)).Children(func() {
+					navButton(tr(font.label)).Style(s.Height(25), s.Padding(0, 8), s.Radius(0), s.NoShrink(true)).OnClick(handler(func() {
 						a.selectSettingsTabPage(settingsPageTypography)
 						a.typographyTabSignal().Set(font.tab)
 						seekSetting(font.target)
 					}))
 					selected := live(func() bool { return *font.value == font.family })
-					settingsOptionButton(font.family, selected).Checked(selected).Label(font.family).Style(s.Height(28), s.Padding(0, 8), s.Radius(0), s.NoShrink(true)).OnClick(handler(func() {
+					settingsOptionButton(font.family, selected).Checked(selected).Label(font.family).Style(s.Height(25), s.Padding(0, 8), s.Radius(0), s.NoShrink(true)).OnClick(handler(func() {
 						if *font.value != font.family {
 							*font.value = font.family
 							a.saveSettings()

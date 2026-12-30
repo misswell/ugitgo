@@ -1046,11 +1046,15 @@ func settingsStorePath(dir string) string {
 // loadAppSettings reads the settings stored in dir. A missing or damaged
 // file gives the defaults rather than an error.
 func loadAppSettings(dir string) appSettings {
+	registerProfessionalFonts()
 	path := settingsStorePath(dir)
 	if path == "" {
 		return defaultSettings()
 	}
 	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return freshProfessionalSettings()
+	}
 	if err != nil {
 		return defaultSettings()
 	}

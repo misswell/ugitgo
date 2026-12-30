@@ -247,6 +247,8 @@ func TestParityBranchSwitchDoubleClickPreferencePersists(t *testing.T) {
 
 	h.tester.Key(ui.Cmd, ui.KeyB)
 	h.refresh()
+	parityBranchSwitchClick(t, h.tester, ui.RoleButton, tr("Branch tools"))
+	h.refresh()
 	box := parityBranchSwitchAccessible(t, h.tester, ui.RoleCheckBox, tr("Double-click to switch branches"))
 	if box.Checked {
 		t.Fatal("double-click switching started enabled")
@@ -277,6 +279,8 @@ func TestParityBranchSwitchDoubleClickPreferencePersists(t *testing.T) {
 	}
 
 	h.tester.Key(ui.Cmd, ui.KeyB)
+	h.refresh()
+	parityBranchSwitchClick(t, h.tester, ui.RoleButton, tr("Branch tools"))
 	h.refresh()
 	box = parityBranchSwitchAccessible(t, h.tester, ui.RoleCheckBox, tr("Double-click to switch branches"))
 	if !box.Checked {

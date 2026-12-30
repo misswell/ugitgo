@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
@@ -179,4 +180,19 @@ func TestProfessionalHistoryMessageBoxContainsCompleteMessage(t *testing.T) {
 			t.Fatalf("message text %q is outside the box %+v", label, box)
 		}
 	}
+}
+
+func TestProfessionalHistoryAuthorDateGeometry(t *testing.T) {
+	a, tt, updated := newScreenshotHarness(t, false)
+	tt.Resize(1440, 855)
+	a.setWorkspaceTab(sectionHistory)
+	settleShot(t, tt, updated, func() bool { return !a.historyFilter.loading && len(a.commitFiles) > 0 && !a.commitFilesLoading })
+	commit, ok := a.selectedVisibleCommit()
+	if !ok || commit.UnixTimestamp == 0 {
+		t.Fatal("missing history fixture timestamp")
+	}
+	who := historySpacingRect(t, tt, authorIdentity(commit))
+	date := historySpacingRect(t, tt, time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04"))
+	historySpacingNear(t, "date left edge", date.X, who.X)
+	historySpacingNear(t, "date below author", date.Y, who.Y+who.H)
 }

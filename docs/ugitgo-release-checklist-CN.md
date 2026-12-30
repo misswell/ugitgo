@@ -230,3 +230,10 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 2. 签名机直接对该应用签名和公证，装订后放回同一个磁盘映像模板，按上文完成 DMG 公证、只读挂载检查及自动更新签名。禁止用其他来源的构建替换。签名凭据留在签名机。
 3. Actions 在 Verify 通过后创建预发布草稿。核对草稿的标签、目标提交、说明及频道。仅向该草稿上传四个已验证文件，核对远端摘要后最后上传 `SHA256SUMS`。Actions 回下载五个文件，验证摘要、更新地址和两种签名，再检查标签和附件身份并公开预发布。签名机不执行公开操作。
 4. 等待超过 90 分钟时保留草稿和已上传文件。先读回状态，校验已有文件，仅补齐缺失项，再重跑失败的发布任务。禁止覆盖已公开版本。
+
+## v0.1.17 字体与分支选择器回归
+
+- 在全新配置及已有 System、自定义字体配置下验证字体注册、独立选择和重启读取。执行 TestProfessionalBundledFontsRespectSavedSettings、TestSettingsSearchableFontsChooseIndependently 及设置容错测试。核对安装包中两份字体许可，原生抽查中英文混排。
+- 复查默认分支、长分支及不同窗口宽度下的搜索框、工具按钮和列表。执行 TestProfessionalBranchSwitch、TestProfessionalHeaderBranchUsesSpareWidth 及 TestProfessionalBranchCheckout 系列，验证筛选后只操作所选分支，保留双击偏好与本地修改保护。
+- 检查路径栏开关、网格图标和文字居中、变更分组与储藏入口、历史作者和日期，以及窄窗工具栏。执行 TestProfessionalWorkspace、TestProfessionalChanges 和 TestProfessionalHistory 系列，参见[界面验收记录](ugitgo-layout-review-CN.md)。
+- 交付时仅使用与标签提交匹配的 Actions 通用构建。发布后通过 v0.1.16 隔离副本检查自动更新、正常退出替换、重启，以及已有字体、仓库状态和索引的保留情况。

@@ -654,6 +654,9 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 			}
 			return padding
 		}))
+	if a.professionalShellActive() {
+		element.Style(smallText(1), s.LineHeight(1.5))
+	}
 	size := element.Size()
 	element.OnHover(safeEvent(func(in bool) {
 		hovered = in
