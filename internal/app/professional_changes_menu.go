@@ -37,12 +37,14 @@ func (a *app) professionalChangeRowMenu(menu *ui.Menu, index int, services uiSer
 		return
 	}
 	if !a.professionalPendingAvailable() {
-		a.fileRowMenu(menu, index, services)
+		a.fileRowMenu(menu, index, services, true)
 		menu.Separator()
+		a.professionalTrackingMenu(menu, file, false)
 		a.professionalChangeLocationMenu(menu, services, file, false)
 		return
 	}
 	independent := a.professionalPendingIndependent()
+	a.professionalChangeDiscardMenuItem(menu, file)
 	if independent {
 		pick := a.professionalPickChanges(file.Path, change.staged)
 		label := "Add to pending commit"
@@ -91,9 +93,10 @@ func (a *app) professionalChangeRowMenu(menu *ui.Menu, index int, services uiSer
 			}))
 	}
 	menu.Separator()
+	a.professionalTrackingMenu(menu, file, false)
 	a.pageFileToolMenu(menu, change)
 	a.wholeFileMenuItem(menu)
-	a.workingTreeFileMenu(menu, file, false, false, func() { a.confirmDiscardFile(file) })
+	a.workingTreeFileMenu(menu, file, false, false, nil)
 	if _, able := a.session.(changesPatchSession); able {
 		menu.Item(tr("Download as patch")).Disabled(a.actionBusy).OnClick(handler(func() {
 			if !independent {
@@ -115,6 +118,31 @@ func (a *app) professionalChangeRowMenu(menu *ui.Menu, index int, services uiSer
 	menu.Item(tr("Find file histories")).Disabled(a.actionBusy).OnClick(handler(func() { a.findFileHistories(file.Path) }))
 	menu.Separator()
 	a.professionalChangeLocationMenu(menu, services, file, true)
+}
+
+func (a *app) professionalTrackingMenu(menu *ui.Menu, file repository.File, workspace bool) {
+	if a.jjMode() || !a.canMutateGitWorkspace() {
+		return
+	}
+	a.professionalLFSMenu(menu, file, workspace)
+	a.professionalIgnoreMenu(menu, file)
+	menu.Separator()
+}
+
+// The command always discards the entire file, including its staged side.
+func (a *app) professionalChangeDiscardMenuItem(menu *ui.Menu, file repository.File) {
+	if !a.canMutateGitWorkspace() {
+		return
+	}
+	generation, snapshot := a.generation, a.snapshotSeq
+	menu.Item(tr("Discard changes")).Shortcut(a.menuKey("Changes", 0, ui.KeyD)).
+		Disabled(a.actionBusy || a.session == nil || file.HasMergeConflicts || file.JJConflict || file.Resolved || a.unsavedFile(file.Path)).
+		OnClick(handler(func() {
+			if generation == a.generation && snapshot == a.snapshotSeq && a.workspaceTab == sectionChanges && !a.unsavedFile(file.Path) {
+				a.confirmDiscardFile(file)
+			}
+		}))
+	menu.Separator()
 }
 
 func (a *app) professionalChangeLocationMenu(menu *ui.Menu, services uiServices, file repository.File, editors bool) {

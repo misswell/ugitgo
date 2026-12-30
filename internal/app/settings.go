@@ -81,6 +81,10 @@ type appSettings struct {
 	// BranchSort orders the Branches lists: empty keeps Git's order, "name"
 	// sorts by name and "recent" by the newest tip first.
 	BranchSort string `json:"branchSort,omitempty"`
+	// Branch switcher preferences and user-adjusted dimensions.
+	BranchSwitchWidth       float32 `json:"branchSwitchWidth,omitempty"`
+	BranchSwitchHeight      float32 `json:"branchSwitchHeight,omitempty"`
+	BranchSwitchDoubleClick bool    `json:"branchSwitchDoubleClick,omitempty"`
 	// ShowMovedLines marks lines that moved within a file with a "Moved to
 	// line N" note under each end. It is off unless set: the notes add rows
 	// to the diff and rarely help.
@@ -592,8 +596,9 @@ func defaultSettings() appSettings {
 		AvatarSize:                    defaultAvatarSize,
 		Spacing:                       float64(base.Spacing),
 		Radius:                        float64(base.Radius),
-		DiffWrap:                      true,
+		DiffWrap:                      false,
 		DiffWrapConfigured:            true,
+		DiffConnectorsOff:             true,
 		Language:                      defaultLanguage,
 		EditorCommand:                 defaultEditorCommand,
 		EditorPreferencesConfigured:   true,

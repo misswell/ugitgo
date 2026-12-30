@@ -41,6 +41,34 @@ func TestProfessionalDiffHeaderLayoutAndOptions(t *testing.T) {
 	h.waitFor(t, "whitespace option", func() bool { return h.app.diffOptions.IgnoreWhitespace != before })
 }
 
+func TestProfessionalDiffHeaderTextModesAtNarrowWidth(t *testing.T) {
+	h, _ := changesTestAppIn(t, []repository.File{
+		{Path: "work.txt", Status: " M", Unstaged: true, Tracked: true},
+	}, 1024, 660)
+	h.waitFor(t, "diff", func() bool { return h.app.diffState != nil })
+	for _, label := range []string{"File view", "Diff view", "Blame", "File history", "More diff options"} {
+		node, ok := h.tester.AccessNamed(tr(label))
+		if !ok || node.Offscreen {
+			t.Fatalf("%s is not visible at narrow width: %+v", label, node)
+		}
+	}
+	if err := h.tester.Click(tr("File view")); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "whole file mode", func() bool { return h.app.diffWholeFile })
+	if err := h.tester.Click(tr("Diff view")); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "diff mode", func() bool { return !h.app.diffWholeFile })
+	if err := h.tester.Click(tr("More diff options")); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if _, ok := h.tester.Find(tr("Toggle diff line wrapping")); !ok {
+		t.Fatal("narrow toolbar lost the wrap option")
+	}
+}
+
 func TestProfessionalDiffHeaderReturnsAfterConflictSelection(t *testing.T) {
 	h, calls := changesTestAppIn(t, []repository.File{
 		{Path: "work.txt", Status: " M", Unstaged: true, Tracked: true},

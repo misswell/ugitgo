@@ -138,6 +138,9 @@ func TestChangeStatusLetters(t *testing.T) {
 		{"staged add", changeRow{file: repository.File{Status: "A ", Added: true}, staged: true}, "A"},
 		{"worktree delete", changeRow{file: repository.File{Status: " D", Deleted: true}}, "D"},
 		{"rename", changeRow{file: repository.File{Status: "R "}, staged: true}, "R"},
+		{"index rename in changes", changeRow{file: repository.File{Status: "R ", PreviousPath: "old"}}, "R"},
+		{"copy in pending", changeRow{file: repository.File{Status: " C"}, staged: true}, "C"},
+		{"rename with worktree edits", changeRow{file: repository.File{Status: "RM", PreviousPath: "old"}}, "M"},
 		{"untracked", changeRow{file: repository.File{Status: "??", Added: true}}, "U"},
 		{"conflict", changeRow{file: repository.File{Status: "UU", HasMergeConflicts: true}}, "!"},
 	}

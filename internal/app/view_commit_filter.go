@@ -59,9 +59,12 @@ type commitQuery struct {
 	historyGraph historyGraphLayoutCache
 	// View choices and the first endpoint survive filtering. The endpoint
 	// is scoped to the repository generation and never used by rebase.
-	hideAuthor bool
-	rangeStart historyRangeStart
-	branchJump uint64
+	hideAuthor       bool
+	rangeStart       historyRangeStart
+	branchJump       uint64
+	tipMarks         map[string]*repository.CommitMarks
+	tipMarksSnapshot uint64
+	tipMarksVersion  int
 	// authorsGeneration records the repository generation whose author
 	// choices the History quick menu already requested.
 	authorsGeneration uint64
@@ -77,6 +80,10 @@ type commitQuery struct {
 	paneSplitHostWidth   float32
 	paneSplitWindowWidth float32
 	paneSplitReady       bool
+	// Last automatic percentage lets resize distinguish its own adjustment
+	// from a divider moved by the user.
+	paneSplitApplied float32
+	paneSplitManual  bool
 	// order is History's explicit walk order. Zero keeps the repository's
 	// natural order so existing History reads stay untouched until the user
 	// chooses Date or Topological order from the History toolbar.
@@ -98,6 +105,7 @@ type commitQuery struct {
 // History list, together with the selection and scroll position it must
 // restore when the preview is closed.
 type historyFilePreview struct {
+	snapshot    bool // An unchanged file from the selected commit, without a diff.
 	open        bool
 	commit      repository.Commit
 	file        repository.CommitFile

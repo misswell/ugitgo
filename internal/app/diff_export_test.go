@@ -83,8 +83,9 @@ func TestSavingACommitDiffWritesItsOwnPatch(t *testing.T) {
 	dialog := &saveDialog{path: saved, done: make(chan struct{})}
 	stubSaveDialog(t, dialog)
 
-	if err := h.tester.Click("Save diff"); err != nil {
-		t.Fatalf("the commit header has no save button: %v", err)
+	h.clickAndSettle(t, "More commit actions")
+	if !clickDrawnItem(h.tester, "Diff view") || !clickDrawnItem(h.tester, "Save diff") {
+		t.Fatal("the commit menu has no save action")
 	}
 	<-dialog.done
 	h.waitFor(t, "the save notification", func() bool {

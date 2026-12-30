@@ -145,27 +145,42 @@ func (a *app) historySplitWidths(windowWidth float32) (base, host float32) {
 // the pixel width stays fixed and the percentage is recomputed for the new
 // room.
 func (a *app) historyViewPanePercent() (*float32, bool) {
-	canonical := a.historyPanePercent()
 	if !a.professionalShellActive() {
-		return canonical, false
+		return a.historyPanePercent(), false
 	}
 	windowWidth := ui.Untrack(ui.Current().Size().Get).Width
 	baseWidth, hostWidth := a.historySplitWidths(windowWidth)
 	if baseWidth <= 1 || hostWidth <= 1 {
-		return canonical, false
+		return &a.historyFilter.panePercent, false
 	}
 	query := &a.historyFilter
-	if !query.paneSplitReady {
-		query.paneSplitPercent = query.panePercent * baseWidth / hostWidth
-	} else if query.paneSplitHostWidth != hostWidth || query.paneSplitWindowWidth != baseWidth {
+	if !query.paneSplitReady && query.panePercent > 0 {
+		query.paneSplitManual = true
+	}
+	if query.paneSplitReady && (query.paneSplitPercent < query.paneSplitApplied-0.01 || query.paneSplitPercent > query.paneSplitApplied+0.01) {
+		query.paneSplitManual = true
 		current := query.paneSplitPercent * query.paneSplitHostWidth / 100
 		if query.paneSplitWindowWidth > 0 {
 			query.panePercent = current / query.paneSplitWindowWidth * 100
 		}
-		query.paneSplitPercent = query.panePercent * baseWidth / hostWidth
-	} else {
+	}
+	if query.paneSplitReady && query.paneSplitHostWidth == hostWidth && query.paneSplitWindowWidth == baseWidth {
+		query.paneSplitApplied = query.paneSplitPercent
 		return &query.paneSplitPercent, false
 	}
+	if query.paneSplitManual {
+		query.paneSplitPercent = query.panePercent * baseWidth / hostWidth
+	} else {
+		// Recompute the default for every window width; a ratio inherited from
+		// 1864 points makes the list too narrow at 1024. Keep enough detail
+		// space on smaller windows, including when the directory tree is open.
+		list := historyReferencePaneWidth - (historyReferenceWindowWidth-windowWidth)*262/840
+		detailMin := min(float32(270), max(float32(220), 220+(windowWidth-720)/2))
+		list = max(40, min(hostWidth-detailMin, list))
+		query.panePercent = list * 100 / baseWidth
+		query.paneSplitPercent = list * 100 / hostWidth
+	}
+	query.paneSplitApplied = query.paneSplitPercent
 	query.paneSplitHostWidth = hostWidth
 	query.paneSplitWindowWidth = baseWidth
 	query.paneSplitReady = true
@@ -240,7 +255,10 @@ func (a *app) historyBranchScopeButton(wide ...func() bool) ui.Element {
 		if len(wide) > 0 && wide[0]() {
 			return s.Of(s.Width(212), s.MaxWidth(212), s.Height(30), s.NoShrink(true))
 		}
-		return s.MaxWidth(s.Percent(15))
+		if strings.TrimSpace(a.historyFilter.applied.Branch) != "" {
+			return s.MaxWidth(s.Percent(20))
+		}
+		return s.Of(s.Width(115), s.MaxWidth(s.Percent(30)))
 	}))
 	button.PopoverMenuButton(safeEvent(a.historyScopeMenu))
 	keepStopArrows(button)

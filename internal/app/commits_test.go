@@ -334,13 +334,11 @@ func (h *harness) useDetailAction(t *testing.T, label string) {
 	h.chooseMenuItem(t, label)
 }
 
-// The detail pane names its everyday actions and keeps the rest in one menu.
+// The detail pane keeps a single commit menu above the file list.
 func TestCommitDetailIconBar(t *testing.T) {
 	h, _ := historyHarness(t)
 	for _, label := range []string{
-		"Copy commit hash", "Cherry-pick", "New branch", "Compare", "More",
-		// The diff's own options stay beside them.
-		"Toggle diff layout", "Toggle diff line wrapping", "Save diff",
+		"Copy commit hash", "More commit actions", "Show branches", "Show file sizes",
 	} {
 		if !containsText(h.texts(), label) {
 			t.Fatalf("the detail bar misses %q: %q", label, h.texts())
@@ -350,7 +348,7 @@ func TestCommitDetailIconBar(t *testing.T) {
 		t.Fatal("a less common action has a button of its own")
 	}
 	h.clickAndSettle(t, "More commit actions")
-	h.requireMenuLabels(t, "Reword this commit", "Checkout this commit", "Create a tag here", "Reset",
+	h.requireMenuLabels(t, "Cherry-pick this commit", "Create a branch here", "Compare commit with HEAD", "Diff view", "Reword this commit", "Checkout this commit", "Create a tag here", "Reset",
 		"Compare parent with commit", "Copy as Markdown")
 }
 
@@ -531,9 +529,7 @@ func TestACherryPickStoppedOnAConflictShowsInChanges(t *testing.T) {
 	h.tester.Frame()
 	h.settle(t)
 
-	if err := h.tester.Click("Cherry-pick this commit"); err != nil {
-		t.Fatalf("cherry-pick the commit: %v", err)
-	}
+	h.useDetailAction(t, "Cherry-pick this commit")
 	h.tester.Frame()
 	if err := h.tester.Click("Cherry-pick"); err != nil {
 		t.Fatalf("confirm the cherry-pick: %v", err)

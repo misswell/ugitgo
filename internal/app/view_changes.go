@@ -1132,13 +1132,22 @@ func (a *app) changesHeader() {
 			}))
 		})
 		a.fileMutationIndicator()
-		a.changesHeaderActions(busy, nil)
+		a.changesHeaderActions(busy, nil, false)
 	})
 }
 
 // changesHeaderActions are the buttons of the Changes title row. Its "⋯" menu
 // is always there, and takes in the buttons a narrow list has no room for.
-func (a *app) changesHeaderActions(busy, showTreeToggle func() bool) {
+func (a *app) changesHeaderActions(busy, showTreeToggle func() bool, foldCollapse bool) {
+	more := a.changesMoreMenu
+	last := func() { paneCollapseButton(&a.filePaneCollapsed, "Collapse file list") }
+	if foldCollapse {
+		last = nil
+		more = func(m *ui.Menu) {
+			m.Item(tr("Collapse file list")).OnClick(handler(func() { a.filePaneCollapsed = true }))
+			a.changesMoreMenu(m)
+		}
+	}
 	stashBusy := func() bool { return a.actionBusy || len(a.snapshot.Files) == 0 }
 	patch := buttonAction("Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", importIcon, 15, 5, 5, busy, a.beginPatchImport)
 	patch.show, patch.menu = a.canMutateGitWorkspace, nil // the menu has it already
@@ -1178,7 +1187,7 @@ func (a *app) changesHeaderActions(busy, showTreeToggle func() bool) {
 		},
 		patch,
 		stash,
-	}, a.changesMoreMenu, func() { paneCollapseButton(&a.filePaneCollapsed, "Collapse file list") })
+	}, more, last)
 }
 
 func (a *app) changesMoreMenu(menu *ui.Menu) {
@@ -1622,6 +1631,13 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 					}
 					return
 				}
+				if professional && !tree && file.PreviousPath == "" {
+					ui.Row().Style(s.Align(s.Center), s.MinWidth(0)).Tooltip(file.Path).Children(func() {
+						ui.Text(directory+"/").Style(secondary, s.MinWidth(0), s.MaxWidth(s.Percent(40)), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Text(path.Base(file.Path)).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+					})
+					return
+				}
 				name := displayPathFor(tree, file.Path)
 				if !tree {
 					name = path.Base(file.Path)
@@ -1818,6 +1834,13 @@ func changeStatusLetter(change changeRow) string {
 		letter = 0
 	}
 	if letter == 0 {
+		// The professional pending list can show an index-only change
+		// on the worktree side (or the reverse). Keep Git's actual kind.
+		if len(status) == 2 {
+			if other := strings.TrimSpace(status); len(other) == 1 && other != "?" {
+				return other
+			}
+		}
 		switch {
 		case file.Added:
 			return "A"

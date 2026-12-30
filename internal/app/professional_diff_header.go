@@ -89,26 +89,48 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 			a.expandDiffButton()
 		})
 		a.blameTabs(func() string { return file.Path })
+		window := ui.Current()
 		a.keyboardBar("options", ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true), s.Padding(4, 0), s.NoShrink(true)), func() {
-			ui.Show(liveBool(func() bool {
-				current, ok := a.detailChange()
-				return a.diffEditAvailable(file.Path) || a.staleDiff() != nil && ok && diffEditable(current)
-			}), func() {
-				iconButton("Edit in diff", "Edit the file here, with its changes marked", editIcon, nil, a.startDiffEdit)
+			ui.Show(func() bool { return window.Size().Get().Width >= 1100 }, func() {
+				ui.Show(liveBool(func() bool {
+					current, ok := a.detailChange()
+					return a.diffEditAvailable(file.Path) || a.staleDiff() != nil && ok && diffEditable(current)
+				}), func() {
+					iconButton("Edit in diff", "Edit the file here, with its changes marked", editIcon, nil, a.startDiffEdit)
+				})
+				if !file.Deleted {
+					a.fileEditorButton(file)
+				}
 			})
-			if !file.Deleted {
-				a.fileEditorButton(file)
-			}
-			a.diffWhitespaceButton()
-			a.wholeFileButton()
+			ui.Show(live(a.wholeFileAvailable), func() {
+				for _, mode := range []struct {
+					label string
+					whole bool
+				}{{"File view", true}, {"Diff view", false}} {
+					mode := mode
+					tip := mode.label
+					if mode.whole {
+						tip = wholeFileTooltip
+					}
+					button := professionalDiffTextButton(mode.label, tip)
+					button.Style(selectedButtonLook(liveBool(func() bool { return a.diffWholeFile == mode.whole })))
+					button.OnClick(handler(func() {
+						if a.diffWholeFile != mode.whole {
+							a.toggleWholeFile()
+						}
+					}))
+				}
+			})
 			a.diffLayoutButton()
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(a.changedFileHunkNavigationControls)
-			a.diffWrapButton()
+			ui.Show(func() bool { return window.Size().Get().Width >= 1100 }, a.diffWrapButton)
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
-				flatIconButton("Blame", "Show line blame for this file", blameIcon, 14, 4,
-					liveBool(func() bool { return file.Deleted || a.actionBusy || a.session == nil }), a.beginBlame)
-				flatIconButton("File history", "Show the history of this file", historyIcon, 14, 4,
-					liveBool(func() bool { return a.actionBusy || a.session == nil }), func() { a.findFileHistories(file.Path) })
+				professionalDiffTextButton("Blame", "Show line blame for this file").
+					Disabled(liveBool(func() bool { return file.Deleted || a.actionBusy || a.session == nil })).
+					OnClick(handler(a.beginBlame))
+				professionalDiffTextButton("File history", "Show the history of this file").
+					Disabled(liveBool(func() bool { return a.actionBusy || a.session == nil })).
+					OnClick(handler(func() { a.findFileHistories(file.Path) }))
 			})
 			a.professionalDiffMore(change)
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
@@ -121,6 +143,10 @@ func (a *app) professionalChangedFileHeader(change changeRow) {
 			ui.Text(trf("Renamed from %s", file.PreviousPath)).Style(s.Padding(2, 0, 4, 0), s.TextColor(s.Palette.TextMuted), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(file.PreviousPath)
 		}
 	})
+}
+
+func professionalDiffTextButton(label, tooltip string) ui.Element {
+	return navButton(tr(label)).Tooltip(tr(tooltip)).Style(s.Padding(4, 6), s.NoShrink(true), cockpitRadius(0))
 }
 
 // The popover contains the existing controls, so their state and actions stay
@@ -143,6 +169,7 @@ func (a *app) professionalDiffMore(change changeRow) {
 		}
 		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 			a.diffWhitespaceButton()
+			a.wholeFileButton()
 			a.diffWrapButton()
 			a.exportDiffButton()
 			ui.Show(liveBool(func() bool {

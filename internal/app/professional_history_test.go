@@ -307,6 +307,10 @@ func TestProfessionalHistoryLanesRefsAndFileCount(t *testing.T) {
 	if !h.tester.HasText("HEAD · main") || !h.tester.HasText("feature") {
 		t.Fatalf("the history row does not show branch refs: %q", h.texts())
 	}
+	if err := h.tester.Click("Show branches"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
 	if !h.tester.HasText("Branches: HEAD · main, feature") {
 		t.Fatalf("the detail header does not show branch refs: %q", h.texts())
 	}
@@ -401,7 +405,7 @@ func TestProfessionalHistoryQuickBarFoldsForNarrowPanes(t *testing.T) {
 // expose the author and sort entries instead of removing them from reach.
 func TestProfessionalHistoryNarrowMoreMenuKeepsAuthorAndSort(t *testing.T) {
 	h := menuTestApp(t)
-	h.tester.Resize(1000, 800)
+	h.tester.Resize(960, 800)
 	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the initial history", func() bool { return !h.app.historyFilter.loading })
 	for range 4 {
@@ -474,7 +478,7 @@ func TestParityHistoryLayoutAndQuickControls(t *testing.T) {
 		return a.workspaceTab == sectionHistory && !a.historyFilter.loading &&
 			len(a.commitFiles) > 0 && !a.commitFilesLoading
 	})
-	if !tt.HasText("Add native file diffs and staging") || !tt.HasText("Commit files") {
+	if _, ok := tt.AccessByRole(ui.RoleList, "Commit files"); !ok || !tt.HasText("Add native file diffs and staging") {
 		t.Fatalf("History did not render its commit list and detail: %q", tt.Texts())
 	}
 	if !tt.HasText("a1b2c3d4") {
@@ -503,7 +507,7 @@ func TestParityHistoryLayoutAndQuickControls(t *testing.T) {
 	if !ok {
 		t.Fatalf("History toolbar More action is missing: %q", tt.Texts())
 	}
-	header, ok := tt.Find("Commit files")
+	header, ok := tt.Find("Show files as a flat list")
 	if !ok {
 		t.Fatalf("History detail file header is missing: %q", tt.Texts())
 	}
@@ -637,11 +641,11 @@ func TestParityHistoryDetailAuthorLineBesideAvatar(t *testing.T) {
 			len(a.commitFiles) > 0 && !a.commitFilesLoading
 	})
 	tt.Frame()
-	detail, ok := tt.Find("Commit files")
+	detail, ok := tt.Find("Show files as a flat list")
 	if !ok {
 		t.Fatalf("History detail file header is missing: %q", tt.Texts())
 	}
-	author, ok := tt.Find("Ada Lovelace <ada@example.com>")
+	author, ok := tt.Find("Show details for Ada Lovelace <ada@example.com>")
 	if !ok {
 		t.Fatalf("History detail misses the author's name and address: %q", tt.Texts())
 	}
@@ -815,6 +819,12 @@ func TestParityHistoryFilePreviewSwitchesFiles(t *testing.T) {
 			t.Fatalf("the old diff stayed in the left preview: %+v (left pane ends at %v)", node.Bounds, leftEdge)
 		}
 	}
+	// Line counts are opt-in and should not displace file names by default.
+	if _, ok := h.tester.Find("Diff statistics for one.txt: 8 additions, 2 deletions"); ok {
+		t.Fatal("line counts visible before enabling them")
+	}
+	h.clickAndSettle(t, "More history detail actions")
+	h.chooseMenuItem(t, "Show added and deleted lines")
 	// The right detail keeps both changed-file rows beside the preview.
 	for _, label := range []string{
 		"Diff statistics for one.txt: 8 additions, 2 deletions",

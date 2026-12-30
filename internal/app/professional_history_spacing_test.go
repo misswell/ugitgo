@@ -27,7 +27,55 @@ func historySpacingNear(t *testing.T, what string, got, want float32) {
 	}
 }
 
-func TestProfessionalHistoryDetailCentersWrappedActionGroups(t *testing.T) {
+// The header and file controls have their own rows. Inspect the actual button
+// rectangles so a clipped control or a wrapped toolbar cannot pass.
+func historyAssertDetailLayout(t *testing.T, tt *ui.Tester, divider ui.Rect, width float32) {
+	t.Helper()
+	header := historySpacingRect(t, tt, "Commit header")
+	copy := historySpacingRect(t, tt, "Copy commit hash")
+	more := historySpacingRect(t, tt, "More commit actions")
+	if copy.X < header.X || more.X+more.W > header.X+header.W+1 ||
+		copy.Y < header.Y || more.Y+more.H > header.Y+header.H+1 || copy.X+copy.W > more.X+0.5 {
+		t.Fatalf("header actions overlap or leave the header: header=%+v copy=%+v more=%+v", header, copy, more)
+	}
+	for _, name := range []string{"Cherry-pick this commit", "Create a branch here", "Compare commit with HEAD", "Toggle diff layout", "Save diff"} {
+		if item, ok := tt.AccessNamed(tr(name)); ok && !item.Offscreen && item.Bounds.W > 0 && item.Bounds.H > 0 {
+			t.Fatalf("%q should be in the header menu, not a toolbar: %+v", name, item)
+		}
+	}
+	var previous ui.Rect
+	for i, name := range []string{"Show files as a flat list", "Show files as tree", "Find a file", "More history detail actions"} {
+		var r ui.Rect
+		if name == "Find a file" {
+			item, ok := tt.AccessByRole(ui.RoleButton, tr(name))
+			if !ok || item.Offscreen || item.Bounds.W <= 0 || item.Bounds.H <= 0 || item.Bounds.W+1 < item.UnclippedBounds.W {
+				t.Fatalf("missing or clipped finder button: %+v", item)
+			}
+			r = item.Bounds
+		} else {
+			r = historySpacingRect(t, tt, name)
+		}
+		if r.X < divider.X-1 || r.X+r.W > width+1 {
+			t.Fatalf("%s outside detail pane: %+v", name, r)
+		}
+		if i > 0 {
+			historySpacingNear(t, name+" row center", r.Y+r.H/2, previous.Y+previous.H/2)
+			if r.X < previous.X+previous.W-0.5 {
+				t.Fatalf("%s overlaps preceding file control: %+v %+v", name, previous, r)
+			}
+		}
+		previous = r
+	}
+	files, ok := tt.AccessByRole(ui.RoleList, tr("Commit files"))
+	if !ok || files.Offscreen || files.Bounds.W <= 0 || files.Bounds.H < 30 || files.Bounds.Y < previous.Y+previous.H-1 {
+		t.Fatalf("commit file list is missing or overlaps the controls: %+v", files)
+	}
+	if title, ok := tt.AccessByRole(ui.RoleText, tr("Commit files")); ok && !title.Offscreen && title.Bounds.W > 0 {
+		t.Fatalf("obsolete visible file heading remains: %+v", title)
+	}
+}
+
+func TestProfessionalHistoryDetailControlsAcrossWidths(t *testing.T) {
 	a, tt, updated := newScreenshotHarness(t, false)
 	a.setWorkspaceTab(sectionHistory)
 	settleShot(t, tt, updated, func() bool {
@@ -40,33 +88,40 @@ func TestProfessionalHistoryDetailCentersWrappedActionGroups(t *testing.T) {
 		finishFrames(tt)
 		divider := historyPaneDividerBounds(t, tt)
 		center := (divider.X + divider.W/2 + width) / 2
-		first := historySpacingRect(t, tt, "Cherry-pick this commit")
-		last := first
-		for _, name := range []string{"Create a branch here", "Compare commit with HEAD", "More commit actions"} {
-			next := historySpacingRect(t, tt, name)
-			historySpacingNear(t, name+" gap", next.X-last.X-last.W, 4)
-			historySpacingNear(t, name+" center", next.Y+next.H/2, first.Y+first.H/2)
-			last = next
-		}
-		layout := historySpacingRect(t, tt, "Commit details layout")
-		end := historySpacingRect(t, tt, "Maximize panel")
-		historySpacingNear(t, "diff option centers", layout.Y+layout.H/2, end.Y+end.H/2)
-		// Use the measured button widths to include font fallback in the
-		// wrap boundary. The two groups use 8 DIP between 12 DIP insets.
-		combined := last.X + last.W - first.X + 8 + end.X + end.W - layout.X
-		if combined > width-(divider.X+divider.W/2)-24 {
-			historySpacingNear(t, "action row center", (first.X+last.X+last.W)/2, center)
-			historySpacingNear(t, "diff row center", (layout.X+end.X+end.W)/2, center)
-			historySpacingNear(t, "wrapped group gap", layout.Y-last.Y-last.H, 5)
-		} else {
-			historySpacingNear(t, "combined row center", (first.X+end.X+end.W)/2, center)
-			historySpacingNear(t, "inline group gap", layout.X-last.X-last.W, 8)
-			historySpacingNear(t, "inline group centers", layout.Y+layout.H/2, first.Y+first.H/2)
-		}
+		historyAssertDetailLayout(t, tt, divider, width)
 		header := historySpacingRect(t, tt, "Commit header")
 		historySpacingNear(t, "commit header height", header.H, 44)
 		historySpacingNear(t, "commit header center", header.X+header.W/2, center)
 
+	}
+}
+
+func TestProfessionalHistoryDetailSingleFileToolbarAt1024(t *testing.T) {
+	_, tt, updates, _, project := parityReviewFixture(t, false, 1024, 660)
+	a := project.app
+	if err := tt.Click(tr("History")); err != nil {
+		t.Fatal(err)
+	}
+	updates.pump(t, tt, "history files", func() bool {
+		return a.workspaceTab == sectionHistory && !a.commitFilesLoading && len(a.commitFiles) > 0
+	})
+	if !a.professionalWorkspace.treeOpen {
+		clickProfessionalButton(t, tt, tr("Directory tree"))
+	}
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
+	divider := historyPaneDividerBounds(t, tt)
+	detailWidth := float32(1024) - (divider.X + divider.W/2)
+	if math.Abs(float64(detailWidth-271)) > 4 {
+		t.Fatalf("detail width = %.1f, want approximately 271", detailWidth)
+	}
+	historyAssertDetailLayout(t, tt, divider, 1024)
+	branches := historySpacingRect(t, tt, "Show branches")
+	sizes := historySpacingRect(t, tt, "Show file sizes")
+	modes := historySpacingRect(t, tt, "Show files as a flat list")
+	if branches.Y+branches.H > modes.Y+1 || sizes.Y+sizes.H > modes.Y+1 {
+		t.Fatalf("metadata buttons overlap the file toolbar: branches=%+v sizes=%+v modes=%+v", branches, sizes, modes)
 	}
 }
 
@@ -88,13 +143,6 @@ func TestProfessionalHistoryFinderHasOwnRowAtLargeFont(t *testing.T) {
 		tt.Frame()
 		finishFrames(tt)
 		more := historySpacingRect(t, tt, "More history detail actions")
-		collapse := historySpacingRect(t, tt, "Collapse changed files")
-		if collapse.Y >= more.Y-1.5 {
-			historySpacingNear(t, "file actions gap", collapse.X-more.X-more.W, 4)
-		} else {
-			title := historySpacingRect(t, tt, "Commit files")
-			historySpacingNear(t, "collapse beside file heading", collapse.Y+collapse.H/2, title.Y+title.H/2)
-		}
 		search := historySpacingRect(t, tt, "Find a file")
 		divider := historyPaneDividerBounds(t, tt)
 		if search.Y < more.Y+more.H+2-1.5 || search.W < (width-divider.X)*0.8 {
@@ -196,9 +244,7 @@ func TestProfessionalHistoryWithTreeWrapsTitleAndKeepsButtonsInside(t *testing.T
 			title.Y < message.Y+9 || title.Y+title.H > message.Y+message.H || edit.X+edit.W > message.X+message.W {
 			t.Fatalf("subject or edit control outside message box at %.0f: title=%+v edit=%+v box=%+v", width, title, edit, message)
 		}
-		for _, label := range []string{"Cherry-pick this commit", "Create a branch here", "Compare commit with HEAD",
-			"More commit actions", "Toggle diff layout", "Save diff", "Maximize panel", "Copy commit hash",
-			"Find a file", "More history detail actions", "Collapse changed files"} {
+		for _, label := range []string{"More commit actions", "Copy commit hash", "Find a file", "More history detail actions"} {
 			r := historySpacingRect(t, tt, label)
 			if r.X < divider.X+10 || r.X+r.W > width-10 {
 				t.Fatalf("%.0f: %q extends outside detail padding: %+v, divider=%+v", width, label, r, divider)

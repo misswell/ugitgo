@@ -27,7 +27,7 @@ func TestProfessionalLayoutReview(t *testing.T) {
 	t.Cleanup(func() { currentLanguage = before })
 	shoot := func(t *testing.T, tt *ui.Tester, name string) {
 		t.Helper()
-		for _, size := range [][2]int{{1040, 700}, {720, 480}, {820, 600}, {1280, 800}, {1440, 900}, {1864, 1050}} {
+		for _, size := range [][2]int{{1040, 700}, {720, 480}, {820, 600}, {1024, 660}, {1280, 800}, {1440, 900}, {1864, 1050}} {
 			tt.Resize(float32(size[0]), float32(size[1]))
 			redraw()
 			tt.Frame()
@@ -123,6 +123,10 @@ func TestProfessionalLayoutReview(t *testing.T) {
 				u.pump(t, tt, item.name, func() bool { return home.app.professionalHomeManagerOpen || s.activeTab().isUtility() })
 			}
 			shoot(t, tt, item.name)
+			if item.name == "clone" {
+				clickProfessionalButton(t, tt, tr("URL (Git)"))
+				shoot(t, tt, "clone-url")
+			}
 			if item.name == "schedule" {
 				if err := tt.Click(tr("New scheduled task")); err != nil {
 					t.Fatal(err)

@@ -1143,6 +1143,7 @@ func (a *app) professionalStatusTerminalButton() ui.Element {
 }
 
 func (a *app) professionalStatusLogButton() ui.Element {
+	window := ui.Current()
 	button := ui.ButtonBase().Label(tr("Command log")).Tooltip(tr("Every Git command and its output (Ctrl+L)")).
 		OnClick(handler(a.openCommandLog))
 	button.Style(s.Height(22), s.Padding(0, 6), s.Gap(5), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
@@ -1152,7 +1153,7 @@ func (a *app) professionalStatusLogButton() ui.Element {
 		}))
 	button.Children(func() {
 		ui.Icon(logIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
-		ui.Show(func() bool { return ui.Current().Size().Get().Width >= 900 }, func() {
+		ui.Show(func() bool { return window.Size().Get().Width > 1024 }, func() {
 			ui.Text(tr("Command log")).Style(s.FontSize(12), s.LineHeight(1.5), s.SingleLine(true), s.TextColor(s.Palette.Text))
 		})
 	})
@@ -1182,6 +1183,46 @@ func (a *app) professionalStatusThemeButton() ui.Element {
 	return button
 }
 
+// Compact status actions remain reachable without changing the user's saved
+// visibility settings. The resource panel is anchored to the persistent menu
+// strip, so choosing its item can close the menu without closing the panel.
+func (a *app) professionalCompactStatusMenu(m *ui.Menu) {
+	if snapshot := resourceUsage.Get(); snapshot != nil && a.statusActionVisible("resource-usage") {
+		m.Item(tr("CPU and memory usage") + ": " + resourceUsageText(*snapshot)).OnClick(handler(a.openMemoryDetails))
+		m.Separator()
+	}
+	if a.state == stateReady && !a.editorOnlyWorkspace() {
+		if a.statusActionVisible("activity") {
+			m.Item(tr("Activity & recovery")).OnClick(handler(a.openActivityRecovery))
+		}
+		if a.statusActionVisible("pull-requests") {
+			m.Item(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+		}
+	}
+	if a.statusActionVisible("keyboard-shortcuts") {
+		m.Item(tr("Keyboard shortcuts")).OnClick(handler(a.openKeybindings))
+	}
+	if a.statusActionVisible("docs") {
+		m.Item(tr("Documentation")).OnClick(handler(a.openDocs))
+	}
+	m.Separator()
+	m.Submenu(tr("Theme"), a.themeMenuItems)
+	m.Item(tr("Storage & cache")).OnClick(handler(func() { a.openSettingsSection(settingsPageCache) }))
+}
+
+func (a *app) professionalCompactStatusMore() {
+	button := ui.ButtonBase().Label(tr("More status actions")).Tooltip(tr("More status actions"))
+	button.Style(s.Width(22), s.Height(22), s.Padding(0), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(s.Transparent), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	button.PopoverMenuButton(safeEvent(a.professionalCompactStatusMenu))
+	keepStopArrows(button)
+	button.Children(func() { ui.Icon(moreIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
+	anchor := ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Width(1), s.Height(1)).PassThrough(true).TabStop(false)
+	ui.Popover(anchor, bind(&a.memoryDetails.open), func(panel ui.Element) {
+		panel.Children(a.memoryDetailsPanel)
+	})
+}
+
 // professionalStatusBar is the 23px status strip under the parity workspace:
 // connection and version on the left, the real workspace path and running
 // work in the middle, and the theme, storage, event log and account entries
@@ -1192,6 +1233,8 @@ func (a *app) professionalStatusBar() {
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Background(professionalStatusBackground(t)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Border))
 		})).Role(ui.RoleGroup).Label(tr("Status bar")).PopoverMenu(safeEvent(a.statusBarMenu))
+	window := ui.Current()
+	compact := func() bool { width := window.Size().Get().Width; return width > 0 && width <= 1024 }
 	bar.Children(func() {
 		ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(5)).Children(func() {
 			dot := s.Palette.TextMuted
@@ -1204,7 +1247,13 @@ func (a *app) professionalStatusBar() {
 					s.MaxWidth(func() float32 { return min(float32(200), ui.Current().Size().Get().Width/6) })).TooltipTruncated()
 			ui.Text(currentAppVersion()).Style(s.FontSize(12), s.LineHeight(1.5), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 		})
-		a.repositoryPathViewLimited(230)
+		ui.DynamicOn(compact, func(isCompact bool) {
+			if isCompact {
+				a.repositoryPathViewLimited(120)
+			} else {
+				a.repositoryPathViewLimited(230)
+			}
+		})
 		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Show(liveBool(a.working), func() {
 				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
@@ -1241,7 +1290,7 @@ func (a *app) professionalStatusBar() {
 					return a.state == stateReady && !a.editorOnlyWorkspace() && a.statusActionVisible(id)
 				}
 			}
-			a.resourceUsageView()
+			ui.Show(func() bool { return !compact() }, a.resourceUsageView)
 			shown(func() bool { return a.statusActionVisible("problems") && a.codeProblemsShown() }, a.codeProblemsButton)
 			shown(func() bool {
 				return a.statusActionVisible("language-servers") && a.workspaceTab == sectionCode && a.activeCodeDocument() != nil
@@ -1249,24 +1298,26 @@ func (a *app) professionalStatusBar() {
 			shown(a.codeLanguageModeShown, a.codeLanguageModeButton)
 			shown(func() bool { return a.state == stateReady && a.statusActionVisible("terminal") },
 				func() { a.professionalStatusTerminalButton() })
-			shown(repositoryAction("activity"), func() {
+			shown(func() bool { return !compact() && repositoryAction("activity")() }, func() {
 				a.professionalStatusIcon("Activity & recovery", "Review repository operations and safely restore supported actions",
 					softResetIcon, nil, a.openActivityRecovery)
 			})
-			shown(repositoryAction("pull-requests"), func() {
+			shown(func() bool { return !compact() && repositoryAction("pull-requests")() }, func() {
 				a.professionalStatusIcon("Git hosting settings", "Create, edit and load named Git hosting settings",
 					gitIcon, nil, a.openHostingAccess)
 			})
-			shown(action("keyboard-shortcuts"), func() {
+			shown(func() bool { return !compact() && action("keyboard-shortcuts")() }, func() {
 				a.professionalStatusIcon("Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon, nil, a.openKeybindings)
 			})
-			shown(action("docs"), func() {
+			shown(func() bool { return !compact() && action("docs")() }, func() {
 				a.professionalStatusIcon("Documentation", "Documentation: features and how to use them", compassIcon, nil, a.openDocs)
 			})
 			shown(repositoryAction("command-log"), func() { a.professionalStatusLogButton() })
-			a.professionalStatusThemeButton()
-			a.professionalStatusIcon("Storage & cache", "Open storage and cache settings", diskIcon, nil, func() {
-				a.openSettingsSection(settingsPageCache)
+			ui.Show(compact, a.professionalCompactStatusMore, func() {
+				a.professionalStatusThemeButton()
+				a.professionalStatusIcon("Storage & cache", "Open storage and cache settings", diskIcon, nil, func() {
+					a.openSettingsSection(settingsPageCache)
+				})
 			})
 		})
 	})

@@ -137,6 +137,8 @@ func TestProfessionalMacDirectoryRefreshKeepsPageAndRespectsTextFocus(t *testing
 	h, root := professionalWorkspaceTestAppWithDefaults(t, map[string]string{"a.txt": "a"}, true, 1024)
 	tree := &h.app.professionalWorkspace.tree
 	h.waitFor(t, "initial tree", func() bool { return len(tree.rows) == 2 })
+	clickProfessionalButton(t, h.tester, "Edit path")
+	h.refresh()
 	field, ok := h.tester.AccessByRole(ui.RoleTextField, "Path")
 	if !ok || field.Offscreen {
 		t.Fatal("path field missing")

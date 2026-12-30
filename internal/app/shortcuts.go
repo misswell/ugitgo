@@ -488,6 +488,9 @@ func (a *app) registerWorkspaceParityKeys(bind keyBinder) {
 	if a.textFocused() {
 		return
 	}
+	if a.workspaceTab == sectionCode && a.professionalWorkspace.active && a.professionalShellActive() {
+		a.bindParityShortcut(bind, 0, ui.KeyH, "workspace/file-history", "hh", tr("View File History"), a.workspaceHistoryKey)
+	}
 	cmd := cmdShortcutChord()
 	a.bindParityShortcut(bind, ui.Cmd, ui.Key1, "workspace/open-changes", cmd+"+1",
 		trf("Switch to %s", tr("Changes")), func() { a.openNavSection(sectionChanges) })

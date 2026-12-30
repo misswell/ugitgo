@@ -3,6 +3,13 @@ package i18n
 // Professional-layout additions introduced alongside the original Chinese
 // catalogs. Keep every supported language in the same order as Choices.
 var professionalCatalogCompletion = map[string][4]string{
+	"%d copied files":                              {"コピー %d", "복사 %d", "Copiados %d", "Copies %d"},
+	"%d renamed files":                             {"名前変更 %d", "이름 변경 %d", "Renombrados %d", "Renommages %d"},
+	"%d deleted files":                             {"削除 %d", "삭제 %d", "Eliminados %d", "Suppressions %d"},
+	"%d modified files":                            {"変更 %d", "수정 %d", "Modificados %d", "Modifications %d"},
+	"%d added files":                               {"追加 %d", "추가 %d", "Añadidos %d", "Ajouts %d"},
+	"Search with wildcards":                        {"ワイルドカードで検索", "와일드카드로 검색", "Buscar con comodines", "Rechercher avec des jokers"},
+	"Show added and deleted lines":                 {"追加・削除行数を表示", "추가 및 삭제 줄 수 표시", "Mostrar líneas añadidas y eliminadas", "Afficher les lignes ajoutées et supprimées"},
 	"Copy preview commit hash":                     {"プレビュー中のコミットハッシュをコピー", "미리 보기 커밋 해시 복사", "Copiar el hash del commit de vista previa", "Copier le hash du commit prévisualisé"},
 	"Select a branch to merge into %s":             {"%s にマージするブランチを選択", "%s에 병합할 브랜치 선택", "Seleccionar una rama para fusionarla en %s", "Sélectionner une branche à fusionner dans %s"},
 	"Merge selected branch into %s":                {"選択したブランチを %s にマージ", "선택한 브랜치를 %s에 병합", "Fusionar la rama seleccionada en %s", "Fusionner la branche sélectionnée dans %s"},

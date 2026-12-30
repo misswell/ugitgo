@@ -46,7 +46,7 @@ func TestProfessionalBranchSwitchCompactStableFilterLayout(t *testing.T) {
 	before := dialog()
 	row := parityBranchSwitchAccessible(t, h.tester, ui.RoleListItem, long).Bounds
 	merge := parityBranchSwitchAccessible(t, h.tester, ui.RoleButton, tr("Merge into current")).Bounds
-	if before.W != 360 || before.H != 360 || row.H != 30 || row.X+row.W > before.X+before.W-1 ||
+	if before.W != 352 || before.H <= 360 || row.H != 30 || row.X+row.W > before.X+before.W-1 ||
 		merge.Y < row.Y+row.H || merge.Y+merge.H > before.Y+before.H-10 {
 		t.Fatalf("switch=%+v last=%+v merge=%+v", before, row, merge)
 	}

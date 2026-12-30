@@ -41,36 +41,36 @@ func TestDiffWhitespaceButtonRendersOnce(t *testing.T) {
 func TestDiffWrapTogglesEveryDiff(t *testing.T) {
 	h := menuTestApp(t)
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
-	if !h.app.diffWrap || !h.app.settings.DiffWrap || !h.app.diffState.Wrap {
-		t.Fatal("long diff lines should wrap by default")
+	if h.app.diffWrap || h.app.settings.DiffWrap || h.app.diffState.Wrap {
+		t.Fatal("long diff lines should scroll horizontally by default")
 	}
 
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.diffWrap || h.app.settings.DiffWrap {
-		t.Fatalf("the icon did not turn wrapping off: app=%v stored=%v",
+	if !h.app.diffWrap || !h.app.settings.DiffWrap {
+		t.Fatalf("the icon did not turn wrapping on: app=%v stored=%v",
 			h.app.diffWrap, h.app.settings.DiffWrap)
 	}
-	if h.app.diffState.Wrap {
-		t.Fatal("the diff on screen still wraps")
+	if !h.app.diffState.Wrap {
+		t.Fatal("the diff on screen did not wrap")
 	}
 	state, err := buildDiffState(h.app.diffLayout(), h.app.diffWrap,
 		repository.File{Path: "later.go"}, repository.Diff{NewText: "package later\n"}, h.app.diffOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Wrap {
-		t.Fatal("a diff read after the toggle still wraps")
+	if !state.Wrap {
+		t.Fatal("a diff read after the toggle did not wrap")
 	}
 
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if !h.app.diffWrap || !h.app.settings.DiffWrap || !h.app.diffState.Wrap {
-		t.Fatalf("the second click did not turn wrapping on: app=%v stored=%v state=%v",
+	if h.app.diffWrap || h.app.settings.DiffWrap || h.app.diffState.Wrap {
+		t.Fatalf("the second click did not turn wrapping off: app=%v stored=%v state=%v",
 			h.app.diffWrap, h.app.settings.DiffWrap, h.app.diffState.Wrap)
 	}
 }
@@ -80,6 +80,8 @@ func TestDiffWrapTogglesEveryDiff(t *testing.T) {
 // is too late for the editor options already captured by the current frame.
 func TestDiffWrapClickImmediatelyRebuildsAnAlreadyDrawnDiff(t *testing.T) {
 	a := newApp(fakeOpener{})
+	a.diffWrap = true
+	a.settings.DiffWrap = true
 	state, err := buildDiffState(editor.DiffUnified, true,
 		repository.File{Path: "long.go"},
 		repository.Diff{NewText: strings.Repeat("a very long line ", 30) + "\n"},
@@ -471,6 +473,8 @@ func TestMaximizePanelFollowsPanesFoldedByHand(t *testing.T) {
 func TestChangedFilesOfAHugeCommitShowNoZeroCounts(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
+	h.clickAndSettle(t, "More history detail actions")
+	h.chooseMenuItem(t, "Show added and deleted lines")
 	h.refresh()
 	if !h.tester.HasText("+0") && !h.tester.HasText("+1") && !h.tester.HasText("+2") {
 		t.Log("the fixture has no counted lines to compare with")

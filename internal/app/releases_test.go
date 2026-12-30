@@ -46,8 +46,8 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	if config.Identifier != "dev.misswell.ugitgo" {
 		t.Errorf("bundle identifier = %q, want dev.misswell.ugitgo", config.Identifier)
 	}
-	if config.Version != "0.1.17" {
-		t.Errorf("version = %q, want 0.1.17", config.Version)
+	if config.Version != "0.1.18" {
+		t.Errorf("version = %q, want 0.1.18", config.Version)
 	}
 	key, err := base64.StdEncoding.DecodeString(config.Updates.PublicKey)
 	if err != nil || len(key) != ed25519.PublicKeySize || config.Updates.GitHub != "misswell/ugitgo" ||
@@ -159,6 +159,20 @@ func TestReleaseWorkflowRequiresVerifiedTagAndSignedAssets(t *testing.T) {
 		t.Error("only the publish job may write releases")
 	}
 
+	publish, err := os.ReadFile("../../scripts/release/publish.mjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{
+		"draft: true, prerelease: false",
+		"draft: false, prerelease: false, make_latest: 'true'",
+		"assert.equal(published.prerelease, false)",
+	} {
+		if !strings.Contains(string(publish), required) {
+			t.Errorf("stable release script lacks %q", required)
+		}
+	}
+
 	verify, err := os.ReadFile("../../.github/workflows/verify.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +206,7 @@ func TestCurrentAppVersionIsNeverEmpty(t *testing.T) {
 	if appVersionFallback == "" {
 		t.Fatal("the fallback version is empty")
 	}
-	if appVersionFallback != "0.1.17" {
-		t.Fatalf("fallback version = %q, want 0.1.17", appVersionFallback)
+	if appVersionFallback != "0.1.18" {
+		t.Fatalf("fallback version = %q, want 0.1.18", appVersionFallback)
 	}
 }

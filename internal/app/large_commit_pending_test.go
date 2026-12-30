@@ -99,6 +99,10 @@ func TestOpeningFilesOfAHugeCommitCountsTheirLinesAndKeepsATotal(t *testing.T) {
 	if !h.tester.HasText("+4") || !h.tester.HasText("−3") {
 		t.Fatalf("the running total is not shown beside the badge: %q", h.texts())
 	}
+	// Feed the fixture patches before settling the menu. Otherwise the
+	// background preview can count an empty fixture patch for the first row.
+	h.clickAndSettle(t, "More history detail actions")
+	h.chooseMenuItem(t, "Show added and deleted lines")
 	if _, found := h.tester.AccessNamed("Diff statistics for " + first.Path + ": 3 additions, 1 deletions"); !found {
 		t.Fatalf("the opened file's row does not show its lines: %q", h.texts())
 	}

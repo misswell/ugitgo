@@ -41,6 +41,10 @@ func TestProfessionalHistoryAncestorBranchesRejectLateResult(t *testing.T) {
 	}}
 	a.settings.CommitInfoCollapsed = false
 	h.openSection(t, sectionHistory)
+	h.waitFor(t, "expand branches", func() bool { return h.tester.HasText("Show branches") })
+	if err := h.tester.Click("Show branches"); err != nil {
+		t.Fatal(err)
+	}
 	h.waitFor(t, "HEAD lookup", func() bool { return started })
 	if err := h.tester.Click("Initial commit"); err != nil {
 		t.Fatal(err)
@@ -55,8 +59,12 @@ func TestProfessionalHistoryAncestorBranchesRejectLateResult(t *testing.T) {
 	if !h.hasExact(label) || h.tester.HasText("obsolete") {
 		t.Fatalf("late branch lookup replaced ancestor labels: %q", h.texts())
 	}
-	if err := h.tester.Click("Show branches"); err != nil {
+	if err := h.tester.Click("More history detail actions"); err != nil {
 		t.Fatal(err)
+	}
+	h.refresh()
+	if !clickDrawnItem(h.tester, "Show branches") {
+		t.Fatal("missing branch toggle in file menu")
 	}
 	h.refresh()
 	if h.hasExact(label) {

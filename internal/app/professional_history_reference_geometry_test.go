@@ -191,8 +191,8 @@ func TestProfessionalHistoryAuthorDateGeometry(t *testing.T) {
 	if !ok || commit.UnixTimestamp == 0 {
 		t.Fatal("missing history fixture timestamp")
 	}
-	who := historySpacingRect(t, tt, authorIdentity(commit))
-	date := historySpacingRect(t, tt, time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04"))
+	who := historySpacingRect(t, tt, "Show details for "+authorIdentity(commit))
+	date := historySpacingRect(t, tt, time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04:05"))
 	historySpacingNear(t, "date left edge", date.X, who.X)
 	historySpacingNear(t, "date below author", date.Y, who.Y+who.H)
 }

@@ -57,9 +57,9 @@ func TestProfessionalWorkspaceLongBreadcrumbAndPreviewActions(t *testing.T) {
 		h.refresh()
 		root := professionalButtonBounds(t, h.tester, "repo")
 		last := professionalButtonBounds(t, h.tester, leaf)
-		field := parityBranchSwitchAccessible(t, h.tester, ui.RoleTextField, tr("Path")).Bounds
-		if root.W < 32 || last.W < 32 || root.X+root.W >= last.X || last.X+last.W > field.X || field.W < 70 {
-			t.Fatalf("width %v: root=%+v last=%+v field=%+v", width, root, last, field)
+		edit := professionalButtonBounds(t, h.tester, tr("Edit path"))
+		if root.W < 32 || last.W < 32 || root.X+root.W >= last.X || last.X+last.W > edit.X {
+			t.Fatalf("width %v: root=%+v last=%+v edit=%+v", width, root, last, edit)
 		}
 		for _, label := range []string{"Editor", "Grid view", "List view"} {
 			if !testControlFullyVisible(h.tester, tr(label)) {
@@ -89,8 +89,8 @@ func TestProfessionalWorkspaceStatusFitsListAndClearsGridChip(t *testing.T) {
 	h.app.snapshotSeq++
 	h.refresh()
 	header := professionalButtonBounds(t, h.tester, tr("Status"))
-	value := parityBranchSwitchAccessible(t, h.tester, ui.RoleText, tr("Untracked")).Bounds
-	if header.W < 84 || value.X < header.X || value.X+value.W > header.X+header.W+0.5 {
+	value, ok := h.tester.Find(tr("Untracked"))
+	if !ok || header.W != 32 || value.W != 8 || value.X < header.X || value.X+value.W > header.X+header.W+0.5 {
 		t.Fatalf("status escaped its column: header=%+v value=%+v", header, value)
 	}
 	clickProfessionalButton(t, h.tester, tr("Grid view"))

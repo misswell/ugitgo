@@ -1665,10 +1665,10 @@ func relTime(unix int64) string {
 		return tr("just now")
 	case age < 3600:
 		return humanizeCount(age/60, "min")
-	case age < 86400:
+	case age < 22*3600:
 		return humanizeCount(age/3600, "h")
 	case age < 7*86400:
-		return humanizeCount(age/86400, "d")
+		return humanizeCount((age+43200)/86400, "d")
 	case age < 30*86400:
 		return humanizeCount(age/(7*86400), "w")
 	case age < 365*86400:

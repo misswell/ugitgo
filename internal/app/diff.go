@@ -110,8 +110,9 @@ var diffConnectors atomic.Bool
 // carry the notes.
 var diffMovedLines atomic.Bool
 
-// The bands show by default, until the settings say otherwise.
-func init() { diffConnectors.Store(true) }
+// New profiles start without bands so the old and new sides retain their
+// deletion and addition colors. Existing profiles restore their preference.
+func init() { diffConnectors.Store(false) }
 
 // toggleDiffConnectors turns the connecting bands between the sides of a
 // side-by-side diff on or off, and the diffs read from now on stay with it.

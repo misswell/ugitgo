@@ -121,10 +121,14 @@ func (a *app) startProfessionalCloneManager(home *professionalHomeState) {
 	a.closeClonePicker()
 	a.clonePicker.source = ""
 	enabled := a.professionalGitHubEnabled()
-	if enabled {
+	switch {
+	case enabled:
 		home.cloneTab.Set(professionalCloneGitHub)
-	} else {
+	case a.cloneURL != "" || a.cloneDestinationManual:
 		home.cloneTab.Set(professionalCloneGit)
+	default:
+		// The first page offers hosts without querying any of them.
+		home.cloneTab.Set(professionalCloneHosted)
 	}
 	a.updateProfessionalCloneDestination()
 	if a.pathUserData == "" {
@@ -150,6 +154,9 @@ func (a *app) startProfessionalCloneManager(home *professionalHomeState) {
 			if prefs.Parent != "" && a.cloneParent == parent && !a.cloneDestinationManual {
 				a.cloneParent = prefs.Parent
 				a.updateProfessionalCloneDestination()
+			}
+			if !enabled && sequence == home.clonePrefsSeq && prefs.Parent != "" {
+				home.cloneTab.Set(professionalCloneGit)
 			}
 			if !enabled || sequence != home.clonePrefsSeq {
 				redraw()

@@ -19,11 +19,11 @@ func TestCommitTooltipFollowsRapidHoverBetweenActions(t *testing.T) {
 	if !h.tester.HasText("Copy the full commit hash") {
 		t.Fatal("the Copy commit hash tooltip did not appear")
 	}
-	if err := h.tester.Hover("Toggle moved-line notes"); err != nil {
+	if err := h.tester.Hover("Edit commit message"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Advance(time.Second)
-	if h.tester.HasText("Copy the full commit hash") || !h.tester.HasText("Mark lines that moved within the file (if any)") {
+	if h.tester.HasText("Copy the full commit hash") || !h.tester.HasText("Edit this commit message") {
 		t.Fatalf("rapid hover left the wrong Commit tooltip: %q", h.tester.Texts())
 	}
 }
@@ -80,15 +80,15 @@ func TestCommitActionsRestartHoverDelay(t *testing.T) {
 	if !h.tester.HasText("Copy the full commit hash") {
 		t.Fatal("the Copy commit hash tooltip did not appear")
 	}
-	if err := h.tester.Hover("Toggle moved-line notes"); err != nil {
+	if err := h.tester.Hover("Edit commit message"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Advance(300 * time.Millisecond)
-	if h.tester.HasText("Mark lines that moved within the file (if any)") {
+	if h.tester.HasText("Edit this commit message") {
 		t.Fatal("a new action inherited the previous hover delay")
 	}
 	h.tester.Advance(300 * time.Millisecond)
-	if !h.tester.HasText("Mark lines that moved within the file (if any)") {
+	if !h.tester.HasText("Edit this commit message") {
 		t.Fatal("the new action did not show its tooltip after its own delay")
 	}
 }

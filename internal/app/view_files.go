@@ -677,12 +677,16 @@ func (a *app) confirmDiscardAllChanges() {
 // fileRowMenu gives a working-tree row the actions its file supports, as a
 // right-click menu. Actions run on the clicked row, whether or not it is
 // selected, and every file offers both of its paths to copy.
-func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
+func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices, leadingDiscard ...bool) {
 	if index < 0 || index >= len(a.changeRows) || !a.changeRows[index].isFile() {
 		return
 	}
 	change := a.changeRows[index]
 	file := change.file
+	leading := len(leadingDiscard) > 0 && leadingDiscard[0] && a.canMutateGitWorkspace()
+	if leading {
+		a.professionalChangeDiscardMenuItem(m, file)
+	}
 	if a.canMutateGitWorkspace() && !a.jjMode() {
 		pending := change.staged
 		if a.professionalPendingIndependent() && a.professionalPendingContains(file.Path) {
@@ -719,7 +723,11 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 				OnClick(handler(func() { a.beginWorkingTreeCourier(file, nil, trf("File · %s", file.Path)) }))
 			m.Separator()
 		}
-		a.workingTreeFileMenu(m, file, !change.staged, change.staged, func() { a.confirmDiscardFile(file) })
+		var discard func()
+		if !leading {
+			discard = func() { a.confirmDiscardFile(file) }
+		}
+		a.workingTreeFileMenu(m, file, !change.staged, change.staged, discard)
 		if _, able := a.session.(changesPatchSession); able && a.canMutateGitWorkspace() {
 			m.Item(tr("Download as patch")).Disabled(a.actionBusy).
 				OnClick(handler(func() { a.downloadFileChanges(file, change.staged) }))
@@ -1236,8 +1244,10 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 		menu.Separator()
 	}
 	menu.Item(tr("Stash selected file")).Disabled(a.actionBusy).OnClick(handler(func() { a.openSelectedFileStash(file) }))
-	menu.Item(tr("Discard changes")).Shortcut(a.menuKey("Changes", 0, ui.KeyD)).Disabled(a.actionBusy).
-		OnClick(handler(discard))
+	if discard != nil {
+		menu.Item(tr("Discard changes")).Shortcut(a.menuKey("Changes", 0, ui.KeyD)).Disabled(a.actionBusy).
+			OnClick(handler(discard))
+	}
 }
 
 // conflictPane resolves a conflicted file in place. The toolbar keeps one hunk

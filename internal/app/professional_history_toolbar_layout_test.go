@@ -8,7 +8,7 @@ func TestProfessionalHistoryDetailToolbarSharesOneRow(t *testing.T) {
 	h.waitFor(t, "history files", func() bool { return len(h.app.commitFiles) == 2 && !h.app.commitFilesLoading })
 	h.refresh()
 	var firstY float32
-	for i, label := range []string{"History file type", "Show branches", "Show file sizes", "Show files as tree", "Find a file", "More history detail actions"} {
+	for i, label := range []string{"Show files as a flat list", "Show files as tree", "Find a file", "More history detail actions"} {
 		item, ok := h.tester.AccessNamed(label)
 		if !ok || item.Offscreen || item.Bounds.W <= 0 {
 			t.Fatalf("missing toolbar control %q: %q", label, h.texts())
@@ -19,6 +19,13 @@ func TestProfessionalHistoryDetailToolbarSharesOneRow(t *testing.T) {
 		} else if center < firstY-3 || center > firstY+3 {
 			t.Fatalf("%q is on a different toolbar row", label)
 		}
+	}
+	branch := historySpacingRect(t, h.tester, "Show branches")
+	size := historySpacingRect(t, h.tester, "Show file sizes")
+	historySpacingNear(t, "summary actions baseline", branch.Y, size.Y)
+	historySpacingNear(t, "summary actions gap", size.X-branch.X-branch.W, 10)
+	if branch.Y+branch.H >= firstY {
+		t.Fatal("summary actions should be above the file controls")
 	}
 	edit, ok := h.tester.AccessNamed("Edit commit message")
 	if !ok || edit.Bounds.W <= 0 || edit.Bounds.W > 48 {

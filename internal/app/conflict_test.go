@@ -1158,16 +1158,8 @@ func TestWrappingThePaneWrapsTheConflictMarkers(t *testing.T) {
 		return !h.app.diffLoading && h.app.conflictView != nil
 	})
 	h.refresh()
-	// Wrapping is on by default.
-	if !h.app.conflictView.SoftWrap {
-		t.Fatal("the markers do not wrap by default")
-	}
-	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
-		t.Fatalf("unwrap the pane: %v", err)
-	}
-	h.refresh()
 	if h.app.conflictView.SoftWrap {
-		t.Fatal("the toggle left the markers wrapped")
+		t.Fatal("the markers should scroll horizontally with a new profile")
 	}
 	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
 		t.Fatalf("wrap the pane: %v", err)
@@ -1175,6 +1167,13 @@ func TestWrappingThePaneWrapsTheConflictMarkers(t *testing.T) {
 	h.refresh()
 	if !h.app.conflictView.SoftWrap {
 		t.Fatal("the toggle left the markers unwrapped")
+	}
+	if err := h.tester.Click("Toggle diff line wrapping"); err != nil {
+		t.Fatalf("unwrap the pane: %v", err)
+	}
+	h.refresh()
+	if h.app.conflictView.SoftWrap {
+		t.Fatal("the toggle left the markers wrapped")
 	}
 }
 

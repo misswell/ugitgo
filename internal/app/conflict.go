@@ -51,7 +51,8 @@ const (
 // conflicts still in it, the one the toolbar acts on, and the contents the
 // picks before it replaced, so a pick can be undone.
 type conflictState struct {
-	path string
+	child compareWindow
+	path  string
 	// originalLines is the conflict as it was first opened, before any hunk
 	// picks or manual Result edits. It stays immutable for this state's life.
 	originalLines []string

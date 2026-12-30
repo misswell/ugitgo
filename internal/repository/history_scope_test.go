@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -74,5 +76,46 @@ func TestHistoryReadsExcludeInternalSnapshotRefs(t *testing.T) {
 	}
 	if len(authors) != 1 || authors[0] != "Human Author" {
 		t.Fatalf("Authors included internal snapshot authors: %#v", authors)
+	}
+}
+
+func TestAllBranchHistoryHidesOnlyStashExclusiveCommits(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	runGit(t, dir, "config", "user.name", "Demo")
+	runGit(t, dir, "config", "user.email", "demo@example.invalid")
+	runGit(t, dir, "commit", "--allow-empty", "-m", "ordinary work")
+	head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("untracked"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "stash", "push", "-u", "-m", "UI review")
+	tip := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "refs/stash"))
+	ctx := context.Background()
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(ctx, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, skip := range []int{0, 1} {
+		page, err := session.RecentCommits(ctx, 1, skip)
+		if err != nil || len(page) != 1-skip || skip == 0 && page[0].Hash != head {
+			t.Fatalf("recent page %d: %#v, %v", skip, page, err)
+		}
+	}
+	for _, query := range []string{"UI review", tip, "untracked files on main", "index on main"} {
+		matches, err := session.SearchCommits(ctx, CommitFilter{Query: query, Limit: 10})
+		if err != nil || len(matches) != 0 {
+			t.Fatalf("search %q: %#v, %v", query, matches, err)
+		}
+	}
+	for _, internal := range []bool{true, false} {
+		if !internal {
+			runGit(t, dir, "branch", "saved-work", tip)
+		}
+		matches, err := session.SearchCommits(ctx, CommitFilter{Query: tip, Limit: 10, IncludeInternalRefs: internal})
+		if err != nil || len(matches) != 1 || matches[0].Hash != tip {
+			t.Fatalf("visible stash tip (internal=%v): %#v, %v", internal, matches, err)
+		}
 	}
 }

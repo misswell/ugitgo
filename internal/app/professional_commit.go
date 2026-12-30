@@ -208,30 +208,33 @@ func (a *app) professionalCommitBoxLayout(compact func() bool) {
 		})
 		ui.Row().Label(tr("Last commit")).Style(s.Width(s.Fill), s.Height(lastHeight), s.Margin(professionalCommitLastGap, 0, 0, 0),
 			s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(0, 10), s.When(compact, s.Margin(0, 0, 0, 0), s.Padding(0, 8), s.Gap(4))).Children(func() {
-			ui.Text(live(func() string {
-				commit, ok := a.professionalHeadCommit()
-				if !ok {
-					return ""
-				}
-				return relTime(commit.UnixTimestamp)
-			})).Style(s.NoShrink(true), s.SingleLine(true), s.TextColor(s.Palette.TextMuted), smallText(1))
-			ui.Text(live(func() string {
-				commit, ok := a.professionalHeadCommit()
-				if !ok {
-					return tr("No commits yet")
-				}
-				return commit.Subject
-			})).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(live(func() string {
-				if commit, ok := a.professionalHeadCommit(); ok {
+			ui.Row().Style(s.MinWidth(0), s.Basis(0), s.Grow(1), s.Align(s.Center), s.Gap(6),
+				s.When(func() bool { return !compact() }, s.Direction(s.Vertical), s.Align(s.Start), s.Justify(s.Center), s.Gap(1))).Children(func() {
+				ui.Text(live(func() string {
+					commit, ok := a.professionalHeadCommit()
+					if !ok {
+						return ""
+					}
+					return relTime(commit.UnixTimestamp)
+				})).Style(s.NoShrink(true), s.SingleLine(true), s.TextColor(s.Palette.TextMuted), smallText(1))
+				ui.Text(live(func() string {
+					commit, ok := a.professionalHeadCommit()
+					if !ok {
+						return tr("No commits yet")
+					}
 					return commit.Subject
-				}
-				return tr("No commits yet")
-			}))
+				})).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.When(func() bool { return !compact() }, s.Width(s.Fill))).Tooltip(live(func() string {
+					if commit, ok := a.professionalHeadCommit(); ok {
+						return commit.Subject
+					}
+					return tr("No commits yet")
+				}))
+			})
 			ui.Show(live(func() bool {
 				_, ok := a.professionalUndoableCommit()
 				return ok
 			}), func() {
-				compactTextButton(navButton(tr("Undo"))).
+				compactTextButton(navButton(tr("Undo"))).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Danger)).
 					Tooltip(tr("Undo latest commit and keep changes staged")).
 					Disabled(busy).
 					OnClick(handler(func() {

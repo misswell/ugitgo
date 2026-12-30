@@ -77,7 +77,7 @@ func TestShowWholeFileOnTheChangesPage(t *testing.T) {
 
 	// Read the second change, then ask for the whole file.
 	a.diffState.GoToHunk(1)
-	if err := tt.Click("Show whole file"); err != nil {
+	if err := tt.Click("File view"); err != nil {
 		t.Fatal(err)
 	}
 	settle("the whole file", func() bool { return loaded() && strings.Contains(a.diffPatch, middle) })
@@ -107,7 +107,7 @@ func TestShowWholeFileOnTheChangesPage(t *testing.T) {
 		f.Close()
 	}
 
-	if err := tt.Click("Show whole file"); err != nil {
+	if err := tt.Click("Diff view"); err != nil {
 		t.Fatal(err)
 	}
 	settle("the usual diff", func() bool { return loaded() && !strings.Contains(a.diffPatch, middle) })
@@ -210,13 +210,26 @@ func TestShowWholeFileOnEveryDiffPage(t *testing.T) {
 		if strings.Contains(page.patch(), middle) {
 			t.Fatalf("%s: the usual diff already has the whole file", page.name)
 		}
-		if err := tt.Click("Show whole file"); err != nil {
-			t.Fatalf("%s: %v: %q", page.name, err, tt.Texts())
+		show, hide := "Show whole file", "Show whole file"
+		if page.tab == sectionChanges {
+			show, hide = "File view", "Diff view"
 		}
+		toggle := func(label string) {
+			t.Helper()
+			if page.tab == sectionHistory {
+				clickProfessionalButton(t, tt, "More commit actions")
+				if !clickDrawnItem(tt, "Diff view") || !clickDrawnItem(tt, label) {
+					t.Fatalf("History diff menu missing %q", label)
+				}
+				return
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatalf("%s: %v", page.name, err)
+			}
+		}
+		toggle(show)
 		settle(page.name+"'s whole file", func() bool { return strings.Contains(page.patch(), middle) })
-		if err := tt.Click("Show whole file"); err != nil {
-			t.Fatalf("%s: %v", page.name, err)
-		}
+		toggle(hide)
 		settle(page.name+"'s usual diff", func() bool {
 			return page.patch() != "" && !strings.Contains(page.patch(), middle)
 		})

@@ -124,15 +124,15 @@ func TestProfessionalHistoryRefreshesRefsWithoutChangingCommit(t *testing.T) {
 		Refs: []repository.CommitRef{{Name: "main", Head: true, Kind: repository.CommitRefBranch}},
 		Tags: []string{"v2"},
 	})
-	branch, tag := "Branches: HEAD · main", "Tags: v2"
-	if !h.hasExact(branch) || !h.hasExact(tag) {
+	branch, tag := "Branches: HEAD · main", "v2"
+	if !h.hasExact("HEAD") || !h.hasExact("main") || !h.hasExact(tag) || h.hasExact(branch) {
 		t.Fatalf("missing refreshed refs: %q", h.texts())
 	}
 	if err := h.tester.Click("Show branches"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.hasExact(branch) || !h.hasExact(tag) {
+	if !h.hasExact(branch) || !h.hasExact(tag) {
 		t.Fatalf("branch switch should leave tags visible: %q", h.texts())
 	}
 	publish(nil)

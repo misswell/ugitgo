@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestProfessionalClonePlatformFreshURLAndHostedAdd(t *testing.T) {
+func TestProfessionalClonePlatformFreshHostedAndExplicitAdd(t *testing.T) {
 	host := &fakeHost{err: errors.New("gh: not signed in")}
 	host.use(t)
 	h := cloneTestApp(t, fakeOpener{})
@@ -38,11 +38,15 @@ func TestProfessionalClonePlatformFreshURLAndHostedAdd(t *testing.T) {
 	if _, shown := h.tester.AccessByRole(ui.RoleButton, "github.com"); shown {
 		t.Fatal("the unconfigured GitHub platform was offered as an enabled source")
 	}
-	if _, ok := h.tester.Find("Remote repository URL"); !ok {
-		t.Fatal("fresh installation did not start on the Git URL form")
+	if _, ok := h.tester.Find("Add GitHub platform"); !ok {
+		t.Fatal("fresh installation did not start on the offline hosted platform chooser")
 	}
 	for _, label := range []string{"URL (Git)", "URL (SVN)", "Hosted services"} {
 		professionalButtonBounds(t, h.tester, label)
+	}
+	click("URL (Git)")
+	if _, ok := h.tester.Find("Remote repository URL"); !ok {
+		t.Fatal("URL clone unavailable")
 	}
 	click("Hosted services")
 	host.mu.Lock()

@@ -69,6 +69,22 @@ func (a *app) professionalFileDetailsViewWithConflicts() {
 // professionalConflictPane keeps every conflict capability in one place while
 // letting the professional toolbar show the three Git stages directly.
 func (a *app) professionalConflictPane() {
+	ui.DynamicOn(live(func() *conflictState {
+		if !compareUsesNativeWindow(a) || a.conflictView == nil {
+			return nil
+		}
+		return a.conflictState
+	}), func(state *conflictState) {
+		if state == nil {
+			return
+		}
+		ui.OnCleanup(func() {
+			if state.child != nil {
+				state.child.Close()
+			}
+		})
+		compactTextButton(navButton(tr("Three-way merge"))).Disabled(live(func() bool { return a.actionBusy || state.remoteSave.running || a.conflictView == nil })).OnClick(handler(a.openConflictWindow))
+	})
 	window := ui.Current()
 	type content struct {
 		loading, resolver, whole, compare, guided bool

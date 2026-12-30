@@ -23,3 +23,18 @@ func TestRelativeTimesSayFuture(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativeTimeRoundsNearDayBoundary(t *testing.T) {
+	before := timeNow
+	timeNow = func() int64 { return 1_800_000_000 }
+	t.Cleanup(func() { timeNow = before })
+	for _, item := range []struct {
+		hours       int64
+		short, long string
+	}{{21, "21h ago", "21 hours ago"}, {22, "1d ago", "1 day ago"}, {64, "3d ago", "3 days ago"}} {
+		at := timeNow() - item.hours*3600
+		if short, long := relTime(at), relativeTime(time.Unix(at, 0)); short != item.short || long != item.long {
+			t.Errorf("%d hours: %q %q", item.hours, short, long)
+		}
+	}
+}

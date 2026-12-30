@@ -2,6 +2,7 @@ package repository
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,14 +44,29 @@ func newGitCommand(
 
 const internalHistoryRefExclusion = "--exclude=refs/lazygitgo/*"
 
-// loaderRefExclusion keeps this app's refs and jj's keep refs out of lazygit's
-// loader, which takes a single argument: one pattern for both namespaces.
-const loaderRefExclusion = "--exclude=refs/[jl][ja]*"
+// Only exclude the ref, never subtract its history. A stash's parent (or
+// even its tip) can also be reachable from a user's branch or tag.
+const stashRefExclusion = "--exclude=refs/stash"
 
-// allUserHistoryArgs includes every ordinary ref except this app's private
-// recovery snapshots. Keep plain History, search, hash reachability and author
-// discovery on the same scope so none can expose or repeatedly walk snapshots.
-var allUserHistoryArgs = []string{internalHistoryRefExclusion, "--exclude=refs/jj/*", "--all"}
+var allUserHistoryArgs = []string{stashRefExclusion, internalHistoryRefExclusion, "--exclude=refs/jj/*", "--all"}
+
+// Lazygit's commit loader accepts a single RefName before its optional
+// ordering and --all. Expand that one argument at the shared local/SSH
+// runner boundary, before Git applies its limit. Search and author reads
+// already use the complete list and are left alone.
+func scopeLoaderHistory(cmd *oscommands.CmdObj) {
+	args := cmd.Args()
+	if len(args) < 4 || args[1] != "log" || args[2] != stashRefExclusion {
+		return
+	}
+	i := 3
+	if args[i] == "--topo-order" || args[i] == "--date-order" || args[i] == "--author-date-order" {
+		i++
+	}
+	if i < len(args) && args[i] == "--all" {
+		cmd.GetCmd().Args = slices.Insert(args, 3, allUserHistoryArgs[1:len(allUserHistoryArgs)-1]...)
+	}
+}
 
 // newDateOrderCommitLoader copies the loader with a configuration that keeps
 // Git's default order. Git must walk a whole history to put parents after their
@@ -99,7 +115,7 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 		IncludeRebaseCommits: s.sshClient == nil,
 		// Internal recovery objects are reachable from refs, but are not user
 		// history. Git's exclusion applies together with --all below.
-		RefName:      loaderRefExclusion,
+		RefName:      stashRefExclusion,
 		All:          true,
 		MainBranches: s.commitMainBranches,
 		HashPool:     &utils.StringPool{},

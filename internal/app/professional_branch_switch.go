@@ -10,16 +10,17 @@ import (
 )
 
 type professionalBranchSwitchState struct {
-	open              bool
-	query             string
-	status            string
-	showOptions       bool
-	selected          string
-	search            ui.Element
-	scroll            *ui.ScrollState
-	restore           focusRestoreTarget
-	doubleClickSwitch bool
-	drawerHistory     *professionalBranchHistoryRead
+	open                    bool
+	query                   string
+	status                  string
+	remote                  string
+	panelWidth, panelHeight float32
+	selected                string
+	search                  ui.Element
+	scroll                  *ui.ScrollState
+	restore                 focusRestoreTarget
+	doubleClickSwitch       bool
+	drawerHistory           *professionalBranchHistoryRead
 }
 
 type professionalBranchSwitchItem struct {
@@ -51,7 +52,8 @@ func (a *app) professionalBranchSwitchItems() []professionalBranchSwitchItem {
 		if branch.Name == "" || branch.DetachedHead {
 			continue
 		}
-		if (query != "" && !professionalBranchSwitchMatches(branch, query)) || (filter.active() && !filter.matchesLocal(branch, a.branchTips)) {
+		if (query != "" && !professionalBranchSwitchMatches(branch, query)) || (filter.active() && !filter.matchesLocal(branch, a.branchTips)) ||
+			(a.professionalBranchSwitch.remote != "" && branch.UpstreamRemote != a.professionalBranchSwitch.remote) {
 			continue
 		}
 		item := professionalBranchSwitchItem{
@@ -143,7 +145,14 @@ func (a *app) openProfessionalBranchSwitch() {
 		return
 	}
 	a.cancelProfessionalBranchHistory()
-	preference := a.professionalBranchSwitch.doubleClickSwitch
+	preference := a.settings.BranchSwitchDoubleClick
+	width, height := a.professionalBranchSwitch.panelWidth, a.professionalBranchSwitch.panelHeight
+	if width <= 0 {
+		width = a.settings.BranchSwitchWidth
+	}
+	if height <= 0 {
+		height = a.settings.BranchSwitchHeight
+	}
 	pane := ""
 	if a.keyWindow != nil {
 		pane = a.focusedKeyboardPane()
@@ -154,6 +163,7 @@ func (a *app) openProfessionalBranchSwitch() {
 		open:              true,
 		restore:           focusRestoreTarget{app: a, pane: pane},
 		doubleClickSwitch: preference,
+		panelWidth:        width, panelHeight: height,
 	}
 	a.ensureProfessionalBranchSwitchSelection(true)
 	a.requestBranchTips(false)
@@ -289,27 +299,39 @@ const (
 	branchSwitchOffset    = 8
 )
 
-// Leave the same 5 DIP clearance above the status bar throughout a resize.
-// The compact toolbar has a shorter anchor and uses the smaller picker.
+// Compact windows leave additional space above the status bar. A manually
+// resized panel is still limited to the available height.
 func (a *app) professionalBranchPanelSize() s.Attr {
+	trackUI()
 	size := ui.Current().Size().Get()
 	// Both buttons are centered in the toolbar above its 1 DIP bottom rule.
 	header, button, width := professionalHeaderHeight, professionalNavButtonHeight, float32(666)
-	if size.Width < professionalHeaderWideMinWidth {
-		header, button, width = 41, 28, 360
+	compact := size.Width < professionalHeaderWideMinWidth
+	if compact {
+		header, button, width = 41, 28, 352
 	}
 	top := (header-1+button)/2 + branchSwitchOffset
 	if a.openUtilityTab != nil {
 		top += titleBarHeight
 	}
 	height := size.Height - top - professionalStatusBarHeight - 5
-	if size.Width < professionalHeaderWideMinWidth {
-		height = min(height, 360)
+	if compact {
+		// One DIP belongs to the compact header rule; include it in the
+		// requested 17 DIP of additional bottom clearance.
+		height -= 16
+	}
+	state := &a.professionalBranchSwitch
+	if state.panelWidth > 0 {
+		width = min(state.panelWidth, size.Width*0.94)
+	}
+	if state.panelHeight > 0 {
+		height = min(height, state.panelHeight)
 	}
 	return s.Of(s.Width(width), s.Height(max(180, height)))
 }
 
 func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
+	window := ui.Current()
 	panel.OverlayShortcut(0, ui.KeyUp, handler(func() { a.moveProfessionalBranchSwitch(-1) }))
 	panel.OverlayShortcut(0, ui.KeyDown, handler(func() { a.moveProfessionalBranchSwitch(1) }))
 	panel.OverlayShortcut(0, ui.KeyEnter, handler(a.activateSelectedProfessionalBranchSwitch))
@@ -338,7 +360,9 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 			s.MaxWidth(s.Percent(94)), s.Background(s.Palette.Background), s.Radius(0),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	panel.OnPressOutside(handler(func() {
-		if a.confirm == nil {
+		// Context menus opened at a point are separate layers. A press on
+		// their item must not tear down the switcher before its action runs.
+		if a.confirm == nil && !window.PopoverMenuOpen() {
 			a.closeProfessionalBranchSwitch(true)
 		}
 	}))
@@ -347,11 +371,6 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 		ui.Row().Style(s.Padding(10, 10, 13, 10), s.Align(s.Center), s.Gap(13), s.NoShrink(true)).Children(func() {
 			a.professionalBranchSwitchSearch()
 			a.professionalBranchSwitchTools()
-		})
-		ui.Show(liveBool(func() bool { return a.professionalBranchSwitch.showOptions }), func() {
-			ui.Row().Style(s.Padding(0, 10), s.Height(30), s.Align(s.Center)).Children(func() {
-				a.professionalBranchSwitchOptions()
-			})
 		})
 		ui.Row().Style(s.Height(30), s.Padding(0, 10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Text(tr("Local branches")).Style(muted, s.FontWeight(s.Bold), smallText(1), s.LineHeight(1.5))
@@ -390,6 +409,7 @@ func (a *app) professionalBranchSwitchDialog(panel ui.Element) {
 		ui.Row().Style(s.Padding(10), s.NoShrink(true)).Children(func() {
 			a.professionalBranchSwitchMergeButton()
 		})
+		a.professionalBranchSwitchResize(panel)
 	})
 }
 
@@ -417,14 +437,6 @@ func (a *app) professionalBranchSwitchSearch() {
 		}
 		return true
 	}))
-}
-
-func (a *app) professionalBranchSwitchOptions() {
-	recordedInput(ui.Checkbox(bindFunc(
-		func() bool { return a.professionalBranchSwitch.doubleClickSwitch },
-		func(on bool) { a.professionalBranchSwitch.doubleClickSwitch = on },
-	), tr("Double-click to switch branches"))).
-		Tooltip(tr("When on, clicking a branch selects it and double-clicking switches. When off, a single click switches."))
 }
 
 func (a *app) professionalBranchSwitchMergeButton() {
@@ -472,7 +484,10 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 			tip += "\n" + trf("Open it there to change it: %s", item.WorktreePath)
 		}
 	}
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+	services := currentServices()
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.NoShrink(true))
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.professionalLocalBranchMenu(m, branch, services) }))
+	row.Children(func() {
 		main := navButtonBase().Role(ui.RoleOption).Label(display).Tooltip(tip).
 			AccessSelected(selected).Checked(liveBool(func() bool { return current }))
 		main.Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(branchSwitchRowHeight),
@@ -536,4 +551,40 @@ func (a *app) professionalBranchSwitchRow(item professionalBranchSwitchItem) {
 			}
 		})
 	})
+}
+
+// The anchored panel remembers a user-adjusted size for the lifetime of the app.
+func (a *app) professionalBranchSwitchResize(panel ui.Element) {
+	handle := ui.Box().Label(tr("Drag to resize")).Tooltip(tr("Drag to resize"))
+	handle.Style(s.Position(s.Absolute), s.Right(0), s.Bottom(0), s.Width(18), s.Height(18), s.ZIndex(3), s.Cursor(s.CursorResizeNWSE), s.Align(s.End), s.Justify(s.End))
+	handle.Children(func() { ui.Text("◢").PassThrough(true).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted)) })
+	var x, y, width, height float32
+	dragging := false
+	moved := false
+	handle.OnPointer(safeEvent(func(event ui.PointerEvent) {
+		switch event.Kind {
+		case ui.PointerPress:
+			if event.Button != 0 {
+				return
+			}
+			bounds := panel.Bounds()
+			x, y, width, height, dragging, moved = event.Window.X, event.Window.Y, bounds.W, bounds.H, true, false
+		case ui.PointerMove:
+			if dragging && (event.Window.X != x || event.Window.Y != y) {
+				moved = true
+				a.professionalBranchSwitch.panelWidth = max(280, width+2*(event.Window.X-x))
+				a.professionalBranchSwitch.panelHeight = max(180, height+event.Window.Y-y)
+				redraw()
+			}
+		case ui.PointerRelease:
+			if dragging && moved {
+				a.settings.BranchSwitchWidth = a.professionalBranchSwitch.panelWidth
+				a.settings.BranchSwitchHeight = a.professionalBranchSwitch.panelHeight
+				a.saveSettings()
+			}
+			dragging = false
+		case ui.PointerCancel:
+			dragging = false
+		}
+	}))
 }

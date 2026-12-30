@@ -16,13 +16,12 @@ func TestHistoryRowsShowAuthorAvatars(t *testing.T) {
 	if !containsText(h.texts(), "A") {
 		t.Fatalf("History rows show no author initial: %q", h.texts())
 	}
-	// The detail pane lays out the author's name and address beside their
-	// avatar, on the same row, rather than keeping them only in a tooltip.
+	// The name sits by the avatar. The card trigger exposes the full address.
 	detail, ok := h.tester.Find("Commit files")
 	if !ok {
 		t.Fatalf("the commit detail file list is missing: %q", h.texts())
 	}
-	author, ok := h.tester.Find("Ada <ada@example.com>")
+	author, ok := h.tester.Find("Show details for Ada <ada@example.com>")
 	if !ok {
 		t.Fatalf("the commit detail misses the author line: %q", h.texts())
 	}
@@ -50,7 +49,7 @@ func TestHistoryRowsShowAuthorAvatars(t *testing.T) {
 	if author.Y+author.H <= avatar.Y || author.Y >= avatar.Y+avatar.H {
 		t.Fatalf("the author line %+v is not on the avatar's row %+v", author, avatar)
 	}
-	info, ok := h.tester.AccessNamed("Ada <ada@example.com>")
+	info, ok := h.tester.AccessNamed("Show details for Ada <ada@example.com>")
 	if !ok || info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
 		t.Fatalf("assistive technology cannot read the author line: %+v found=%v", info, ok)
 	}

@@ -103,13 +103,13 @@ func (a *app) professionalChangesToolbar() {
 	wide := func() bool { return size.Get().Width >= 980 }
 	searchFocused := ui.NewSignal(false)
 	centered := live(func() bool {
-		return size.Get().Width >= 350 && !searchFocused.Get() && strings.TrimSpace(a.fileSearch) == ""
+		return size.Get().Width >= 250 && !searchFocused.Get() && strings.TrimSpace(a.fileSearch) == ""
 	})
 	// Keep the search field mounted while dragging the divider. On narrow
 	// panes the trailing actions move below it, leaving room for both arrows.
 	stacked := func() bool {
 		width := size.Get().Width
-		return width > 0 && width < 270
+		return width > 0 && width < 270 && !centered()
 	}
 	compact := live(func() bool {
 		width := size.Get().Width
@@ -191,10 +191,12 @@ func (a *app) professionalChangesToolbar() {
 			s.When(wide, s.Grow(0), s.Basis(wideActions), s.NoShrink(true)),
 			s.When(compact, s.Gap(4), s.MinWidth(3*iconButtonWidth+iconButtonGap+4)),
 			s.When(stacked, s.Position(s.Absolute), s.Left(4), s.Right(4), s.Bottom(0), s.Height(professionalChangesToolbarHeight)),
-			s.When(centered, s.Grow(1), s.Basis(0), s.MinWidth(2*iconButtonWidth+iconButtonGap), s.Gap(0), s.Padding(0, 5, 0, 0)),
+			s.When(centered, s.Grow(1), s.Basis(0), s.MinWidth(iconButtonWidth), s.Gap(0), s.Padding(0, 5, 0, 0)),
 		).Children(func() {
 			ui.Show(live(func() bool { return !centered() }), a.changesFilterPopover)
-			a.changesHeaderActions(busy, func() bool { return !centered() })
+			ui.DynamicOn(func() bool { return centered() && size.Get().Width < 300 }, func(fold bool) {
+				a.changesHeaderActions(busy, func() bool { return !centered() }, fold)
+			})
 		})
 	})
 }
@@ -247,7 +249,10 @@ func (a *app) professionalChangesWorkspace() {
 		}
 	}
 	autoWidth := func(available float32) float32 {
-		return max(float32(160), min(float32(350), available-260), available-professionalDiffWidthDefault)
+		// With the directory tree open, give a 1024-point window a
+		// 250-point list and a 524-point diff. Ease back to the wide
+		// layout without jumping as the tree or window is resized.
+		return max(float32(160), min(float32(250), available-260), available-professionalDiffWidthDefault-min(float32(37), max(float32(0), (900-available)*0.35)))
 	}
 	host.Children(func() {
 		var applied float32

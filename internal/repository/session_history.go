@@ -829,7 +829,7 @@ func (s *gitSession) commitInHistory(ctx context.Context, hash, branch string, i
 		return false, err
 	}
 	for _, ref := range strings.Fields(output) {
-		if includeInternalRefs || (!strings.HasPrefix(ref, "refs/lazygitgo/") && !strings.HasPrefix(ref, "refs/jj/")) {
+		if includeInternalRefs || (ref != "refs/stash" && !strings.HasPrefix(ref, "refs/lazygitgo/") && !strings.HasPrefix(ref, "refs/jj/")) {
 			return true, nil
 		}
 	}

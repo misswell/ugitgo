@@ -25,7 +25,7 @@ const updateCheckInterval = 4 * time.Hour
 // appVersionFallback is the version to show when the build carries none, as
 // `go run` and the tests do. `mygo build` links the version mygo.json names,
 // which is the one a release is stamped with.
-const appVersionFallback = "0.1.17"
+const appVersionFallback = "0.1.18"
 
 // appUpdateInfo is the updater state the title bar and Settings share. The
 // updater owns the check and installation flow; the app only presents its
@@ -61,9 +61,8 @@ func setupUpdater() {
 	if usePackageUpdates() {
 		return
 	}
-	// This distribution is a GitHub preview. The default latest endpoint
-	// excludes previews even when their tags are plain vX.Y.Z versions.
-	mygo.Updater.SetPrereleases(true)
+	// Follow GitHub's latest stable release even for upgraded preview profiles.
+	mygo.Updater.SetPrereleases(false)
 	mygo.Use(updater.New(updater.Options{Interval: updateCheckInterval}))
 	if mygo.Updater.Enabled() {
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && firstUpdateRun(dir) {

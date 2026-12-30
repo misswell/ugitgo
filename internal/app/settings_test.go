@@ -389,17 +389,27 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 	}
 }
 
-func TestDiffWrapDefaultsOnAndPreservesAnExplicitOffChoice(t *testing.T) {
+func TestDiffWrapDefaultsOffAndPreservesExistingChoices(t *testing.T) {
 	fresh := defaultSettings()
-	if !fresh.DiffWrap || !fresh.DiffWrapConfigured {
-		t.Fatalf("fresh diff wrapping = %v, configured=%v; want enabled", fresh.DiffWrap, fresh.DiffWrapConfigured)
+	if fresh.DiffWrap || !fresh.DiffWrapConfigured {
+		t.Fatalf("fresh diff wrapping = %v, configured=%v; want disabled", fresh.DiffWrap, fresh.DiffWrapConfigured)
+	}
+	if !fresh.DiffConnectorsOff {
+		t.Fatal("fresh diffs should show distinct addition and deletion colors")
 	}
 	legacy := normalizeSettings(appSettings{})
 	if !legacy.DiffWrap || !legacy.DiffWrapConfigured {
 		t.Fatalf("legacy diff wrapping = %v, configured=%v; want migrated on", legacy.DiffWrap, legacy.DiffWrapConfigured)
 	}
+	if legacy.DiffConnectorsOff {
+		t.Fatal("legacy connector preference changed")
+	}
 
 	dir := t.TempDir()
+	newProfile := loadAppSettings(dir)
+	if newProfile.DiffWrap || !newProfile.DiffWrapConfigured || !newProfile.DiffConnectorsOff {
+		t.Fatalf("fresh profile diff preferences: wrap=%v configured=%v connectorsOff=%v", newProfile.DiffWrap, newProfile.DiffWrapConfigured, newProfile.DiffConnectorsOff)
+	}
 	fresh.DiffWrap = false
 	if err := saveAppSettings(dir, fresh); err != nil {
 		t.Fatal(err)
@@ -407,6 +417,14 @@ func TestDiffWrapDefaultsOnAndPreservesAnExplicitOffChoice(t *testing.T) {
 	loaded := loadAppSettings(dir)
 	if loaded.DiffWrap || !loaded.DiffWrapConfigured {
 		t.Fatalf("explicit off choice loaded as wrap=%v configured=%v", loaded.DiffWrap, loaded.DiffWrapConfigured)
+	}
+	fresh.DiffWrap = true
+	if err := saveAppSettings(dir, fresh); err != nil {
+		t.Fatal(err)
+	}
+	loaded = loadAppSettings(dir)
+	if !loaded.DiffWrap || !loaded.DiffWrapConfigured {
+		t.Fatal("explicit on choice was not preserved")
 	}
 }
 
@@ -536,6 +554,7 @@ func TestNormalizeSettingsRejectsUnknownValues(t *testing.T) {
 	})
 	want := defaultSettings()
 	want.SquareCorners, want.Bevel, want.ButtonBorders, want.Shadows = "", "", "", ""
+	want.DiffWrap, want.DiffConnectorsOff = true, false
 	// This struct models a legacy file: other invalid values reset to fresh
 	// defaults, and the one-time Overview migration lands it on Overview.
 	if !reflect.DeepEqual(got, want) {

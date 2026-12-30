@@ -345,7 +345,7 @@ func relativeTime(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	age := time.Since(t)
+	age := time.Unix(timeNow(), 0).Sub(t.Truncate(time.Second))
 	unit := func(n int, one, many string) string {
 		if n == 1 {
 			return trf("%d "+one+" ago", n)
@@ -359,10 +359,10 @@ func relativeTime(t time.Time) string {
 		return tr("just now")
 	case age < time.Hour:
 		return unit(int(age.Minutes()), "minute", "minutes")
-	case age < 24*time.Hour:
+	case age < 22*time.Hour:
 		return unit(int(age.Hours()), "hour", "hours")
 	case age < 30*24*time.Hour:
-		return unit(int(age.Hours()/24), "day", "days")
+		return unit(int((age+12*time.Hour)/(24*time.Hour)), "day", "days")
 	case age < 365*24*time.Hour:
 		return unit(int(age.Hours()/24/30), "month", "months")
 	}

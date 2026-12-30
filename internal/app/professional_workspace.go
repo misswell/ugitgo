@@ -121,16 +121,22 @@ type professionalWorkspaceState struct {
 	generation  uint64
 	session     repository.Session
 
-	path      string
-	pathInput string
-	preview   *workspacePreview
-	entries   []professionalWorkspaceEntry
-	ordered   []professionalWorkspaceEntry
-	loading   bool
-	loaded    bool
-	err       string
-	truncated bool
-	token     uint64
+	path           string
+	pathInput      string
+	pathEditing    bool
+	tableWidth     float32
+	treeFocused    bool
+	listFocused    bool
+	historyKeyPath string
+	historyKeyTime time.Time
+	preview        *workspacePreview
+	entries        []professionalWorkspaceEntry
+	ordered        []professionalWorkspaceEntry
+	loading        bool
+	loaded         bool
+	err            string
+	truncated      bool
+	token          uint64
 
 	sort           professionalWorkspaceSort
 	descending     bool
@@ -812,7 +818,11 @@ func (a *app) navigateProfessionalWorkspace(relative string) {
 }
 
 func (a *app) submitProfessionalWorkspacePath() {
-	a.navigateProfessionalWorkspace(a.professionalWorkspace.pathInput)
+	s := &a.professionalWorkspace
+	if _, ok := normalizeProfessionalWorkspacePath(s.pathInput); ok {
+		s.pathEditing = false
+	}
+	a.navigateProfessionalWorkspace(s.pathInput)
 }
 
 func (a *app) refreshProfessionalWorkspace() {
@@ -877,6 +887,7 @@ func (a *app) selectProfessionalWorkspaceEntry(index, columns int) {
 		return
 	}
 	s.selected = index
+	s.list.Focus()
 	if columns > 0 {
 		s.gridRow = index / columns
 		s.list.Choose(s.gridRow)
@@ -1090,19 +1101,19 @@ func professionalWorkspaceSize(entry professionalWorkspaceEntry) string {
 }
 
 func professionalWorkspaceNameColumnStyle() st.Attr {
-	return st.Of(st.Width(600), st.MinWidth(96), st.Shrink(1))
+	return st.Of(st.Grow(1), st.Basis(0), st.MinWidth(96))
 }
 
 func professionalWorkspaceSizeColumnStyle() st.Attr {
-	return st.Of(st.Width(200), st.MinWidth(64), st.Shrink(1))
+	return st.Of(st.Width(100), st.MinWidth(64), st.Shrink(1))
 }
 
 func professionalWorkspaceLockColumnStyle() st.Attr {
-	return st.Of(st.Width(200), st.MinWidth(64), st.Shrink(1))
+	return st.Of(st.Width(120), st.MinWidth(64), st.Shrink(1))
 }
 
 func professionalWorkspaceStatusColumnStyle() st.Attr {
-	return st.Of(st.Grow(1), st.Basis(0), st.MinWidth(84))
+	return st.Of(st.Width(120), st.MinWidth(84), st.Shrink(1))
 }
 
 func (a *app) professionalWorkspaceEntryMenu(m *ui.Menu, entry professionalWorkspaceEntry, services uiServices) {
@@ -1120,7 +1131,15 @@ func (a *app) professionalWorkspaceEntryMenu(m *ui.Menu, entry professionalWorks
 			directory = ""
 		}
 		a.professionalWorkspacePendingItem(m, entry.Path)
-		m.Item(tr("View File History")).OnClick(a.on(func() { a.openFileHistory(entry.Path) }))
+		a.professionalWorkspaceDiscardItem(m, entry.Path)
+		file, found := a.professionalSnapshotFile(entry.Path)
+		if !found {
+			// The change snapshot omits clean files. The repository verifies
+			// index membership again before changing any tracking rule.
+			file = repository.File{Path: entry.Path, Tracked: true}
+		}
+		a.professionalTrackingMenu(m, file, true)
+		m.Item(tr("View File History")).Trailing("hh").OnClick(a.on(func() { a.openFileHistory(entry.Path) }))
 		m.Item(tr("Blame")).OnClick(a.on(func() { a.openGitFileBlameInBuiltInEditor(a.snapshot.Root, entry.Path) }))
 		m.Separator()
 	}
@@ -1180,10 +1199,23 @@ func (a *app) ensureProfessionalWorkspaceLoaded() {
 }
 
 func (a *app) professionalWorkspaceMain() {
-	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0)).Children(func() {
+	host := ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.MinWidth(0), st.MinHeight(0))
+	size := host.Size()
+	ui.Watch(func() float32 { return size.Get().Width }, func(width, _ float32) {
+		if width > 0 && a.professionalWorkspace.tableWidth != width {
+			a.professionalWorkspace.tableWidth = width
+			redraw()
+		}
+	})
+	host.Children(func() {
 		a.professionalWorkspacePathBar()
 		ui.Show(liveBool(func() bool { return a.professionalWorkspace.preview != nil }), a.professionalWorkspacePreview, func() {
-			ui.Show(live(func() bool { return a.professionalWorkspace.viewMode == professionalWorkspaceListView }), a.professionalWorkspaceTableHeader)
+			ui.Show(live(func() bool { return a.professionalWorkspace.viewMode == professionalWorkspaceListView }), func() {
+				a.professionalWorkspaceTableHeader()
+				ui.Show(liveBool(a.professionalWorkspaceCompactColumns), func() {
+					ui.Box().Style(st.Width(st.Fill), st.Height(20), st.NoShrink(true))
+				})
+			})
 			ui.Show(liveBool(func() bool { return a.professionalWorkspace.truncated }), func() {
 				ui.Text(trf("Showing the first %d entries in this folder", professionalWorkspaceDirLimit)).
 					Style(smallText(1), st.TextColor(st.Palette.Warning), st.Padding(2, 8))
@@ -1240,11 +1272,25 @@ func (a *app) professionalWorkspacePathFields() {
 			ui.Box().Style(st.Position(st.Absolute), st.Right(0), st.Width(1), st.Height(18), st.Background(st.Palette.Border))
 		})
 	})
-	a.professionalWorkspaceBreadcrumbs()
-	field := textInput(bind(&s.pathInput))
-	field.Placeholder(tr("Enter a folder path"))
-	field.OnSubmit(handler(a.submitProfessionalWorkspacePath))
-	recordedField(field.Element).Label(tr("Path")).Style(st.Width(180), st.MinWidth(70), st.Height(28), st.Shrink(1))
+	ui.Show(liveBool(func() bool { return s.pathEditing }), func() {
+		field := textInput(bind(&s.pathInput))
+		field.Placeholder(tr("Enter a folder path"))
+		field.OnSubmit(handler(a.submitProfessionalWorkspacePath))
+		field.OnTextKey(safeEventBool(func(event ui.TextKey) bool {
+			if event.Key == ui.KeyEscape && event.Mods == 0 {
+				handler(func() { s.pathEditing = false; s.pathInput = s.path })()
+				return true
+			}
+			return false
+		}))
+		recordedField(field.Element).Label(tr("Path")).AutoFocus().Style(st.Grow(1), st.MinWidth(70), st.Height(28))
+	}, func() {
+		a.professionalWorkspaceBreadcrumbs()
+		flatIconButton("Edit path", "Edit path", editIcon, 13, 3, nil, func() {
+			s.pathInput = s.path
+			s.pathEditing = true
+		}).Style(st.Width(24), st.Height(24), st.NoShrink(true))
+	})
 }
 
 func (a *app) professionalWorkspacePathActions() {
@@ -1321,11 +1367,50 @@ func (a *app) professionalWorkspaceBreadcrumbs() {
 				}
 				button := navButtonBase().Label(item.name).Tooltip(tip)
 				button.Style(st.Height(24), st.MinWidth(32), st.Shrink(1), st.Padding(0, 4), smallText(1), st.LineHeight(1.5), st.Align(st.Center), st.Justify(st.Center), st.Hover(st.Background(st.Palette.SurfaceHover)))
-				button.OnClick(handler(func() { a.navigateProfessionalWorkspace(item.path) }))
+				button.OnClick(handler(func() {
+					if item.path == s.path && s.preview == nil {
+						s.pathInput = s.path
+						s.pathEditing = true
+					} else {
+						a.navigateProfessionalWorkspace(item.path)
+					}
+				}))
 				button.Children(func() { ui.Text(item.name).Style(st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…")) })
 			}
 		})
 	})
+}
+
+// At 1024px and below even an open tree leaves the name and size useful.
+func (a *app) professionalWorkspaceCompactColumns() bool {
+	width := a.professionalWorkspace.tableWidth
+	return width > 0 && width < 950
+}
+
+func (a *app) professionalWorkspaceShowLockColumn() bool {
+	s := &a.professionalWorkspace
+	if !a.professionalWorkspaceCompactColumns() {
+		return true
+	}
+	for _, entry := range s.ordered {
+		if entry.Lock != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) professionalWorkspaceShowStatusColumn() bool {
+	s := &a.professionalWorkspace
+	if !a.professionalWorkspaceCompactColumns() {
+		return true
+	}
+	for _, entry := range s.ordered {
+		if entry.Status != professionalWorkspaceStatusNone {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *app) professionalWorkspaceTableHeader() {
@@ -1333,8 +1418,31 @@ func (a *app) professionalWorkspaceTableHeader() {
 		st.Align(st.Stretch), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border)).Children(func() {
 		a.professionalWorkspaceHeaderCell("Name", professionalWorkspaceNameColumnStyle(), professionalWorkspaceSortName, true)
 		a.professionalWorkspaceHeaderCell("Size", professionalWorkspaceSizeColumnStyle(), professionalWorkspaceSortSize, true)
-		a.professionalWorkspaceHeaderCell("Locked by", professionalWorkspaceLockColumnStyle(), professionalWorkspaceSortName, false)
-		a.professionalWorkspaceHeaderCell("Status", professionalWorkspaceStatusColumnStyle(), professionalWorkspaceSortStatus, true)
+		ui.Show(liveBool(a.professionalWorkspaceShowLockColumn), func() {
+			a.professionalWorkspaceHeaderCell("Locked by", professionalWorkspaceLockColumnStyle(), professionalWorkspaceSortName, false)
+		})
+		ui.Show(liveBool(a.professionalWorkspaceShowStatusColumn), func() {
+			ui.Show(liveBool(a.professionalWorkspaceCompactColumns), func() {
+				button := navButtonBase().Label(tr("Status")).Tooltip(tr("Status"))
+				button.Style(st.Width(32), st.Height(professionalWorkspaceTableHeader), st.NoShrink(true), st.Align(st.Center), st.Justify(st.Center), st.Hover(st.Background(st.Palette.SurfaceHover)))
+				button.OnClick(handler(func() { a.setProfessionalWorkspaceSort(professionalWorkspaceSortStatus) }))
+				button.Children(func() {
+					ui.Icon(live(func() *ui.SVG {
+						if a.professionalWorkspace.sort == professionalWorkspaceSortStatus && a.professionalWorkspace.descending {
+							return sortDescendingIcon
+						}
+						return sortAscendingIcon
+					})).Style(st.FontSize(11), restyled(func(t *ui.Theme) st.Attr {
+						if a.professionalWorkspace.sort == professionalWorkspaceSortStatus {
+							return st.TextColor(t.Accent)
+						}
+						return st.TextColor(t.TextMuted)
+					}))
+				})
+			}, func() {
+				a.professionalWorkspaceHeaderCell("Status", professionalWorkspaceStatusColumnStyle(), professionalWorkspaceSortStatus, true)
+			})
+		})
 	})
 }
 
@@ -1399,6 +1507,35 @@ func (a *app) professionalWorkspaceBody() {
 	})
 }
 
+// File rows can leave focus on their container. Match both keystrokes
+// against the selected path, even when the list itself has lost focus.
+func (a *app) workspaceHistoryKey() {
+	s := &a.professionalWorkspace
+	if a.textFocused() || !s.active || a.workspaceTab != sectionCode || s.pathEditing || a.editorOnlyWorkspace() {
+		s.historyKeyPath = ""
+		return
+	}
+	path := ""
+	switch {
+	case s.preview != nil:
+		path = s.preview.path
+	case s.treeFocused && s.tree.selected >= 0 && s.tree.selected < len(s.tree.rows):
+		if file := s.tree.rows[s.tree.selected].Entry; !file.IsDir {
+			path = file.Path
+		}
+	case s.selected >= 0 && s.selected < len(s.ordered):
+		if file := s.ordered[s.selected]; !file.IsDir {
+			path = file.Path
+		}
+	}
+	if path == "" || path != s.historyKeyPath || time.Since(s.historyKeyTime) > time.Second {
+		s.historyKeyPath, s.historyKeyTime = path, time.Now()
+		return
+	}
+	s.historyKeyPath = ""
+	a.openFileHistory(path)
+}
+
 func (a *app) professionalWorkspaceList() {
 	s := &a.professionalWorkspace
 	services := currentServices()
@@ -1421,6 +1558,7 @@ func (a *app) professionalWorkspaceList() {
 		})
 	list.RowHeight(professionalWorkspaceListRowHeight)
 	list.Label(tr("Workspace files")).Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0), st.Gap(0))
+	list.OnFocus(safeEvent(func(focused bool) { s.listFocused = focused; s.historyKeyPath = ""; redraw() }))
 	if s.focusSelection && s.selected >= 0 {
 		s.list.ScrollIntoView(s.selected)
 		s.focusSelection = false
@@ -1432,18 +1570,30 @@ func (a *app) professionalWorkspaceList() {
 
 // Match the slot used by fileTypeMark so switching between file and folder
 // rows never moves the name column. The selected row already has an accent fill.
-func professionalWorkspaceFolderMark(row ui.ListRow, open bool) {
+func professionalWorkspaceFolderMark(selected func() bool, open bool) {
 	icon := folderIcon
 	if open {
 		icon = folderOpenIcon
 	}
 	ui.Box().Style(st.Width(18), st.Height(14), st.Align(st.Center), st.Justify(st.Center), st.NoShrink(true)).Children(func() {
-		ui.Icon(icon).Style(st.FontSize(14), rowStatusColor(row, st.Palette.Accent))
+		ui.Icon(icon).Style(st.FontSize(14), st.Dynamic(func() st.Attr {
+			if selected() {
+				return st.TextColor(st.Palette.AccentText)
+			}
+			return st.TextColor(st.Palette.Accent)
+		}))
 	})
 }
 
 func (a *app) professionalWorkspaceListRow(item professionalWorkspaceEntry, row ui.ListRow, services uiServices) {
-	row.Element().Style(st.Height(professionalWorkspaceListRowHeight), st.MinHeight(professionalWorkspaceListRowHeight), st.Width(st.Fill))
+	active := func() bool { trackUI(); return row.Selected() && a.professionalWorkspace.listFocused }
+	row.Element().Style(st.Height(professionalWorkspaceListRowHeight), st.MinHeight(professionalWorkspaceListRowHeight), st.Width(st.Fill), st.BorderWidth(0, 0, 1, 0), st.BorderColor(st.Palette.Border),
+		restyled(func(t *ui.Theme) st.Attr {
+			if row.Selected() && !a.professionalWorkspace.listFocused {
+				return st.Of(st.Background(t.SurfaceHover), st.TextColor(t.Text), st.Hover(st.Background(t.SurfaceHover)))
+			}
+			return st.Of()
+		}))
 	row.Element().OnClick(handler(func() { a.selectProfessionalWorkspaceEntry(row.Index(), 0) }))
 	row.Element().ObserveInput(safeEvent(func(event ui.InputEvent) {
 		if event.Kind == ui.InputPointerDown && event.Button == 1 {
@@ -1461,23 +1611,53 @@ func (a *app) professionalWorkspaceListRow(item professionalWorkspaceEntry, row 
 	ui.Row().Style(st.Width(st.Fill), st.Height(professionalWorkspaceListRowHeight), smallText(1), st.LineHeight(1.5), st.Align(st.Center)).Children(func() {
 		ui.Row().Style(professionalWorkspaceNameColumnStyle(), st.Align(st.Center), st.Padding(0, 12), st.Gap(3)).Children(func() {
 			if item.IsDir {
-				professionalWorkspaceFolderMark(row, false)
+				professionalWorkspaceFolderMark(active, false)
 			} else {
-				fileTypeMark(item.Path, 14, row.Selected)
+				fileTypeMark(item.Path, 14, active)
 			}
 			ui.Text(item.Name).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…")).Tooltip(item.Path)
 		})
 		ui.Text(professionalWorkspaceSize(item)).Style(professionalWorkspaceSizeColumnStyle(), st.Padding(0, 12),
-			st.SingleLine(true), rowStatusColor(row, st.Palette.TextMuted))
-		ui.Text(item.Lock).Tooltip(item.Lock).Style(professionalWorkspaceLockColumnStyle(), st.Padding(0, 12), st.SingleLine(true), st.Ellipsis("…"), rowStatusColor(row, st.Palette.TextMuted))
-		status := tr(item.Status.label())
-		ui.Text(status).Tooltip(status).Style(professionalWorkspaceStatusColumnStyle(), st.Padding(0, 12), st.SingleLine(true), st.Ellipsis("…"),
-			themed(func(t *ui.Theme) st.Attr {
-				if row.Selected() {
-					return st.TextColor(t.AccentText)
+			st.SingleLine(true), st.Dynamic(func() st.Attr {
+				trackUI()
+				if active() {
+					return st.TextColor(st.Palette.AccentText)
 				}
-				return st.TextColor(professionalWorkspaceStatusColor(t, item.Status))
+				return st.TextColor(st.Palette.TextMuted)
 			}))
+		ui.Show(liveBool(a.professionalWorkspaceShowLockColumn), func() {
+			ui.Text(item.Lock).Tooltip(item.Lock).Style(professionalWorkspaceLockColumnStyle(), st.Padding(0, 12), st.SingleLine(true), st.Ellipsis("…"), st.Dynamic(func() st.Attr {
+				trackUI()
+				if active() {
+					return st.TextColor(st.Palette.AccentText)
+				}
+				return st.TextColor(st.Palette.TextMuted)
+			}))
+		})
+		ui.Show(liveBool(a.professionalWorkspaceShowStatusColumn), func() {
+			status := tr(item.Status.label())
+			ui.Show(liveBool(a.professionalWorkspaceCompactColumns), func() {
+				ui.Box().Style(st.Width(32), st.Height(professionalWorkspaceListRowHeight), st.NoShrink(true), st.Align(st.Center), st.Justify(st.Center)).Children(func() {
+					if item.Status != professionalWorkspaceStatusNone {
+						ui.Box().Label(status).Tooltip(status).Style(st.Width(8), st.Height(8), cornerRadius(4),
+							restyled(func(t *ui.Theme) st.Attr {
+								if active() {
+									return st.Background(t.AccentText)
+								}
+								return st.Background(professionalWorkspaceStatusColor(t, item.Status))
+							}))
+					}
+				})
+			}, func() {
+				ui.Text(status).Tooltip(status).Style(professionalWorkspaceStatusColumnStyle(), st.Padding(0, 12), st.SingleLine(true), st.Ellipsis("…"),
+					restyled(func(t *ui.Theme) st.Attr {
+						if active() {
+							return st.TextColor(t.AccentText)
+						}
+						return st.TextColor(professionalWorkspaceStatusColor(t, item.Status))
+					}))
+			})
+		})
 	})
 }
 
@@ -1577,6 +1757,7 @@ func (a *app) professionalWorkspaceGrid() {
 					list.ScrollTo(s.selected/columns, 0)
 				}
 			})
+			list.OnFocus(safeEvent(func(focused bool) { s.listFocused = focused; s.historyKeyPath = ""; redraw() }))
 			list.OnActivate(safeEvent(func(row professionalWorkspaceGridRow) {
 				handler(func() {
 					if s.selected >= 0 && s.selected < len(s.ordered) {
@@ -1752,6 +1933,7 @@ func (a *app) professionalWorkspaceTreeBody() {
 					a.professionalWorkspaceTreeRow(row, listed, services)
 				})
 			list.Label(tr("Directory tree")).Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0), st.Gap(0))
+			list.OnFocus(safeEvent(func(focused bool) { s.treeFocused = focused; s.historyKeyPath = ""; redraw() }))
 			list.OnActivate(safeEvent(func(row professionalWorkspaceTreeRow) {
 				handler(func() { a.openProfessionalWorkspaceTreeEntry(row) })()
 			}))
@@ -1765,9 +1947,18 @@ func professionalWorkspaceTreeIndent(depth int, width float32) float32 {
 }
 
 func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, listed ui.ListRow, services uiServices) {
-	listed.Element().Style(st.Height(professionalWorkspaceTreeRowHeight), st.MinHeight(professionalWorkspaceTreeRowHeight), st.Width(st.Fill))
+	listed.Element().Style(st.Height(professionalWorkspaceTreeRowHeight), st.MinHeight(professionalWorkspaceTreeRowHeight), st.Width(st.Fill),
+		restyled(func(t *ui.Theme) st.Attr {
+			if listed.Selected() && !a.professionalWorkspace.treeFocused {
+				return st.Of(st.Background(t.SurfaceHover), st.TextColor(t.Text), st.Hover(st.Background(t.SurfaceHover)))
+			}
+			return st.Of()
+		}))
 	rowSize := listed.Element().Size()
-	listed.Element().OnClick(handler(func() { a.openProfessionalWorkspaceTreeEntry(row) }))
+	listed.Element().OnClick(handler(func() {
+		a.professionalWorkspace.tree.list.Focus()
+		a.openProfessionalWorkspaceTreeEntry(row)
+	}))
 	// Run navigation once for the actual right press, not while the menu is
 	// built: popover contents can be rebuilt repeatedly as the UI updates.
 	listed.Element().ObserveInput(safeEvent(func(event ui.InputEvent) {
@@ -1816,9 +2007,32 @@ func (a *app) professionalWorkspaceTreeRow(row professionalWorkspaceTreeRow, lis
 			ui.Box().Style(st.Width(20), st.NoShrink(true))
 		}
 		if row.Root || row.Entry.IsDir {
-			professionalWorkspaceFolderMark(listed, row.Root)
+			ui.Box().Style(st.Width(18), st.Height(14), st.Align(st.Center), st.Justify(st.Center), st.NoShrink(true)).Children(func() {
+				icon := folderIcon
+				if row.Root {
+					icon = folderOpenIcon
+				}
+				ui.Icon(icon).Style(st.FontSize(14), restyled(func(t *ui.Theme) st.Attr {
+					if listed.Selected() && a.professionalWorkspace.treeFocused {
+						return st.TextColor(t.AccentText)
+					}
+					return st.TextColor(t.TextMuted)
+				}))
+			})
 		} else {
-			fileTypeMark(row.Entry.Path, 14, listed.Selected)
+			visual := fileVisualFor(row.Entry.Path)
+			icon := visual.icon
+			if icon == nil {
+				icon = fileCodeIcon
+			}
+			ui.Box().Style(st.Width(18), st.Height(14), st.Align(st.Center), st.Justify(st.Center), st.NoShrink(true)).Children(func() {
+				ui.Icon(icon).Style(st.FontSize(14), restyled(func(t *ui.Theme) st.Attr {
+					if listed.Selected() && a.professionalWorkspace.treeFocused {
+						return st.TextColor(t.AccentText)
+					}
+					return st.TextColor(visual.color)
+				}))
+			})
 		}
 		ui.Text(label).Style(st.FontSize(12), st.Grow(1), st.MinWidth(0), st.SingleLine(true), st.Ellipsis("…")).Tooltip(row.Entry.Path)
 		if row.Loading {

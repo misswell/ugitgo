@@ -108,6 +108,8 @@ func TestUnstageAllRefreshesTrackedLineCounts(t *testing.T) {
 func TestCommitFileRowsCarryTheirChangeCounts(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
+	h.clickAndSettle(t, "More history detail actions")
+	h.chooseMenuItem(t, "Show added and deleted lines")
 	path, ok := h.tester.Find("one.txt")
 	if !ok {
 		t.Fatalf("the commit has no one.txt row: %q", h.texts())

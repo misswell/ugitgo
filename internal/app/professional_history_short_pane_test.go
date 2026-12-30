@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -30,10 +31,10 @@ func TestProfessionalHistoryShortPaneKeepsFileToolsAndScrollsMessage(t *testing.
 	}
 	fileTools := func() ui.Rect {
 		t.Helper()
-		fold := historySpacingRect(t, tt, "Collapse changed files")
-		top, bottom := fold.Y, fold.Y+fold.H
+		more := historySpacingRect(t, tt, "More history detail actions")
+		top, bottom := more.Y, more.Y+more.H
 		for _, name := range []string{"Show files as a flat list", "Show files as tree",
-			"Find a file", "More history detail actions", "Collapse changed files"} {
+			"More history detail actions"} {
 			r := historySpacingRect(t, tt, name)
 			height := iconButtonHeight
 			if name == "Show files as a flat list" || name == "Show files as tree" {
@@ -42,30 +43,25 @@ func TestProfessionalHistoryShortPaneKeepsFileToolsAndScrollsMessage(t *testing.
 			historySpacingNear(t, name+" height", r.H, height)
 			top, bottom = min(top, r.Y), max(bottom, r.Y+r.H)
 		}
-		title := historySpacingRect(t, tt, "Commit files")
-		if bottom-min(top, title.Y) > 2*iconButtonHeight+5 {
-			t.Fatalf("file controls need more than two rows: heading=%+v top=%.1f bottom=%.1f", title, top, bottom)
+		finder, ok := tt.AccessByRole(ui.RoleButton, tr("Find a file"))
+		if !ok || finder.Offscreen || finder.Bounds.W <= 0 {
+			t.Fatalf("missing file finder button: %+v", finder)
+		}
+		top, bottom = min(top, finder.Bounds.Y), max(bottom, finder.Bounds.Y+finder.Bounds.H)
+		if bottom-top > iconButtonHeight+2 {
+			t.Fatalf("file controls wrap into multiple rows: top=%.1f bottom=%.1f", top, bottom)
 		}
 		list, ok := tt.AccessByRole(ui.RoleList, tr("Commit files"))
 		if !ok || list.Offscreen || list.Bounds.Y < bottom || list.Bounds.H < 31 {
 			t.Fatalf("no complete file row below toolbar ending at %.1f: %+v", bottom, list.Bounds)
 		}
-		return fold
+		return more
 	}
 	for _, size := range [][2]float32{{720, 480}, {820, 600}, {720, 480}} {
 		tt.Resize(size[0], size[1])
 		frame()
-		fold := fileTools()
-		if size[0] == 720 {
-			title := historySpacingRect(t, tt, "Commit files")
-			historySpacingNear(t, "collapse beside file heading", fold.Y+fold.H/2, title.Y+title.H/2)
-		} else {
-			more := historySpacingRect(t, tt, "More commit actions")
-			save := historySpacingRect(t, tt, "Save diff")
-			expand := historySpacingRect(t, tt, "Maximize panel")
-			historySpacingNear(t, "last diff row gap", expand.X-save.X-save.W, 4)
-			historySpacingNear(t, "last diff row center", (save.X+expand.X+expand.W)/2, more.X+more.W/2)
-		}
+		fileTools()
+		historyAssertDetailLayout(t, tt, historyPaneDividerBounds(t, tt), size[0])
 	}
 
 	// The type filter remains available in the compact toolbar menu.
@@ -83,33 +79,103 @@ func TestProfessionalHistoryShortPaneKeepsFileToolsAndScrollsMessage(t *testing.
 	// the commit must not displace the file toolbar or consume the file list.
 	a.commitDetailMessage.message.Description = strings.Repeat("Long commit message\n", 48)
 	frame()
-	fold := fileTools()
+	more := fileTools()
 	port, ok := tt.AccessByRole(ui.RoleScroll, tr("Commit details"))
 	if !ok || port.Bounds.H < 1 {
 		t.Fatal("commit details have no scrollable viewport")
 	}
 	r := port.Bounds
-	author := "Ada Lovelace <ada@example.com>"
-	if pos, ok := tt.Find(author); !ok || pos.Y < r.Y+r.H {
-		t.Fatalf("expected author below the long message: %+v, viewport=%+v", pos, r)
+	commit, ok := a.selectedVisibleCommit()
+	if !ok {
+		t.Fatal("missing selected commit")
+	}
+	cardLabel := trf("Show details for %s", authorIdentity(commit))
+	card, ok := tt.AccessByRole(ui.RoleGroup, cardLabel)
+	if !ok || !card.Offscreen && card.Bounds.Y+card.Bounds.H <= r.Y+r.H {
+		t.Fatalf("expected author below the long message: %+v, viewport=%+v", card, r)
 	}
 	tt.Scroll(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 4000)
 	frame()
-	pos, ok := tt.Find(author)
-	if !ok || pos.Y < r.Y-1 || pos.Y+pos.H > r.Y+r.H+1 {
+	pos := historyDetailAuthorRect(t, tt, commit)
+	if pos.Y < r.Y-1 || pos.Y+pos.H > r.Y+r.H+1 {
 		t.Fatalf("author after the message is unreachable: %+v, viewport=%+v", pos, r)
 	}
-	historySpacingNear(t, "fixed file toolbar", fileTools().Y, fold.Y)
+	if commit.UnixTimestamp != 0 {
+		date := historySpacingRect(t, tt, time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04:05"))
+		if date.Y < pos.Y+pos.H-1 || date.Y+date.H > r.Y+r.H+1 {
+			t.Fatalf("author date is misplaced or clipped: author=%+v date=%+v viewport=%+v", pos, date, r)
+		}
+	}
+	historySpacingNear(t, "fixed file toolbar", fileTools().Y, more.Y)
 	clickProfessionalHistoryFinder(t, tt)
 	frame()
 	historySpacingRect(t, tt, "Find a file")
 	historySpacingRect(t, tt, "Close file finder")
-	historySpacingRect(t, tt, "Collapse changed files")
-	if err := tt.Click(tr("Collapse changed files")); err != nil {
+	if err := tt.Click(tr("More history detail actions")); err != nil {
 		t.Fatal(err)
 	}
 	frame()
+	if !clickDrawnItem(tt, tr("Collapse changed files")) {
+		t.Fatal("cannot collapse files from the detail menu")
+	}
+	frame()
 	historySpacingRect(t, tt, "Expand changed files")
+}
+
+func TestProfessionalHistoryCompactActionsInPreview(t *testing.T) {
+	a, tt, updated := newScreenshotHarness(t, false)
+	tt.Resize(720, 480)
+	a.professionalWorkspace.treeOpen = true
+	a.setWorkspaceTab(sectionHistory)
+	settleShot(t, tt, updated, func() bool { return !a.historyFilter.loading && len(a.commitFiles) > 0 && !a.commitFilesLoading })
+	// Avoid the identically named entry in the directory tree.
+	if a.professionalWorkspace.treeOpen {
+		clickProfessionalButton(t, tt, tr("Directory tree"))
+		tt.Frame()
+		finishFrames(tt)
+	}
+	// The first file can be the only fully visible row at the minimum height.
+	// Use the persistent finder to bring the desired file into that row.
+	field, ok := tt.AccessByRole(ui.RoleTextField, tr("Find a file"))
+	if !ok || field.Offscreen {
+		t.Fatal("missing file search")
+	}
+	tt.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
+	tt.Type("main.g*")
+	tt.Frame()
+	finishFrames(tt)
+	if err := tt.Click("main.go"); err != nil {
+		t.Fatal(err)
+	}
+	settleShot(t, tt, updated, func() bool {
+		return a.historyFilter.filePreview.open && a.commitDiffState != nil && !a.commitDiffLoading
+	})
+	button := historySpacingRect(t, tt, "More commit actions")
+	header := historySpacingRect(t, tt, "Commit header")
+	if button.Y < header.Y || button.Y+button.H > header.Y+header.H {
+		t.Fatalf("preview compact menu is clipped: button=%+v header=%+v", button, header)
+	}
+	if info, ok := tt.AccessNamed(tr("Cherry-pick this commit")); ok && !info.Offscreen {
+		t.Fatalf("preview left a partially visible commit toolbar: %+v", info)
+	}
+	if err := tt.Click(tr("More commit actions")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, label := range []string{"Cherry-pick this commit", "Create a branch here", "Compare commit with HEAD", "Commit details layout", "Diff view"} {
+		if !tt.HasText(tr(label)) {
+			t.Fatalf("compact menu lost %q: %q", label, tt.Texts())
+		}
+	}
+	before := a.diffWrap
+	if !clickDrawnItem(tt, tr("Diff view")) || !clickDrawnItem(tt, tr("Toggle diff line wrapping")) {
+		t.Fatal("cannot reach the line wrapping item from the compact diff menu")
+	}
+	tt.Frame()
+	finishFrames(tt)
+	if a.diffWrap == before {
+		t.Fatal("compact diff menu did not toggle line wrapping")
+	}
 }
 
 // The scrollable metadata should not take keyboard navigation away from

@@ -25,6 +25,7 @@ type registeredCommandRunner struct {
 }
 
 func (r *registeredCommandRunner) start(cmd *oscommands.CmdObj) func() {
+	scopeLoaderHistory(cmd)
 	useLiteralPathspecs(cmd)
 	if r.jj != nil && r.jj.own != nil {
 		if args := cmd.Args(); len(args) > 0 && args[0] == "git" {

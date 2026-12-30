@@ -37,7 +37,13 @@ func TestProfessionalHistoryTitleCenteredOnHash(t *testing.T) {
 		t.Fatalf("missing detail title or hash: title=%+v hash=%+v", title, hash)
 	}
 	historySpacingNear(t, "commit header height", header.Bounds.H, 44)
-	historySpacingNear(t, "commit header center", hash.Bounds.X+hash.Bounds.W/2, header.Bounds.X+header.Bounds.W/2)
+	historySpacingNear(t, "commit hash horizontal center", hash.Bounds.X+hash.Bounds.W/2, header.Bounds.X+header.Bounds.W/2)
+	copy := historySpacingRect(t, h.tester, "Copy commit hash")
+	more := historySpacingRect(t, h.tester, "More commit actions")
+	if copy.X < header.Bounds.X || copy.X+copy.W > hash.Bounds.X+0.5 ||
+		hash.Bounds.X+hash.Bounds.W > more.X+0.5 || more.X+more.W > header.Bounds.X+header.Bounds.W+1 {
+		t.Fatalf("header hash and actions overlap: header=%+v hash=%+v copy=%+v more=%+v", header.Bounds, hash.Bounds, copy, more)
+	}
 	message, ok := h.tester.AccessNamed("Commit message")
 	if !ok || message.Offscreen {
 		t.Fatal("missing commit message box")
@@ -50,7 +56,7 @@ func TestProfessionalHistoryTitleCenteredOnHash(t *testing.T) {
 	}
 }
 
-func TestProfessionalHistoryNarrowFileHeadingKeepsCountTogether(t *testing.T) {
+func TestProfessionalHistoryNarrowFileCountAndAccessibleList(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.openSection(t, sectionHistory)
 	h.waitFor(t, "history files", func() bool { return len(h.app.commitFiles) == 2 && !h.app.commitFilesLoading })
@@ -58,20 +64,17 @@ func TestProfessionalHistoryNarrowFileHeadingKeepsCountTogether(t *testing.T) {
 	h.app.historyFilter.paneSplitPercent = 70
 	h.app.historyFilter.paneSplitReady = true
 	h.refresh()
-	title, ok := h.tester.AccessNamed("Commit files")
-	if !ok || title.Bounds.W == 0 {
-		t.Fatal("missing file heading")
+	if title, ok := h.tester.AccessByRole(ui.RoleText, "Commit files"); ok && !title.Offscreen && title.Bounds.W > 0 {
+		t.Fatalf("obsolete visual heading remains: %+v", title)
 	}
-	found := false
-	for _, item := range h.tester.AccessAll() {
-		if item.Name == "2" && item.Bounds.X >= title.Bounds.X+title.Bounds.W-1 &&
-			item.Bounds.X < title.Bounds.X+title.Bounds.W+16 &&
-			math.Abs(float64(item.Bounds.Y+item.Bounds.H/2-title.Bounds.Y-title.Bounds.H/2)) < 3 {
-			found = true
-		}
+	list, ok := h.tester.AccessByRole(ui.RoleList, "Commit files")
+	if !ok || list.Offscreen || list.Bounds.W <= 0 || list.Bounds.H < 30 {
+		t.Fatalf("accessible commit file list is missing: %+v", list)
 	}
-	if !found {
-		t.Fatal("file count is not alongside its heading")
+	count := historySpacingRect(t, h.tester, "2 files")
+	modes := historySpacingRect(t, h.tester, "Show files as a flat list")
+	if count.Y+count.H > modes.Y+1 || modes.Y+modes.H > list.Bounds.Y+1 {
+		t.Fatalf("file count, controls and list are out of order: count=%+v modes=%+v list=%+v", count, modes, list.Bounds)
 	}
 	for _, name := range []string{"Show files as a flat list", "Show files as tree", "Find a file", "More history detail actions"} {
 		if item, ok := h.tester.AccessNamed(name); !ok || item.Offscreen || item.Bounds.W == 0 {

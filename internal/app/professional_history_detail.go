@@ -42,6 +42,7 @@ func (a *app) historyPaneDetailViewState() commitDetailViewState {
 func (a *app) historyCommitDetailPane(options *professionalHistoryDetailOptions) {
 	state := a.historyPaneDetailViewState()
 	state.fileNote = options.fileNote
+	state.historyLineCounts = &options.showLineCounts
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		if commit, ok := a.selectedVisibleCommit(); ok {
 			options.updateBranches(commit)
@@ -85,7 +86,7 @@ func (a *app) requestHistoryDetailReads(commit repository.Commit, state commitDe
 		// Diff options invalidate the patch without changing the preview key.
 		// The finder may have selected a different row in the meantime.
 		preview := a.historyFilter.filePreview
-		if preview.open && preview.commit.Hash == commit.Hash && a.commitDiffHash == "" {
+		if preview.open && !preview.snapshot && preview.commit.Hash == commit.Hash && a.commitDiffHash == "" {
 			state.requestDiff(commit, preview.file)
 		}
 		if files := *state.files; files != nil && *state.filesHash == commit.Hash {
@@ -102,8 +103,12 @@ func (a *app) requestHistoryDetailReads(commit repository.Commit, state commitDe
 }
 
 func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDetailViewState, options *professionalHistoryDetailOptions) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
-		s.Gap(8), s.Background(s.Palette.Background)).Children(func() {
+	body := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0),
+		s.Gap(10), s.Background(s.Palette.Background))
+	services := currentServices()
+	paneSize := body.Size()
+	short := func() bool { return paneSize.Get().Height < 410 }
+	body.Children(func() {
 		ui.ScrollView().Label(tr("Commit details")).Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1),
 			restyled(func(*ui.Theme) s.Attr {
 				if a.commitFilesCollapsed {
@@ -112,14 +117,23 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 				return s.MaxHeight(s.Percent(70))
 			})).Children(func() {
 			ui.Column().Label(tr("Commit header")).Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Text("commit: "+historyShortHash(commit)).Style(smallText(1), s.LineHeight(1.5), s.SingleLine(true)).Selectable()
+				a.keyboardBar("history-actions", ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 10), s.Align(s.Center), s.Gap(4)), func() {
+					copyHash := tabIconButton("Copy commit hash", "Copy the full commit hash", copyIcon, 13,
+						func() bool { return a.actionBusy }, func() { a.notifyCopied(services, "commit hash", commit.Hash) })
+					barMember(copyHash)
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Center)).Children(func() {
+						ui.Text("commit: "+historyShortHash(commit)).Style(smallText(1), s.LineHeight(1.5), s.SingleLine(true),
+							s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Ellipsis("…")).Tooltip(commit.Hash).Selectable()
+					})
+					button := historyMoreButton("More commit actions")
+					button.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.historyCompactActionsMenu(m, commit) }))
+					keepStopArrows(button)
 				})
 				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(s.Palette.Border))
 			})
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 10, 0, 10), s.Gap(5)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 10, 0, 10), s.Gap(5), s.When(short, s.Gap(2))).Children(func() {
 				ui.Column().Label(tr("Commit message")).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(40),
-					s.Padding(10), s.Gap(5), s.Background(s.Palette.Surface), s.BorderWidth(1),
+					s.Padding(10), s.Gap(5), s.Background(s.Palette.Background), s.BorderWidth(1),
 					s.BorderColor(s.Palette.Border), cornerRadius(0)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 						type titleState struct {
@@ -136,7 +150,6 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 							title := a.taggedSubject(shown.subject, nil, smallText(0), []s.Attr{
 								smallText(1), s.LineHeight(1.5), s.SingleLine(false),
 							}).Style(s.MinWidth(0), s.Grow(1))
-							services := currentServices()
 							title.OnPointer(safeEvent(func(event ui.PointerEvent) {
 								if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
 									a.notifyCopied(services, "title", shown.raw)
@@ -145,11 +158,9 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 							}))
 						})
 						if a.canMutateGitWorkspace() && a.commitHistoryEditable(commit) && !a.jjMode() {
-							flatIconButton("Edit commit message", "Edit this commit message", editIcon, 13, 3,
-								func() bool {
-									return a.session == nil || a.actionBusy || a.snapshot.Operation != "" || a.snapshot.Branch == "" || !a.commitHistoryEditable(commit)
-								},
-								func() { a.openCommitRewordForm(commit) })
+							bareIconButton("Edit commit message", "Edit this commit message", editIcon, func() { a.openCommitRewordForm(commit) }).Disabled(liveBool(func() bool {
+								return a.session == nil || a.actionBusy || a.snapshot.Operation != "" || a.snapshot.Branch == "" || !a.commitHistoryEditable(commit)
+							})).Style(s.Padding(2))
 						}
 					})
 					ui.Show(liveBool(func() bool { return !a.settings.CommitInfoCollapsed }), func() {
@@ -168,29 +179,16 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 						})
 					})
 				})
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.GapX(8), s.GapY(5), s.Wrap(true)).Children(func() {
-					a.keyboardBar("history-actions", ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)),
-						s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Wrap(true)), func() {
-						a.commitActionBar(commit, a.commitHistoryEditable(commit))
-					})
-					a.diffViewOptionsWith(a.commitDetailsLayoutControl, true)
-				})
-				a.customPatchBar()
-				a.commitHashRowWith(commit, "Copy commit hash", func() {
-					a.commitDescriptionButton(commit, state.message)
-					a.commitInfoToggle()
-				})
 				ui.Show(liveBool(func() bool { return !a.settings.CommitInfoCollapsed }), func() {
 					a.historyCommitMetadata(commit, state, options)
-				})
+				}, a.commitInfoToggle)
+				a.customPatchBar()
 			})
 		})
-		// The expanded column needs a heading, an actions row, the search
-		// field, a complete file row and the bottom inset. Let the metadata
-		// scroll sooner on a short window instead of clipping that first file.
+		// Keep the mode switch, search and at least one file outside the metadata scroll view.
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(40), s.Padding(0, 10, 8, 10),
 			s.When(liveBool(func() bool { return a.commitFilesCollapsed }), s.NoShrink(true)),
-			s.When(liveBool(func() bool { return !a.commitFilesCollapsed }), s.MinHeight(2*iconButtonHeight+2*2+27+32+8))).Children(func() {
+			s.When(liveBool(func() bool { return !a.commitFilesCollapsed }), s.MinHeight(iconButtonHeight+2+27+32+8))).Children(func() {
 			ui.DynamicOn(live(func() bool { return a.commitFilesCollapsed }), func(collapsed bool) {
 				if collapsed {
 					ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
@@ -205,7 +203,78 @@ func (a *app) historyCommitDetailBody(commit repository.Commit, state commitDeta
 	})
 }
 
+func historyMoreButton(label string) ui.Element {
+	button := navButtonBase().Label(tr(label)).Tooltip(tr(label)).Style(iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	button.Children(func() { ui.Icon(moreIcon).Style(s.FontSize(14)) })
+	barMember(button)
+	return button
+}
+
+// Keep commit and diff commands in the same place at every split width.
+func (a *app) historyCompactActionsMenu(m *ui.Menu, commit repository.Commit) {
+	if a.canMutateGitWorkspace() {
+		m.Item(tr("Cherry-pick this commit")).Disabled(a.session == nil || a.actionBusy).
+			OnClick(handler(func() { a.confirmCommitActionFor(commit, false) }))
+		m.Item(tr("Create a branch here")).Disabled(a.session == nil || a.actionBusy).
+			OnClick(handler(func() { a.openCommitBranchForm(commit) }))
+	}
+	m.Item(tr("Compare commit with HEAD")).Disabled(a.session == nil || a.actionBusy).
+		OnClick(handler(func() { a.compareCommit(commit, false) }))
+	if a.session != nil && !a.actionBusy {
+		m.Separator()
+		a.commitMoreMenu(m, commit, a.commitHistoryEditable(commit))
+	}
+	m.Separator()
+	info := "Hide commit information"
+	if a.settings.CommitInfoCollapsed {
+		info = "Show commit information"
+	}
+	m.Item(tr(info)).OnClick(handler(func() {
+		a.settings.CommitInfoCollapsed = !a.settings.CommitInfoCollapsed
+		a.applySettingsChange()
+	}))
+	if msg := &a.commitDetailMessage; msg.hash == commit.Hash && strings.TrimSpace(msg.message.Description) != "" {
+		m.Item(tr("Expand description")).OnClick(handler(func() { a.openCommitDescription(commit, msg.message.Description, msg.raw) }))
+	}
+	m.Submenu(tr("Commit details layout"), func(sub *ui.Menu) {
+		for i, label := range []string{"Switch layout (Left/Right)", "Switch layout (Top/Bottom)"} {
+			sub.Item(tr(label)).Radio(a.commitDetailsLayout == i).OnClick(handler(func() {
+				if a.commitDetailsLayout == i {
+					return
+				}
+				a.commitDetailsLayout = i
+				if a.workbench == nil {
+					a.settings.CommitDetailsLayout = i
+					a.saveSettings()
+				}
+			}))
+		}
+	})
+	m.Submenu(tr("Diff view"), func(sub *ui.Menu) {
+		sub.Item(tr("Toggle whitespace-only diff changes")).Checked(a.shownDiffOptions().IgnoreWhitespace).OnClick(handler(a.toggleDiffWhitespace))
+		if a.wholeFileAvailable() {
+			sub.Item(tr("Show whole file")).Checked(a.diffWholeFile).OnClick(handler(a.toggleWholeFile))
+		}
+		sub.Item(tr("Toggle diff layout")).Checked(a.diffSplit).OnClick(handler(a.toggleDiffLayout))
+		if a.diffSplit {
+			sub.Item(tr("Toggle diff connectors")).Checked(diffConnectors.Load()).OnClick(handler(a.toggleDiffConnectors))
+		}
+		sub.Item(tr("Toggle diff line wrapping")).Checked(a.diffWrap).OnClick(handler(a.toggleDiffWrap))
+		sub.Item(tr("Toggle moved-line notes")).Checked(diffMovedLines.Load()).OnClick(handler(a.toggleDiffMovedLines))
+		shown, ok := a.activeDiff()
+		sub.Item(tr("Save diff")).Disabled(!ok || shown.patch == "").OnClick(handler(a.exportDiff))
+		label := "Maximize panel"
+		if a.paneMax.on || a.sidePanesShut() {
+			label = "Restore panel"
+		}
+		sub.Item(tr(label)).OnClick(handler(a.toggleMaximizePane))
+	})
+}
+
 func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetailViewState, options *professionalHistoryDetailOptions) {
+	if commit.AuthorName != "" || commit.AuthorEmail != "" {
+		ui.Text(tr("Author")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.5))
+	}
 	ui.Row().Style(s.Width(s.Fill), s.GapX(8), s.GapY(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		hasAuthor := commit.AuthorName != "" || commit.AuthorEmail != ""
 		if hasAuthor || commit.UnixTimestamp != 0 {
@@ -220,12 +289,12 @@ func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetail
 					if hasAuthor {
 						who := authorIdentity(commit)
 						a.authorCardTrigger(commit, false).Role(ui.RoleGroup).Style(s.Padding(0)).Children(func() {
-							ui.Text(who).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.LineHeight(20.0/14),
+							ui.Text(authorLabel(commit.AuthorName, commit.AuthorEmail)).Style(s.FontSize(14), s.LineHeight(20.0/14),
 								s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).Tooltip(who)
 						})
 					}
 					if commit.UnixTimestamp != 0 {
-						ui.Text(time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04")).
+						ui.Text(time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04:05")).
 							Style(smallText(2), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					}
 				})
@@ -238,56 +307,18 @@ func (a *app) historyCommitMetadata(commit repository.Commit, state commitDetail
 				commitSignaturePill(signature)
 			})
 		}
-		if commit.LinesAdded != 0 || commit.LinesDeleted != 0 || commit.StatsPending {
-			ui.Spacer()
-			a.commitDiffStatBlocks(commit, func() bool { return false })
+	})
+	if len(commit.Parents) > 0 {
+		parents := make([]string, 0, len(commit.Parents))
+		for _, parent := range commit.Parents {
+			parents = append(parents, shortParentHash(parent))
 		}
-	})
-	ui.Row().Style(s.Width(s.Fill), smallText(1), s.LineHeight(1.5), s.GapX(5), s.GapY(3), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.DynamicOn(live(func() string {
-			current, ok := a.selectedVisibleCommit()
-			if !ok || current.Hash != commit.Hash || !options.showBranches {
-				return ""
-			}
-			return options.branchLabel(current)
-		}), func(branches string) {
-			if branches != "" {
-				ui.Text(tr("Branches")+": "+branches).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true),
-					s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Shrink(1), s.Ellipsis("…")).Tooltip(branches)
-			}
-		})
-		// Ref updates replace the immutable marks even when the SHA stays
-		// selected. Rebuild only the labels, leaving the file finder mounted.
-		ui.DynamicOn(live(func() *repository.CommitMarks {
-			if current, ok := a.selectedVisibleCommit(); ok && current.Hash == commit.Hash {
-				return current.Marks
-			}
-			return nil
-		}), func(marks *repository.CommitMarks) {
-			current := repository.Commit{Marks: marks}
-			if tags := current.Tags(); len(tags) > 0 {
-				label := trf("Tags: %s", strings.Join(tags, ", "))
-				ui.Text(label).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true),
-					s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Ellipsis("…")).Tooltip(label)
-			}
-		})
-		ui.DynamicOn(live(func() string {
-			if state.filesHash == nil || state.filesLoading == nil || state.filesError == nil || state.files == nil {
-				return ""
-			}
-			if *state.filesHash != commit.Hash || *state.filesLoading || *state.filesError != "" || *state.files == nil {
-				return ""
-			}
-			if len(*state.files) == 1 {
-				return tr("1 file")
-			}
-			return trf("%d files", len(*state.files))
-		}), func(label string) {
-			if label != "" {
-				ui.Text(label).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			}
-		})
-	})
+		ui.Text(tr("Parent")+": "+strings.Join(parents, ", ")).
+			Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0),
+				s.MaxWidth(s.Percent(100)), s.Shrink(1), s.Ellipsis("…")).
+			Tooltip(strings.Join(commit.Parents, ", ")).Selectable()
+	}
+	options.historySummary(commit, state)
 }
 
 func (a *app) historyFilePreviewPane() {
@@ -310,6 +341,10 @@ func (a *app) historyFilePreviewPane() {
 				a.notifyCopied(services, "commit hash", commit.Hash)
 			})
 		})
+		if preview.snapshot {
+			a.historySnapshotPreview(commit, file.Path)
+			return
+		}
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 			a.keyboardBar("file-preview-actions", ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Center),
 				s.Gap(4), s.Wrap(true)), func() {
@@ -339,6 +374,10 @@ func (a *app) historyFilePreviewPane() {
 }
 
 func (a *app) openHistoryFilePreview(commit repository.Commit, file repository.CommitFile) {
+	a.showHistoryFile(commit, file, false)
+}
+
+func (a *app) showHistoryFile(commit repository.Commit, file repository.CommitFile, snapshot bool) {
 	preview := &a.historyFilter.filePreview
 	if preview.open && preview.commit.Hash == commit.Hash && preview.file.Path == file.Path {
 		return
@@ -350,6 +389,7 @@ func (a *app) openHistoryFilePreview(commit repository.Commit, file repository.C
 		a.commitList.keepPlace()
 	}
 	preview.open = true
+	preview.snapshot = snapshot
 	preview.commit = commit
 	preview.file = file
 	if a.commitFilesHash == commit.Hash {
@@ -364,7 +404,9 @@ func (a *app) openHistoryFilePreview(commit repository.Commit, file repository.C
 	// fast second click from showing the first file's diff under the new
 	// title while the replacement read is in flight.
 	a.clearCommitDiff()
-	a.requestCommitFileDiff(commit, file)
+	if !snapshot {
+		a.requestCommitFileDiff(commit, file)
+	}
 	redraw()
 }
 
@@ -423,7 +465,7 @@ func (a *app) historyFileFinderButton(state commitDetailViewState) {
 
 func (a *app) professionalHistoryFileFinderButton(state commitDetailViewState) {
 	on := liveBool(func() bool { return *state.fileSearchOpen })
-	button := compactIconButton(navButton("")).Checked(on).
+	button := navButtonBase().Style(iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover))).Checked(on).
 		Label(func() string {
 			if on() {
 				return tr("Close file finder")

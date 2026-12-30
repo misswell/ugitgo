@@ -51,7 +51,7 @@ func (r changeRow) groupLabel() string {
 }
 
 func (a *app) professionalHasChangeGroups() bool {
-	return len(a.professionalPending.groups.names) > 0 && a.professionalPendingIndependent()
+	return (!a.fileTreeMode || len(a.professionalPending.groups.names) > 0) && a.professionalPendingIndependent()
 }
 
 func (groups *professionalChangeGroups) validName(name string) bool {

@@ -415,7 +415,7 @@ func (a *app) professionalPendingTogglePath(file repository.File, pending bool) 
 func (a *app) buildProfessionalPendingRows(files []repository.File) []changeRow {
 	rowsFiles := a.visibleReviewFiles(a.professionalPendingMappedFiles(files))
 	flat := buildChangeRows(rowsFiles, a.fileSearch, a.ignoreUntracked, a.mergeExpanded, a.stagedExpanded, a.changesExpanded)
-	if groups := &a.professionalPending.groups; a.changesExpanded && len(files) > 0 && len(groups.names) > 0 {
+	if groups := &a.professionalPending.groups; a.changesExpanded && len(files) > 0 && a.professionalHasChangeGroups() {
 		flat = groups.groupRows(flat, a.fileSearch, a.changesNarrowed())
 	}
 	if a.fileTreeMode {

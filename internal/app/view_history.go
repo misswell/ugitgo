@@ -583,7 +583,55 @@ func (a *app) historyView() {
 	})
 }
 
+// The fast opening snapshot doesn't have Git's full log decorations.
+// Index local tips once per refresh so visible rows need only a hash lookup.
+func (a *app) historyTipMarks(hash string) *repository.CommitMarks {
+	q := &a.historyFilter
+	if q.tipMarks == nil || q.tipMarksSnapshot != a.snapshotSeq || q.tipMarksVersion != a.branchRowsVersion {
+		q.tipMarksSnapshot, q.tipMarksVersion = a.snapshotSeq, a.branchRowsVersion
+		q.tipMarks = make(map[string]*repository.CommitMarks)
+		for _, b := range a.snapshot.Branches {
+			if b.DetachedHead || b.Name == "" {
+				continue
+			}
+			head := b.Head || b.Name == a.snapshot.Branch
+			tip := ""
+			if head {
+				tip = a.snapshot.HeadHash
+			} else if a.branchTipsSeq == a.snapshotSeq {
+				tip = a.branchTips[b.Name].Hash
+			}
+			if tip == "" {
+				continue
+			}
+			marks := q.tipMarks[tip]
+			if marks == nil {
+				marks = &repository.CommitMarks{}
+				q.tipMarks[tip] = marks
+			}
+			marks.Refs = append(marks.Refs, repository.CommitRef{Name: b.Name, Kind: repository.CommitRefBranch, Head: head})
+		}
+	}
+	return q.tipMarks[hash]
+}
+
 func (a *app) historyListPane() {
+	if _, ok := a.session.(repository.BranchTipsSession); ok {
+		a.requestBranchTips(false)
+		type revision struct {
+			snapshot uint64
+			loading  bool
+		}
+		// A refresh can replace the opening snapshot while the tip read
+		// is in flight. Request the new tips once the previous read ends.
+		ui.Watch(live(func() revision {
+			return revision{a.snapshotSeq, a.branchTipsLoading}
+		}), func(now, previous revision) {
+			if !now.loading && (now.snapshot != previous.snapshot || previous.loading && a.branchTipsError == "") {
+				a.requestBranchTips(false)
+			}
+		})
+	}
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(0), s.Padding(0, 0, 8, 0),
 		s.Background(s.Palette.Background)).Children(func() {
 		a.historyListHeader()
@@ -623,6 +671,13 @@ func (a *app) historyListPane() {
 // commit; the marks that change without it are bound.
 func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool) {
 	marked := live(func() bool { return a.markedBaseCommit.Hash != "" && a.markedBaseCommit.Hash == commit.Hash })
+	active := func() bool { return row.Selected() && row.Focused() }
+	metadata := restyled(func(t *ui.Theme) s.Attr {
+		if active() {
+			return s.Of(s.TextColor(t.AccentText), smallText(1))
+		}
+		return s.Of(s.TextColor(t.TextMuted.Alpha(0.72)), smallText(1))
+	})
 	type historyRowLanes struct {
 		row    *graphRow
 		count  int
@@ -664,11 +719,22 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 	}))
 	element.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
-		a.drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, false,
-			p.Theme(), graph.traced, window(graph.count))
+		theme := *p.Theme()
+		selected := ui.Untrack(row.Selected)
+		focused := ui.Untrack(row.Focused)
+		accent := selected && focused
+		if selected && spaceTheme(&theme) {
+			theme.Background = spaceSelection(&theme)
+			accent = false
+		} else if selected && !focused {
+			theme.Background = theme.SurfacePressed
+		}
+		a.drawGraphRow(p, r, *graph.row, graph.count, accent, hovered && !selected, false,
+			&theme, graph.traced, window(graph.count))
 	}))
 	ui.Watch(lanes.Get, func(_, _ historyRowLanes) { element.Repaint() })
 	ui.Watch(row.Selected, func(_, _ bool) { element.Repaint() })
+	ui.Watch(row.Focused, func(_, _ bool) { element.Repaint() })
 	element.Children(func() {
 		ui.Box().Style(s.NoShrink(true), s.Width(func() s.Length {
 			graph := lanes.Get()
@@ -677,42 +743,73 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 		}))
 		a.commitSelectionCheckbox(commit)
 		// Keep the time and SHA visible when the author and decorations fold.
-		a.commitSubjectText(commit, row, s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-		jjCommitMarks(commit, commitMetaStyle(row), row.Selected)
+		a.taggedSubject(commitSubject(commit), active, smallText(2), nil).
+			Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Overflow(s.Clip))
+		jjCommitMarks(commit, metadata, active)
 		wide := live(func() bool {
 			width := size.Get().Width
 			return width == 0 || width >= 430
 		})
 		ui.Show(wide, func() {
-			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
+			ui.Show(marked, func() { rowBadge(tr("Rebase base"), active) })
 			ui.DynamicOn(live(func() *repository.CommitMarks {
 				commits, index := a.visibleCommits(), row.Index()
 				if index >= 0 && index < len(commits) && commits[index].Hash == commit.Hash {
-					return commits[index].Marks
+					if len(commits[index].Refs()) != 0 {
+						return commits[index].Marks
+					}
+					return a.historyTipMarks(commit.Hash)
 				}
 				return commit.Marks
 			}), func(marks *repository.CommitMarks) {
 				current := commit
 				current.Marks = marks
 				if len(current.Refs()) > 0 {
-					ui.Row().Style(s.Gap(4), s.MinWidth(0), s.MaxWidth(s.Percent(30)), s.Overflow(s.Clip)).Children(func() {
-						a.commitRefBadges(current, row.Selected)
+					ui.Show(live(func() bool { return size.Get().Width >= 700 }), func() {
+						ui.Row().Style(s.Gap(4), s.MinWidth(0), s.MaxWidth(s.Percent(30)), s.Overflow(s.Clip)).Children(func() {
+							a.commitRefBadges(current, active)
+						})
+					}, func() {
+						refs := make([]string, 0, len(current.Refs()))
+						// Keep branch names ahead of tags when this compact cell
+						// cannot show every decoration. The tooltip retains all.
+						for _, tags := range []bool{false, true} {
+							for _, ref := range current.Refs() {
+								if (ref.Kind == repository.CommitRefTag) != tags {
+									continue
+								}
+								name := ref.Name
+								if ref.Head && ref.Kind == repository.CommitRefBranch {
+									name = "HEAD · " + name
+								}
+								refs = append(refs, name)
+							}
+						}
+						label := strings.Join(refs, ", ")
+						ui.Text(label).Style(metadata, s.TextColor(s.Palette.TextMuted), s.Width(90), s.NoShrink(true), s.SingleLine(true),
+							s.Padding(0, 4), s.Background(s.Palette.Surface), s.BorderWidth(1),
+							s.BorderColor(s.Palette.Border), cornerRadius(0), s.Ellipsis("…")).Tooltip(label)
 					})
 				}
 			})
 		})
 		if relTime(commit.UnixTimestamp) != "" {
 			ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
-				Style(commitMetaStyle(row), s.SingleLine(true), s.Shrink(0))
+				Style(metadata, s.SingleLine(true), s.Shrink(0)).
+				Tooltip(time.Unix(commit.UnixTimestamp, 0).Format("2006-01-02 15:04:05 MST"))
 		}
 		ui.Show(live(func() bool { return wide() && !a.historyFilter.hideAuthor }), func() {
 			if !compact {
 				a.authorAvatarSized(commit, func() float32 { return min(height, a.avatarSize()) })
 			}
-			ui.Text(commit.AuthorName).Style(commitMetaStyle(row), s.SingleLine(true), s.MaxWidth(110),
-				s.MinWidth(0), s.Shrink(1))
+			ui.Text(commit.AuthorName).Style(metadata, s.SingleLine(true), s.Width(func() s.Length {
+				if size.Get().Width >= 700 {
+					return s.Px(110)
+				}
+				return s.Px(72)
+			}), s.NoShrink(true), s.Ellipsis("…")).Tooltip(authorIdentity(commit))
 		})
-		ui.Text(historyShortHash(commit)).Style(commitMetaStyle(row), s.SingleLine(true), s.Shrink(0)).
+		ui.Text(historyShortHash(commit)).Style(metadata, s.SingleLine(true), s.Shrink(0)).
 			Tooltip(commit.Hash)
 	})
 	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
@@ -1060,6 +1157,8 @@ type commitDetailViewState struct {
 	fileActions func(commit repository.Commit, file repository.CommitFile, selected func() bool)
 	// fileNote, when set, adds to a file row what this source knows of it.
 	fileNote func(commit repository.Commit, path string)
+	// Only the professional History file list hides line counts by default.
+	historyLineCounts *bool
 	// dialog says the panes are in a dialog, which leaves out what acts on
 	// the page behind it.
 	dialog bool
@@ -1652,7 +1751,11 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 	hover := ui.NewSignal(false)
 	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	guides.decorate(element, item.tree, row).Children(func() {
-		fileTypeMark(file.Path, 13, row.Selected)
+		if state.historyLineCounts != nil {
+			historyStatusMark(file.Status, row.Selected)
+		} else {
+			fileTypeMark(file.Path, 13, row.Selected)
+		}
 		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
 		if state.fileNote != nil {
 			state.fileNote(commit(), file.Path)
@@ -1661,6 +1764,12 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 			ui.Show(func() bool { return hover.Get() || row.Selected() }, func() {
 				listRowActions(func() { state.fileActions(commit(), file, row.Selected) })
 			})
+		}
+		if state.historyLineCounts != nil {
+			ui.Show(liveBool(func() bool { return *state.historyLineCounts }), func() {
+				ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
+			})
+			return
 		}
 		ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
 		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {

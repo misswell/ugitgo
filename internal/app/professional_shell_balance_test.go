@@ -123,7 +123,13 @@ func TestProfessionalShellToolbarBalance(t *testing.T) {
 							t.Fatalf("width %g, toolbar button %q missing", width, title)
 						}
 					}
-					for _, label := range []string{"Settings", "Copy repository path", "Command log", "Storage & cache"} {
+					statusActions := []string{"Settings", "Copy repository path", "Command log"}
+					if width <= 1024 {
+						statusActions = append(statusActions, "More status actions")
+					} else {
+						statusActions = append(statusActions, "Storage & cache")
+					}
+					for _, label := range statusActions {
 						if !testControlFullyVisible(tt, tr(label)) {
 							t.Fatalf("width %g, %q clipped", width, label)
 						}

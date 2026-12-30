@@ -30,8 +30,18 @@ func (a *app) professionalBranchMenuAction(branch repository.Branch) func(*ui.Me
 	generation, seq, root := a.generation, a.snapshotSeq, a.snapshot.Root
 	return func(menu *ui.Menu, label string, blocked bool, run func()) *ui.MenuItem {
 		return menu.Item(tr(label)).Disabled(blocked || a.actionBusy).OnClick(handler(func() {
-			if blocked || a.actionBusy || a.session == nil || !a.professionalBranchDrawer() || !a.canMutateGitWorkspace() ||
+			if blocked || a.actionBusy || a.session == nil || (!a.professionalBranchDrawer() && !a.professionalBranchSwitch.open) || !a.canMutateGitWorkspace() ||
 				a.generation != generation || a.snapshotSeq != seq || a.snapshot.Root != root {
+				return
+			}
+			if a.professionalBranchSwitch.open {
+				for _, candidate := range a.snapshot.Branches {
+					if candidate.Name == branch.Name && !candidate.DetachedHead {
+						a.closeProfessionalBranchSwitch(true)
+						run()
+						return
+					}
+				}
 				return
 			}
 			for row, source := range a.branchLists().locals {
@@ -55,7 +65,7 @@ func (a *app) professionalLocalBranchMenu(m *ui.Menu, b repository.Branch, servi
 	action := a.professionalBranchMenuAction(b)
 	name, ref := b.Name, professionalBranchRef(b.Name, false)
 	worktree, exists := a.branchWorktree(name)
-	occupied := exists && !worktree.Missing
+	occupied := b.Head || name == a.professionalBranchSwitchHead() || exists && !worktree.Missing
 	_, worktrees := a.session.(repository.WorktreeSession)
 	_, forgeReady := a.session.(forgeCommandSession)
 	untracked := b.UpstreamRemote == "" || b.UpstreamGone

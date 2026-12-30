@@ -88,19 +88,25 @@ func TestProfessionalHistoryFileTypeFilterInteraction(t *testing.T) {
 	h.openSection(t, sectionHistory)
 	h.waitFor(t, "commit files", func() bool { return len(h.app.commitFiles) == 2 && !h.app.commitFilesLoading })
 	h.refresh()
-	if err := h.tester.Click("History file type"); err != nil {
+	if err := h.tester.Click("More history detail actions"); err != nil {
 		t.Fatalf("open file types: %v", err)
 	}
-	h.chooseMenuItem(t, "Files without extension")
+	h.refresh()
+	if !clickDrawnItem(h.tester, "History file type") || !clickDrawnItem(h.tester, "Files without extension") {
+		t.Fatal("file type submenu missing Files without extension")
+	}
 	h.settle(t)
 	h.refresh()
 	if h.tester.HasText("one.txt") || h.tester.HasText("two.txt") {
 		t.Fatalf("type filter did not hide txt files: %q", h.texts())
 	}
-	if err := h.tester.Click("History file type"); err != nil {
+	if err := h.tester.Click("More history detail actions"); err != nil {
 		t.Fatalf("reopen file types: %v", err)
 	}
-	h.chooseMenuItem(t, "All file types")
+	h.refresh()
+	if !clickDrawnItem(h.tester, "History file type") || !clickDrawnItem(h.tester, "All file types") {
+		t.Fatal("file type submenu missing All file types")
+	}
 	h.settle(t)
 	h.refresh()
 	if !h.tester.HasText("one.txt") || !h.tester.HasText("two.txt") {

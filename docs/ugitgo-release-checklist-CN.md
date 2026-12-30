@@ -228,7 +228,7 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 
 1. 核对标签、完整提交和 Release 工作流运行编号。只从该次运行下载 `signing-input-<完整提交>`，检查 `commit.txt` 和 `shasum -a 256 -c input.sha256`，只读挂载通用 DMG 并提取应用。检查包标识、版本及主程序与动态库的两种架构。
 2. 签名机直接对该应用签名和公证，装订后放回同一个磁盘映像模板，按上文完成 DMG 公证、只读挂载检查及自动更新签名。禁止用其他来源的构建替换。签名凭据留在签名机。
-3. Actions 在 Verify 通过后创建预发布草稿。核对草稿的标签、目标提交、说明及频道。仅向该草稿上传四个已验证文件，核对远端摘要后最后上传 `SHA256SUMS`。Actions 回下载五个文件，验证摘要、更新地址和两种签名，再检查标签和附件身份并公开预发布。签名机不执行公开操作。
+3. Actions 在 Verify 通过后创建正式版草稿。核对草稿的标签、目标提交、说明及频道。仅向该草稿上传四个已验证文件，核对远端摘要后最后上传 `SHA256SUMS`。Actions 回下载五个文件，验证摘要、更新地址和两种签名，再检查标签和附件身份并发布为 Latest 正式版。签名机不执行公开操作。
 4. 等待超过 90 分钟时保留草稿和已上传文件。先读回状态，校验已有文件，仅补齐缺失项，再重跑失败的发布任务。禁止覆盖已公开版本。
 
 ## v0.1.17 字体与分支选择器回归
@@ -237,3 +237,10 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 - 复查默认分支、长分支及不同窗口宽度下的搜索框、工具按钮和列表。执行 TestProfessionalBranchSwitch、TestProfessionalHeaderBranchUsesSpareWidth 及 TestProfessionalBranchCheckout 系列，验证筛选后只操作所选分支，保留双击偏好与本地修改保护。
 - 检查路径栏开关、网格图标和文字居中、变更分组与储藏入口、历史作者和日期，以及窄窗工具栏。执行 TestProfessionalWorkspace、TestProfessionalChanges 和 TestProfessionalHistory 系列，参见[界面验收记录](ugitgo-layout-review-CN.md)。
 - 交付时仅使用与标签提交匹配的 Actions 通用构建。发布后通过 v0.1.16 隔离副本检查自动更新、正常退出替换、重启，以及已有字体、仓库状态和索引的保留情况。
+
+## v0.1.18 历史详情与正式版更新回归
+
+- 在 1024 × 660 下检查历史详情顶栏、作者、父提交和文件列表。验证拣选、新建分支和比较仍可从菜单进入，窄窗筛选可以收起。运行 TestProfessionalHistoryInitialSplitAt1024、TestProfessionalHistoryMetadataPrecedesFileControls 和 TestProfessionalHistoryNarrowScopeAndFilters。
+- 从提交文件切换到完整目录树，搜索未改动的文件并查看旧版本，切回后保留原有变更列表。验证特殊路径、二进制、子模块、大文件、过期请求与只读边界。运行 TestProfessionalHistorySnapshot、TestProfessionalHistoryGroups 和 internal/repository 下的历史测试。
+- 验证三方冲突处理窗口的草稿与应用、Git LFS 菜单及忽略并停止跟踪。运行 TestProfessionalThreeWayWindowDraftAndApply、TestProfessionalLFS、TestProfessionalIgnoreMenu 和 TestIgnoreUntrack。保留工作区文件与无关暂存项，检测并发修改。
+- 运行 TestReleaseConfigUsesUgitgoIdentity 和 TestReleaseWorkflowRequiresVerifiedTagAndSignedAssets。正式版发布后核对 releases/latest、标签提交、五个附件和两种更新签名。用 v0.1.17 隔离副本检查更新、正常退出及重启，核对版本、偏好和仓库状态。正式版后续更新只跟随稳定渠道。

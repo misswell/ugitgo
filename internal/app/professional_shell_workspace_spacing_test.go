@@ -65,12 +65,14 @@ func TestProfessionalWorkspaceSpacingAcrossWidths(t *testing.T) {
 	if got := h.tester.Clipboard(); got != h.app.snapshot.Root {
 		t.Fatalf("copied path = %q", got)
 	}
-	for _, label := range []string{"Appearance", "Storage & cache"} {
+	for _, label := range []string{"More status actions", "Command log"} {
 		if !testControlFullyVisible(h.tester, label) {
 			t.Fatalf("status action %q is clipped", label)
 		}
 	}
 
+	clickProfessionalButton(t, h.tester, "repo")
+	h.refresh()
 	field, ok := h.tester.AccessByRole(ui.RoleTextField, "Path")
 	if !ok {
 		t.Fatal("path input missing")
@@ -104,7 +106,7 @@ func TestProfessionalWorkspaceSpacingAcrossWidths(t *testing.T) {
 	if h.app.professionalWorkspace.viewMode != professionalWorkspaceGridView {
 		t.Fatal("grid button did not restore the grid")
 	}
-	for _, label := range []string{"Appearance", "Storage & cache"} {
+	for _, label := range []string{"More status actions", "Command log"} {
 		if !testControlFullyVisible(h.tester, label) {
 			t.Fatalf("narrow status action %q is clipped", label)
 		}

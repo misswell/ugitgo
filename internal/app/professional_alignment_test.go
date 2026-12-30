@@ -113,7 +113,7 @@ func TestProfessionalChangesSearchAlignment(t *testing.T) {
 func TestChangesToolbarAfterDividerDrag(t *testing.T) {
 	h, _ := changesTestAppIn(t, parityPendingSnapshot().Files, 1024, 660)
 	h.app.professionalChangesWidthDragged = true
-	for _, width := range []float32{320, 321, 280, 270, 260, 240, 200, 160, 360, 380} {
+	for _, width := range []float32{320, 321, 280, 270, 260, 250, 240, 200, 160, 360, 380} {
 		h.app.professionalChangesPaneWidth = width
 		for _, query := range []string{"", "main"} {
 			h.app.fileSearch = query
@@ -144,17 +144,33 @@ func TestChangesToolbarAfterDividerDrag(t *testing.T) {
 			field, ok := h.tester.AccessByRole(ui.RoleTextField, "Search files")
 			// In the centered mode the idle search is the magnifier. The same
 			// text field expands when focused or when a query is present.
-			compact := width >= 350 && query == ""
+			compact := width >= 250 && query == ""
 			if !ok || field.Offscreen || compact && (field.UnclippedBounds.W != 32 || field.UnclippedBounds.H != 26) || !compact && field.UnclippedBounds.W < 70 {
 				t.Fatalf("missing usable search field in %vpx pane (query %q): %+v", width, query, field.UnclippedBounds)
 			}
 			requireRectInside(t, "search", field.UnclippedBounds, bar)
-			labels := []string{"File filters", "Collapse file list"}
+			labels := []string{"File filters"}
+			if compact && width < 300 {
+				labels = append(labels, "More actions")
+			} else {
+				labels = append(labels, "Collapse file list")
+			}
 			if query != "" {
 				labels = append(labels, "Previous file search result", "Next file search result")
 			}
 			for _, label := range labels {
 				info, ok := h.tester.AccessNamed(label)
+				if label == "More actions" {
+					// The repository header and diff pane have their own overflow buttons.
+					ok = false
+					for _, candidate := range h.tester.AccessAll() {
+						r := candidate.UnclippedBounds
+						if candidate.Name == label && !candidate.Offscreen && r.Y >= bar.Y && r.Y < bar.Y+bar.H && r.X >= bar.X && r.X < bar.X+bar.W {
+							info, ok = candidate, true
+							break
+						}
+					}
+				}
 				if !ok || info.Offscreen {
 					t.Errorf("%vpx query=%q: %s unavailable", width, query, label)
 					continue

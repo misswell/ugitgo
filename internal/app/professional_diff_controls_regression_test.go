@@ -5,7 +5,7 @@ import "testing"
 func TestProfessionalDiffControlsStayVisibleAndOperate(t *testing.T) {
 	f := newDiffEditFixture(t)
 	for _, label := range []string{
-		"Edit in diff", "Open file in editor", "Toggle whitespace-only diff changes", "Show whole file",
+		"Edit in diff", "Open file in editor", "File view", "Diff view", "Blame", "File history",
 		"Toggle diff layout", "Toggle diff line wrapping", "Toggle moved-line notes", "Save diff", "File actions", "More diff options",
 	} {
 		if _, ok := f.tester.Find(label); !ok {
@@ -26,6 +26,19 @@ func TestProfessionalDiffControlsStayVisibleAndOperate(t *testing.T) {
 	if f.app.diffWrap == before {
 		t.Fatal("wrapping control did not change the diff")
 	}
+	if err := f.tester.Click("More diff options"); err != nil {
+		t.Fatal(err)
+	}
+	f.refresh()
+	for _, label := range []string{"Toggle whitespace-only diff changes", "Show whole file"} {
+		if _, ok := f.tester.Find(label); !ok {
+			t.Fatalf("more options missing %q", label)
+		}
+	}
+	if err := f.tester.Click("More diff options"); err != nil {
+		t.Fatal(err)
+	}
+	f.refresh()
 	f.edit(t)
 	if f.app.diffEdit.diff == nil {
 		t.Fatal("edit control did not open the editable diff")

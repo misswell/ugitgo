@@ -1,0 +1,88 @@
+package i18n
+
+func init() {
+	registerTranslations("zh-Hans", map[string]string{
+		"Lock file":                       "锁定文件",
+		"Unlock file":                     "解锁文件",
+		"Track file with Git LFS":         "使用 Git LFS 跟踪文件",
+		"Stop tracking file with Git LFS": "停止使用 Git LFS 跟踪文件",
+		"Locked file":                     "已锁定文件",
+		"Unlocked file":                   "已解锁文件",
+		"Added LFS tracking rule":         "已添加 LFS 跟踪规则",
+		"Removed LFS tracking rule":       "已移除 LFS 跟踪规则",
+		"Lock this file on the configured LFS server. The configured LFS URL may override the selected remote.":                                               "在配置的 LFS 服务器上锁定此文件。配置的 LFS 地址可能覆盖所选远程仓库。",
+		"Unlock this file on the configured LFS server without force. Git LFS refuses an unlock if the file is dirty or locked by someone else.":              "在配置的 LFS 服务器上非强制解锁此文件。如果文件有未提交更改或由其他人锁定，Git LFS 会拒绝解锁。",
+		"Add a literal rule for this file to .gitattributes. The file and index are not converted. Git LFS filters must already be installed before staging.": "在 .gitattributes 中为此文件添加精确规则。文件和暂存区不会被转换；暂存前须已安装 Git LFS 过滤器。",
+		"Remove only this file's exact LFS rule from .gitattributes. Other rules may still track it; existing objects and the index are not changed.":         "仅从 .gitattributes 中移除此文件的精确 LFS 规则。其他规则仍可能跟踪此文件；现有对象和暂存区不会改变。",
+	})
+	registerTranslations("zh-Hant", map[string]string{
+		"Lock file":                       "鎖定檔案",
+		"Unlock file":                     "解除鎖定檔案",
+		"Track file with Git LFS":         "使用 Git LFS 追蹤檔案",
+		"Stop tracking file with Git LFS": "停止使用 Git LFS 追蹤檔案",
+		"Locked file":                     "已鎖定檔案",
+		"Unlocked file":                   "已解除鎖定檔案",
+		"Added LFS tracking rule":         "已新增 LFS 追蹤規則",
+		"Removed LFS tracking rule":       "已移除 LFS 追蹤規則",
+		"Lock this file on the configured LFS server. The configured LFS URL may override the selected remote.":                                               "在設定的 LFS 伺服器上鎖定此檔案。設定的 LFS 網址可能覆蓋所選的遠端儲存庫。",
+		"Unlock this file on the configured LFS server without force. Git LFS refuses an unlock if the file is dirty or locked by someone else.":              "在設定的 LFS 伺服器上以非強制方式解除鎖定此檔案。如果檔案有未提交變更或由他人鎖定，Git LFS 會拒絕解除鎖定。",
+		"Add a literal rule for this file to .gitattributes. The file and index are not converted. Git LFS filters must already be installed before staging.": "在 .gitattributes 中為此檔案新增精確規則。檔案與暫存區不會轉換；暫存前須已安裝 Git LFS 過濾器。",
+		"Remove only this file's exact LFS rule from .gitattributes. Other rules may still track it; existing objects and the index are not changed.":         "僅從 .gitattributes 移除此檔案的精確 LFS 規則。其他規則仍可能追蹤此檔案；現有物件與暫存區不會變更。",
+	})
+	registerTranslations("ja", map[string]string{
+		"Lock file":                       "ファイルをロック",
+		"Unlock file":                     "ファイルのロックを解除",
+		"Track file with Git LFS":         "Git LFS でファイルを追跡",
+		"Stop tracking file with Git LFS": "Git LFS でのファイル追跡を停止",
+		"Locked file":                     "ファイルをロックしました",
+		"Unlocked file":                   "ファイルのロックを解除しました",
+		"Added LFS tracking rule":         "LFS 追跡ルールを追加しました",
+		"Removed LFS tracking rule":       "LFS 追跡ルールを削除しました",
+		"Lock this file on the configured LFS server. The configured LFS URL may override the selected remote.":                                               "設定済みの LFS サーバーでこのファイルをロックします。設定された LFS URL が選択したリモートより優先される場合があります。",
+		"Unlock this file on the configured LFS server without force. Git LFS refuses an unlock if the file is dirty or locked by someone else.":              "設定済みの LFS サーバーでこのファイルのロックを強制せずに解除します。ファイルに未コミットの変更がある場合や他の人がロックしている場合、Git LFS は解除を拒否します。",
+		"Add a literal rule for this file to .gitattributes. The file and index are not converted. Git LFS filters must already be installed before staging.": "このファイルの完全一致ルールを .gitattributes に追加します。ファイルとインデックスは変換されません。ステージする前に Git LFS フィルターをインストールしておく必要があります。",
+		"Remove only this file's exact LFS rule from .gitattributes. Other rules may still track it; existing objects and the index are not changed.":         ".gitattributes からこのファイルの完全一致 LFS ルールのみを削除します。他のルールによって引き続き追跡される場合があります。既存のオブジェクトとインデックスは変更されません。",
+	})
+	registerTranslations("ko", map[string]string{
+		"Lock file":                       "파일 잠금",
+		"Unlock file":                     "파일 잠금 해제",
+		"Track file with Git LFS":         "Git LFS로 파일 추적",
+		"Stop tracking file with Git LFS": "Git LFS 파일 추적 중지",
+		"Locked file":                     "파일을 잠갔습니다",
+		"Unlocked file":                   "파일 잠금을 해제했습니다",
+		"Added LFS tracking rule":         "LFS 추적 규칙을 추가했습니다",
+		"Removed LFS tracking rule":       "LFS 추적 규칙을 제거했습니다",
+		"Lock this file on the configured LFS server. The configured LFS URL may override the selected remote.":                                               "설정된 LFS 서버에서 이 파일을 잠급니다. 설정된 LFS URL이 선택한 원격 저장소보다 우선할 수 있습니다.",
+		"Unlock this file on the configured LFS server without force. Git LFS refuses an unlock if the file is dirty or locked by someone else.":              "설정된 LFS 서버에서 이 파일의 잠금을 강제하지 않고 해제합니다. 파일에 커밋하지 않은 변경 사항이 있거나 다른 사람이 잠근 경우 Git LFS가 해제를 거부합니다.",
+		"Add a literal rule for this file to .gitattributes. The file and index are not converted. Git LFS filters must already be installed before staging.": "이 파일의 정확한 일치 규칙을 .gitattributes에 추가합니다. 파일과 인덱스는 변환되지 않습니다. 스테이징하기 전에 Git LFS 필터가 설치되어 있어야 합니다.",
+		"Remove only this file's exact LFS rule from .gitattributes. Other rules may still track it; existing objects and the index are not changed.":         ".gitattributes에서 이 파일의 정확한 LFS 규칙만 제거합니다. 다른 규칙이 파일을 계속 추적할 수 있으며 기존 객체와 인덱스는 변경되지 않습니다.",
+	})
+	registerTranslations("fr", map[string]string{
+		"Lock file":                       "Verrouiller le fichier",
+		"Unlock file":                     "Déverrouiller le fichier",
+		"Track file with Git LFS":         "Suivre le fichier avec Git LFS",
+		"Stop tracking file with Git LFS": "Arrêter le suivi du fichier avec Git LFS",
+		"Locked file":                     "Fichier verrouillé",
+		"Unlocked file":                   "Fichier déverrouillé",
+		"Added LFS tracking rule":         "Règle de suivi LFS ajoutée",
+		"Removed LFS tracking rule":       "Règle de suivi LFS supprimée",
+		"Lock this file on the configured LFS server. The configured LFS URL may override the selected remote.":                                               "Verrouille ce fichier sur le serveur LFS configuré. L’URL LFS configurée peut prendre le pas sur le dépôt distant sélectionné.",
+		"Unlock this file on the configured LFS server without force. Git LFS refuses an unlock if the file is dirty or locked by someone else.":              "Déverrouille ce fichier sur le serveur LFS configuré sans forcer. Git LFS refuse le déverrouillage si le fichier contient des modifications non validées ou est verrouillé par une autre personne.",
+		"Add a literal rule for this file to .gitattributes. The file and index are not converted. Git LFS filters must already be installed before staging.": "Ajoute une règle littérale pour ce fichier dans .gitattributes. Le fichier et l’index ne sont pas convertis. Les filtres Git LFS doivent être installés avant la mise en index.",
+		"Remove only this file's exact LFS rule from .gitattributes. Other rules may still track it; existing objects and the index are not changed.":         "Supprime uniquement la règle LFS exacte de ce fichier dans .gitattributes. D’autres règles peuvent continuer à le suivre ; les objets existants et l’index ne sont pas modifiés.",
+	})
+	registerTranslations("es", map[string]string{
+		"Lock file":                       "Bloquear archivo",
+		"Unlock file":                     "Desbloquear archivo",
+		"Track file with Git LFS":         "Seguir archivo con Git LFS",
+		"Stop tracking file with Git LFS": "Dejar de seguir archivo con Git LFS",
+		"Locked file":                     "Archivo bloqueado",
+		"Unlocked file":                   "Archivo desbloqueado",
+		"Added LFS tracking rule":         "Regla de seguimiento LFS añadida",
+		"Removed LFS tracking rule":       "Regla de seguimiento LFS eliminada",
+		"Lock this file on the configured LFS server. The configured LFS URL may override the selected remote.":                                               "Bloquea este archivo en el servidor LFS configurado. La URL de LFS configurada puede tener prioridad sobre el repositorio remoto seleccionado.",
+		"Unlock this file on the configured LFS server without force. Git LFS refuses an unlock if the file is dirty or locked by someone else.":              "Desbloquea este archivo en el servidor LFS configurado sin forzar. Git LFS rechaza el desbloqueo si el archivo tiene cambios sin confirmar o está bloqueado por otra persona.",
+		"Add a literal rule for this file to .gitattributes. The file and index are not converted. Git LFS filters must already be installed before staging.": "Añade una regla literal para este archivo en .gitattributes. El archivo y el índice no se convierten. Los filtros de Git LFS deben estar instalados antes de preparar los cambios.",
+		"Remove only this file's exact LFS rule from .gitattributes. Other rules may still track it; existing objects and the index are not changed.":         "Elimina únicamente la regla LFS exacta de este archivo de .gitattributes. Otras reglas pueden seguir rastreándolo; los objetos existentes y el índice no se modifican.",
+	})
+}

@@ -210,7 +210,7 @@ func TestProfessionalChangesDirectoryTreeReferenceWidth(t *testing.T) {
 		if width >= 1024 {
 			flat := requireRect(t, tt, tr("Show files as a flat list"))
 			tree := requireRect(t, tt, tr("Show files as tree"))
-			if math.Abs(float64(bar.W-350)) > 1 || details.W < 400 || flat.W != 50 || tree.W != 50 ||
+			if math.Abs(float64(bar.W-(width-250-524))) > 1 || details.W < 520 || flat.W != 50 || tree.W != 50 ||
 				math.Abs(float64(flat.X+50-bar.X-bar.W/2)) > 0.5 || math.Abs(float64(tree.X-flat.X-flat.W)) > 0.5 {
 				t.Errorf("window %v: changes %+v, modes %+v / %+v, details %+v", width, bar, flat, tree, details)
 			}

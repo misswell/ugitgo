@@ -15,7 +15,7 @@ assert.equal(tag, 'v' + config.version)
 assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), sha)
 
 const notes = readFileSync('scripts/release/notes.md', 'utf8').trim()
-const title = `ugitgo ${tag} macOS Universal 预览版`
+const title = `ugitgo ${tag} macOS Universal 正式版`
 function api(path, method, data) {
   const args = ['api', `repos/${repo}/${path}`]
   if (method) args.push('--method', method, '--input', '-')
@@ -23,7 +23,7 @@ function api(path, method, data) {
 }
 function checkDraft(release) {
   assert.equal(release.draft, true, 'Refusing to change an existing public release')
-  assert.equal(release.prerelease, true)
+  assert.equal(release.prerelease, false)
   assert.equal(release.tag_name, tag)
   assert.equal(release.target_commitish, sha)
   assert.equal(release.name, title)
@@ -33,7 +33,7 @@ assert.equal(api('commits/' + tag).sha, sha)
 const existing = api('releases?per_page=100').filter(r => r.tag_name === tag)
 assert.ok(existing.length <= 1)
 const draft = existing[0] ?? api('releases', 'POST', {
-  tag_name: tag, target_commitish: sha, name: title, body: notes, draft: true, prerelease: true,
+  tag_name: tag, target_commitish: sha, name: title, body: notes, draft: true, prerelease: false,
 })
 checkDraft(draft)
 const path = 'releases/' + draft.id
@@ -56,9 +56,11 @@ for (;;) {
     assert.deepEqual(ids(latest), ids(release))
     assert.equal(api('commits/' + tag).sha, sha)
     console.log('Five digests, checksums, version, download URL and both update signatures verified.')
-    const published = api(path, 'PATCH', { draft: false, prerelease: true, make_latest: 'false' })
+    const published = api(path, 'PATCH', { draft: false, prerelease: false, make_latest: 'true' })
     assert.equal(published.draft, false)
-    assert.equal(published.prerelease, true)
+    assert.equal(published.prerelease, false)
+    assert.equal(published.tag_name, tag)
+    assert.equal(published.id, draft.id)
     console.log(published.html_url)
     break
   }
