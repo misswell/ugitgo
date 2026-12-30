@@ -319,11 +319,20 @@ type professionalHeaderMetrics struct {
 	compactIcons bool
 }
 
-// Keep the three page names visible at the minimum window size. Collapse
-// sync actions first, leaving the repository and branch readable. Reserve
-// enough room for the longer actions shown before the first publish.
+// Keep all three pages reachable as the window narrows. The compact Chinese
+// toolbar uses icons and keeps the branch name, change count and pull menu.
 func professionalHeaderMetricsForWidth(width float32) professionalHeaderMetrics {
 	density := professionalHeaderDensityForWidth(width)
+	chinese := currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant"
+	// The reference toolbar gives a long checkout about 240 points in
+	// both layouts. Reduce the repository slot before clipping the branch.
+	// The fixed controls include the pull menu, outer insets and item gaps.
+	const checkoutRoom = 244
+	if chinese && width >= 700 && density != professionalHeaderWide {
+		const fixed = 407
+		repo := min(float32(300), max(float32(144), width-fixed-checkoutRoom))
+		return professionalHeaderMetrics{density: professionalHeaderCompact, repoWidth: repo, navWidth: 40, branchWidth: 96, compact: true, iconActions: true, compactIcons: true}
+	}
 	switch density {
 	case professionalHeaderNarrow:
 		if width < 700 {
@@ -333,11 +342,6 @@ func professionalHeaderMetricsForWidth(width float32) professionalHeaderMetrics 
 		nav := min(float32(90), 86+(width-700)/5)
 		return professionalHeaderMetrics{density: density, repoWidth: width - 3*nav - 348, navWidth: nav, branchWidth: 84, compact: true, iconActions: true}
 	case professionalHeaderCompact:
-		// At 1024 the Chinese layout preserves the repository and branch
-		// names, gives the three pages icon targets and keeps the pull menu.
-		if currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant" {
-			return professionalHeaderMetrics{density: density, repoWidth: min(float32(300), width-512), navWidth: 40, branchWidth: 96, compact: true, iconActions: true, compactIcons: true}
-		}
 		if width < 960 {
 			return professionalHeaderMetrics{density: density, repoWidth: min(float32(205), width-600), navWidth: 94, branchWidth: min(float32(144), width-646), compact: true, iconActions: true}
 		}
@@ -345,8 +349,10 @@ func professionalHeaderMetricsForWidth(width float32) professionalHeaderMetrics 
 	}
 	// On the full Chinese toolbar the count has its own eight pixels.
 	// Reserve the space even at zero so moving between pages never shifts it.
-	if width >= 1280 && (currentLanguage == "zh-Hans" || currentLanguage == "zh-Hant") {
-		return professionalHeaderMetrics{density: density, repoWidth: 300, navWidth: 90, branchWidth: 96, desktop: true}
+	if width >= 1280 && chinese {
+		const fixed = 789
+		repo := min(float32(300), width-fixed-checkoutRoom)
+		return professionalHeaderMetrics{density: density, repoWidth: repo, navWidth: 90, branchWidth: 96, desktop: true}
 	}
 	switch {
 	case width >= 1600:
@@ -601,12 +607,17 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 	if m.compact {
 		height = 28
 	}
-	button.Style(s.Width(m.branchWidth), s.Height(height), s.Gap(5), s.NoShrink(true),
-		s.Align(s.Center), s.MinWidth(0), s.Padding(0, 6),
+	// Keep short checkouts at the reference width. Measure longer names with
+	// the active font and let this button yield space to the fixed controls.
+	button.Style(s.MinWidth(m.branchWidth), s.Height(height), s.Gap(5), s.Shrink(1),
+		s.Align(s.Center), s.Padding(0, 6),
 		themed(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Radius(min(chromeRadius(t.Radius), 4)), s.Background(s.Transparent),
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
+	if m.desktop || m.compactIcons {
+		button.Style(s.Padding(0, 11, 0, 6), s.Gap(6), s.FontSize(15))
+	}
 	button.HasPopup(ui.PopupDialog).
 		Expanded(liveBool(func() bool { return a.professionalBranchSwitch.open })).
 		OnClick(handler(a.openProfessionalBranchSwitch))
@@ -615,7 +626,7 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 		if m.desktop {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Start)).Children(func() {
 				ui.Text(tr("Branch")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(14), s.NoShrink(true))
 					ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 					ui.Icon(chevronDownIcon).Style(s.FontSize(11), s.NoShrink(true))
@@ -626,7 +637,7 @@ func (a *app) professionalBranchButton(h headerCheckout, m professionalHeaderMet
 		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 		if !m.narrow {
 			ui.Text(name).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1),
-				s.Ellipsis("…"), s.Shrink(1), s.MaxWidth(max(m.branchWidth-50, 24)))
+				s.Ellipsis("…"), s.Shrink(1))
 			ui.Icon(chevronDownIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 	})

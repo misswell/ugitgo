@@ -111,7 +111,7 @@ func TestProfessionalWorkspaceSpacingAcrossWidths(t *testing.T) {
 	}
 }
 
-func TestProfessionalNarrowChineseNavigationShowsText(t *testing.T) {
+func TestProfessionalChineseNavigationRestoresTextAfterResize(t *testing.T) {
 	before := currentLanguage
 	currentLanguage = "zh-Hans"
 	t.Cleanup(func() { currentLanguage = before })
@@ -120,6 +120,20 @@ func TestProfessionalNarrowChineseNavigationShowsText(t *testing.T) {
 	updates.pump(t, tt, "workspace", func() bool {
 		return project.app.workspaceTab == sectionCode && project.app.professionalWorkspace.loaded
 	})
+	for _, label := range []string{"Workspace", "Changes navigation", "History"} {
+		button := professionalButtonBounds(t, tt, tr(label))
+		want := float32(40)
+		if label == "Changes navigation" {
+			want = 58
+		}
+		if button.W != want || button.H != 28 || !testControlFullyVisible(tt, tr(label)) {
+			t.Fatalf("compact navigation %q: button=%+v", label, button)
+		}
+	}
+	tt.Resize(1080, 660)
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
 	theme := themeForSettings(project.app.settings, true)
 	for _, label := range []string{"Workspace", "Changes navigation", "History"} {
 		button := professionalButtonBounds(t, tt, tr(label))
@@ -128,13 +142,13 @@ func TestProfessionalNarrowChineseNavigationShowsText(t *testing.T) {
 		}
 		professionalNavigationTextInk(t, tt, button, theme, label == "Workspace", label)
 
-		// The compact row centers a 16px icon, a 4px gap and the full-width
+		// The expanded row centers a 16px icon, a 6px gap and the full-width
 		// characters. Only Changes has a gap and a single-digit badge after
 		// the label. Check inside each cell, excluding both neighbours.
 		chars := []rune(tr(label))
-		center := button.X + button.W/2 + 10
+		center := button.X + button.W/2 + 11
 		if label == "Changes navigation" {
-			center -= 10
+			center -= 12
 		}
 		ink := theme.Text
 		if label == "Workspace" {

@@ -216,3 +216,10 @@ v0.1.10 的 Linux 检查未通过，保留原标签，未发布该版安装包�
 - 目标分支有同名未跟踪文件时，从“查看备份”进入本次储藏并检查内容。验证切换文件、固定标签、全屏及退出后的预览和导出对象一致。运行 TestProfessionalStashDrawerDiffTabsFollowTheSavedFile。
 - 回归文件夹按钮与红绿灯对齐、独立待提交区多选、子模块改名和删除前复核。运行 TestProfessionalRepositoryPicker、TestProfessionalChangesPointer、TestProfessionalSubmoduleInspector 和 TestEditSubmodule 系列。参见[原生窗口和隔离 Git 验收](ugitgo-interaction-review-CN.md)。
 - 发布后使用 v0.1.13 已公证包的隔离副本验证签名更新、正常退出替换和重启，核对设置与仓库内容。旧版本、旧标签和用户安装目录保持原样。
+
+## v0.1.16 顶栏宽度与更新回归
+
+- 在专业布局使用长分支，缩放窗口并切回 main，核对分支名随空间伸缩、下拉箭头始终可见、同步操作未被挤走。保留 TestProfessionalHeaderBranchUsesSpareWidth、TestProfessionalShellToolbarBalance、TestProfessionalDesktopHeaderReference 和 TestProfessionalCompactChineseReference。
+- 中文 740 宽点击工作区，扩至 1080 宽后核对文字实际绘制和选中态。TestProfessionalChineseNavigationRestoresTextAfterResize 取代只检查 740 宽文字的旧断言。
+- 验证 TestCommitSignatureWithSSHKeys 时隔离宿主 Git 配置，避免本机 allowedSignersFile 干扰未配置签名者的场景。保持用户的信任配置原样。
+- 从已公证的 v0.1.15 隔离副本自动更新，检查退出前后版本、重启、主题、语言、测试仓库和索引。上版部分暂存文件在界面中归类异常，本次仅调整顶栏，另行跟踪显示问题。

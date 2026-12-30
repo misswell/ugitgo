@@ -46,8 +46,8 @@ func TestReleaseConfigUsesUgitgoIdentity(t *testing.T) {
 	if config.Identifier != "dev.misswell.ugitgo" {
 		t.Errorf("bundle identifier = %q, want dev.misswell.ugitgo", config.Identifier)
 	}
-	if config.Version != "0.1.15" {
-		t.Errorf("version = %q, want 0.1.15", config.Version)
+	if config.Version != "0.1.16" {
+		t.Errorf("version = %q, want 0.1.16", config.Version)
 	}
 	key, err := base64.StdEncoding.DecodeString(config.Updates.PublicKey)
 	if err != nil || len(key) != ed25519.PublicKeySize || config.Updates.GitHub != "misswell/ugitgo" ||
@@ -185,7 +185,7 @@ func TestCurrentAppVersionIsNeverEmpty(t *testing.T) {
 	if appVersionFallback == "" {
 		t.Fatal("the fallback version is empty")
 	}
-	if appVersionFallback != "0.1.15" {
-		t.Fatalf("fallback version = %q, want 0.1.15", appVersionFallback)
+	if appVersionFallback != "0.1.16" {
+		t.Fatalf("fallback version = %q, want 0.1.16", appVersionFallback)
 	}
 }

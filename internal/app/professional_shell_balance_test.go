@@ -1,11 +1,59 @@
 package app
 
 import (
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
+
+func TestProfessionalHeaderBranchUsesSpareWidth(t *testing.T) {
+	before := currentLanguage
+	t.Cleanup(func() { currentLanguage = before })
+	currentLanguage = "zh-Hans"
+	_, tt, _, _, project := parityReviewFixture(t, false, 1867, 620)
+	a := project.app
+	a.snapshot.Remotes = []repository.Remote{{Name: "origin"}}
+	a.snapshot.Branch = "feat/professional-workflow"
+	a.changed()
+	var natural float32
+	for _, width := range []int{1867, 1440, 1280, 1080, 1024, 820, 720, 1867} {
+		tt.Resize(float32(width), 620)
+		redraw()
+		tt.Frame()
+		finishFrames(tt)
+		branch := professionalButtonBounds(t, tt, tr("Switch branch"))
+		fetch := professionalButtonBounds(t, tt, tr("Fetch"))
+		t.Logf("width %d, branch %+v, fetch %+v", width, branch, fetch)
+		if natural == 0 {
+			natural = branch.W
+			if natural < 180 || natural > 300 {
+				t.Fatalf("unexpected long branch width %g", natural)
+			}
+		}
+		if width >= 1280 || width == 1024 || width == 820 {
+			if branch.W < min(natural, 244)-1 || !homeLayoutAligned(fetch.X-branch.X-branch.W, 8) {
+				t.Errorf("width %d: branch %+v, natural width %g, fetch %+v", width, branch, natural, fetch)
+			}
+		}
+		if branch.X+branch.W > fetch.X || !testControlFullyVisible(tt, tr("More actions")) {
+			t.Errorf("width %d: branch or sync actions overlap", width)
+		}
+		if dir := os.Getenv("UGITGO_HEADER_SHOTS"); dir != "" {
+			saveScreenshot(t, dir, fmt.Sprintf("branch-%d", width), tt)
+		}
+	}
+	a.snapshot.Branch = "main"
+	a.changed()
+	redraw()
+	tt.Frame()
+	finishFrames(tt)
+	if got := professionalButtonBounds(t, tt, tr("Switch branch")); got.W != 96 {
+		t.Fatalf("short branch did not return to reference width: %+v", got)
+	}
+}
 
 // Drag across both sides of each toolbar breakpoint. A long connection or
 // branch name must never push the buttons offscreen or shift their centers.
@@ -55,7 +103,7 @@ func TestProfessionalShellToolbarBalance(t *testing.T) {
 								t.Fatalf("width %g, %q misplaced %+v, previous right %g, center %g", width, title, r, right, center)
 							}
 							if i >= 1 && i <= 3 {
-								if language == "zh-Hans" && width >= 760 && width < 1080 {
+								if language == "zh-Hans" && width >= 700 && width < 1080 {
 									want := float32(40)
 									if i == 2 {
 										want = 58
